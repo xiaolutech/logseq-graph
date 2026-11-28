@@ -74,6 +74,12 @@ pub(crate) enum Command {
     },
     /// Create an empty page under `pages/`.
     Create { name: String },
+    /// Rename an ordinary page at a known source version.
+    Rename {
+        old_name: String,
+        new_name: String,
+        base_version: String,
+    },
     /// Create an empty journal for one calendar day.
     Journal { date: JournalDate },
     /// Apply one ordered batch to one page at a known version.
@@ -148,6 +154,7 @@ impl Command {
         match self {
             Self::Append { .. }
             | Self::Create { .. }
+            | Self::Rename { .. }
             | Self::Journal { .. }
             | Self::Commit { .. }
             | Self::Update { .. }

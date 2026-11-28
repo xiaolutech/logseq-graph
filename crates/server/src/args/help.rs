@@ -54,6 +54,8 @@ commands:
                                 {method, args} call per request, and each call names its own
                                 freshness policy (last|check|verify, default last)
   create <page-name>            create an empty page under pages/ and print it
+  rename <old-name> <new-name> <base-version>
+                                rename an ordinary page and its supported references
   journal <YYYY-MM-DD>          create that day's empty journal under journals/ and print it
   commit <page> <base-version> <operations-json>
                                 apply one ordered batch and print its page, new version, and blocks;

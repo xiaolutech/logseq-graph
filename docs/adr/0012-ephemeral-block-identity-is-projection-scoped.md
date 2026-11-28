@@ -5,6 +5,10 @@ Date: 2026-11-05
 
 ## Context
 
+A page rename is a path change: its blocks get fresh ephemeral selectors even if their bytes
+are unchanged. Referencing pages lose their selectors only if their bytes change; durable IDs
+are still read from source.
+
 ADR-0005 gave the library two block identities: a durable `id::` UUID read out of Markdown, and an
 ephemeral handle that bound the graph instance, the revision, the page, and a preorder path.
 ADR-0009 then asked what a compatibility surface should state for the 98.8% of blocks that hold no

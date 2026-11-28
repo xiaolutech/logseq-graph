@@ -119,6 +119,9 @@ scan-heavy throughput improvement.
    and several block-property/sibling reads remain engine-only (see the API matrix). Arbitrary
    partial-line/cross-parent deletion is not defined by the implemented sibling-range API.
 
+Page rename is conservative and forward-recoverable, exposed by the library, CLI and loopback
+RPC. Merge, namespace cascades, journal rename and unsafe reference forms remain out of scope.
+
 Reference material: [ADR index](docs/adr/README.md), [API parity](docs/logseq-api-parity.md),
 [corpus parity](docs/corpus-parity.md), [lint policy](docs/lint-policy.md),
 [LESSONS.md](LESSONS.md), and [PERFORMANCE.md](PERFORMANCE.md). Historical performance and lint

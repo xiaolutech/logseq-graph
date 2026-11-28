@@ -350,6 +350,13 @@ const SPECS: &[Spec] = &[
         2,
     ),
     Spec::write(WriteMethod::DeletePage, "logseq.Graph.deletePage", 1),
+    Spec::write(WriteMethod::RenamePage, "logseq.Graph.renamePage", 3),
+    Spec::write_with_alternate(
+        WriteMethod::EditorRenamePage,
+        "logseq.Editor.renamePage",
+        2,
+        3,
+    ),
     Spec::write(WriteMethod::CommitPage, "logseq.Graph.commitPage", 3),
 ];
 

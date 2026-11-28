@@ -592,6 +592,17 @@ fn execute(
             page_metadata(&mut out, written.value());
         }
 
+        Command::Rename {
+            old_name,
+            new_name,
+            base_version,
+        } => {
+            let written = graph
+                .rename_page(old_name, new_name, &base_version.clone().into())
+                .map_err(write_failure)?;
+            page_metadata(&mut out, written.value());
+        }
+
         Command::Journal { date } => {
             let written = graph.create_journal(*date).map_err(write_failure)?;
             page_metadata(&mut out, written.value());

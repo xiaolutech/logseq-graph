@@ -21,6 +21,7 @@ use super::parser::{trim_indent, Block, Fence, PageDocument};
 mod block;
 mod links;
 mod properties;
+mod rename;
 
 pub use block::BlockFacts;
 pub(crate) use links::property_list_targets;
@@ -28,6 +29,7 @@ pub use links::{extract_block_refs, extract_page_refs, extract_tags};
 pub(crate) use properties::normalized_property_key;
 pub use properties::Property;
 pub(super) use properties::ID_PROPERTY;
+pub(crate) use rename::RenameDocument;
 
 use properties::{extract_page_properties, lookup};
 

@@ -19,6 +19,38 @@ const SET_BLOCK_COLLAPSED: &str = "logseq.Graph.setBlockCollapsed";
 const DELETE_PAGE: &str = "logseq.Graph.deletePage";
 
 #[test]
+fn rename_page_serves_versioned_and_editor_shapes() {
+    let sandbox = Sandbox::new("rename-page");
+    sandbox.write("pages/alpha.md", "- body\n");
+    sandbox.write("pages/Refs.md", "- [[Alpha]]\n");
+    let server = Server::start_without_watcher(&sandbox.graph_root(), "rename-page");
+    let version = page_version(&server, "Alpha");
+    sandbox.write("pages/alpha.md", "- current\n");
+    let error = server
+        .call("logseq.Graph.renamePage", json!(["Alpha", "Beta", version]))
+        .expect_code(409, -32009);
+    assert_eq!(error["data"]["write_state"], "unwritten");
+    assert_eq!(sandbox.read("pages/Refs.md"), b"- [[Alpha]]\n");
+    let version = page_version(&server, "Alpha");
+    let result = server
+        .call("logseq.Graph.renamePage", json!(["Alpha", "Beta", version]))
+        .result();
+    assert_eq!(result["page"]["name"], "Beta");
+    assert_eq!(sandbox.read("pages/Beta.md"), b"- current\n");
+    assert_eq!(sandbox.read("pages/Refs.md"), b"- [[Beta]]\n");
+    let result = server
+        .call("logseq.Editor.renamePage", json!(["Beta", "Gamma", false]))
+        .result();
+    assert_eq!(result, Value::Null);
+    assert_eq!(sandbox.read("pages/Refs.md"), b"- [[Gamma]]\n");
+    assert_eq!(tree_texts(&server, "Gamma"), ["current"]);
+    server
+        .call("logseq.Editor.renamePage", json!(["Gamma", "Refs"]))
+        .expect_code(400, -32602);
+    assert_eq!(sandbox.read("pages/Gamma.md"), b"- current\n");
+}
+
+#[test]
 fn remove_block_range_deletes_siblings_and_reports_typed_refusals() {
     let sandbox = Sandbox::new("remove-block-range");
     sandbox.write("pages/alpha.md", "- first\n  - child\n- last\n- keep\n");

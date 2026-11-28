@@ -101,7 +101,7 @@ pub(super) fn build(words: &[String], options: Options) -> Result<Command, Usage
             option: "--bind",
             command: name.to_owned(),
         }),
-        "create" | "journal" | "commit" | "append" | "update" | "remove" | "move"
+        "create" | "rename" | "journal" | "commit" | "append" | "update" | "remove" | "move"
         | "ensure-block-id" | "remove-range" => {
             super::writes::build(name, arguments, freshness_flag, limit)
         }

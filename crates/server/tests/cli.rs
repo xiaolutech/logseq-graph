@@ -1547,6 +1547,28 @@ fn journal_rejects_bad_dates_duplicates_and_freshness_flags_without_writing() {
 }
 
 #[test]
+fn rename_requires_the_source_version_and_updates_references() {
+    let sandbox = Sandbox::new("rename");
+    sandbox.write("pages/alpha.md", "- old\n");
+    sandbox.write("pages/ref.md", "- #alpha\n");
+    let initial = stdout_of(&sandbox.run(&["page", "alpha"]));
+    let version = initial
+        .lines()
+        .find_map(|line| line.strip_prefix("version: "))
+        .expect("version");
+    let stale = sandbox.run(&["rename", "alpha", "New name", "stale"]);
+    stderr_of(&stale, 1);
+    assert!(String::from_utf8_lossy(&stale.stderr).contains("base version"));
+    let result = stdout_of(&sandbox.run(&["rename", "alpha", "New name", version]));
+    assert!(result.contains("New name"));
+    assert!(!sandbox.graph_root().join("pages/alpha.md").exists());
+    assert_eq!(
+        fs::read(sandbox.graph_root().join("pages/ref.md")).expect("references"),
+        b"- #[[New name]]\n"
+    );
+}
+
+#[test]
 fn commit_applies_an_ordered_json_batch_and_answers_the_new_version() {
     let sandbox = Sandbox::new("commit");
     sandbox.write("pages/alpha.md", "- old\n- second\n");

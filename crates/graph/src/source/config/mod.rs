@@ -74,6 +74,7 @@ pub(crate) struct GraphConfig {
     journal_file_name_format: JournalFileNameFormat,
     journal_page_title_format: JournalPageTitleFormat,
     favorites: Vec<String>,
+    home: Option<String>,
 }
 
 impl Default for GraphConfig {
@@ -103,6 +104,7 @@ impl Default for GraphConfig {
             )
             .expect("the default journal page title format is supported"),
             favorites: Vec::new(),
+            home: None,
         }
     }
 }
@@ -144,6 +146,10 @@ impl GraphConfig {
     /// Page names `:favorites` lists, in written order, including names no page holds.
     pub(crate) fn favorites(&self) -> &[String] {
         &self.favorites
+    }
+
+    pub(super) fn home(&self) -> Option<&str> {
+        self.home.as_deref()
     }
 
     /// Load the configuration of the graph rooted at `root`.
@@ -302,6 +308,28 @@ impl GraphConfig {
             }
             ("favorites", _) => {
                 return Err(invalid(path, ":favorites must be a vector of strings"));
+            }
+            ("default-home", Value::Collection { source, .. }) => {
+                let mut reader = Reader::new(&source);
+                if reader.peek() == Some(b'{') {
+                    reader.bump();
+                    loop {
+                        reader.skip_trivia();
+                        if reader.peek() != Some(b':') {
+                            break;
+                        }
+                        let key = reader.read_keyword();
+                        reader.skip_trivia();
+                        let value = reader
+                            .read_value()
+                            .map_err(|detail| invalid(path, &detail))?;
+                        if key == "page" {
+                            if let Value::Text(name) = value {
+                                self.home = Some(name);
+                            }
+                        }
+                    }
+                }
             }
             _ => {}
         }

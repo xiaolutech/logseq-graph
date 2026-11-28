@@ -374,6 +374,8 @@ mod tests {
             "logseq.Graph.removeBlockProperty",
             "logseq.Graph.setBlockCollapsed",
             "logseq.Graph.deletePage",
+            "logseq.Graph.renamePage",
+            "logseq.Editor.renamePage",
             "logseq.Graph.commitPage",
         ];
         for canonical in canonical {
@@ -385,7 +387,7 @@ mod tests {
         assert_eq!(error.data()["methods"], json!(methods::read_names()));
         assert_eq!(error.data()["write_methods"], json!(methods::write_names()));
         assert_eq!(methods::read_names().len(), 25);
-        assert_eq!(methods::write_names().len(), 16);
+        assert_eq!(methods::write_names().len(), 18);
     }
 
     #[test]

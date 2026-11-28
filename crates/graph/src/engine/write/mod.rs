@@ -60,6 +60,7 @@ mod moves;
 mod page;
 mod recovery;
 mod remove;
+mod rename;
 mod target;
 
 #[cfg(test)]

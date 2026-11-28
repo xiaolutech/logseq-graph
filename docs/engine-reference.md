@@ -386,12 +386,23 @@ them.
 | `logseq.Graph.removeBlockProperty` | `[selector, key]` | `block` view |
 | `logseq.Graph.setBlockCollapsed` | `[selector, collapsed]` | `block` view |
 | `logseq.Graph.deletePage` | `[name]` | deleted `page` metadata |
+| `logseq.Graph.renamePage` | `[oldName, newName, baseVersion]` | renamed `page` metadata |
+| `logseq.Editor.renamePage` | `[oldName, newName]` or `[oldName, newName, redirect]` | `null`; no editor navigation |
 | `logseq.Graph.commitPage` | `[page, baseVersion, operations]` | `snapshot`, `applied` |
 
 `target` is `{"before": selector}`, `{"after": selector}`, `{"firstChildOf": selector}` or
 `{"lastChildOf": selector}`. The three-argument move spelling is `direction` =
 `before`/`after`/`first_child_of`/`last_child_of` followed by the anchor selector.
 `commitPage` operations use the same snake_case grammar as the CLI's `commit` command.
+
+`rename OLD NEW BASE-VERSION` and `logseq.Graph.renamePage` use the opaque source version from a
+page read. `logseq.Editor.renamePage` observes the current version under the same write lock.
+Rename rejects collisions (including aliases and derived names), journals, case-only changes,
+namespace cascades and affected references it cannot rewrite safely. It preserves explicit aliases
+and durable block IDs and expires ephemeral selectors on moved or rewritten pages. The destination,
+rewritten references and old-path removal are installed in that order, with forward recovery from
+the durable intent on reopen. The index publishes one revision; the filesystem is not atomic across
+paths. Unsafe recovery retains the intent and blocks further writes and scan publication.
 [API parity](logseq-api-parity.md) states the complete write contract and its error classification.
 
 ### Measuring, and keeping the measurement honest

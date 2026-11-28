@@ -20,6 +20,16 @@ use std::path::{Path, PathBuf};
 /// recover from that belief.
 #[derive(Debug)]
 pub enum WriteError {
+    /// A rename was refused before recording a durable intent.
+    RenameRefused {
+        /// The unsafe name, input, or reference that caused the refusal.
+        reason: String,
+    },
+    /// The rename intent was recorded and source files may have changed.
+    RenamePending {
+        /// The problem that stopped the rename.
+        reason: String,
+    },
     /// A removal range names blocks on different pages; nothing was written.
     RangeAcrossPages,
     /// The clock or system random source could not provide a durable identity; nothing was written.
@@ -231,11 +241,13 @@ impl WriteError {
     /// crate compiles, which is what keeps the CLI and RPC from silently classifying it by hand.
     pub fn write_state(&self) -> WriteState {
         match self {
-            Self::PartialMove { .. }
+            Self::RenamePending { .. }
+            | Self::PartialMove { .. }
             | Self::ReReadAfterWrite { .. }
             | Self::IndexAfterWrite { .. } => WriteState::FileChanged,
             Self::Source(SourceError::Committed { .. }) => WriteState::FileChanged,
-            Self::IdentityGeneration { .. }
+            Self::RenameRefused { .. }
+            | Self::IdentityGeneration { .. }
             | Self::Lock(_)
             | Self::Engine(_)
             | Self::Source(_)
@@ -257,6 +269,8 @@ impl WriteError {
 impl fmt::Display for WriteError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::RenameRefused { reason } => write!(formatter, "page rename refused; nothing was written: {reason}"),
+            Self::RenamePending { reason } => write!(formatter, "page rename stopped after recording its intent: {reason}; reopen the graph before retrying"),
             Self::RangeAcrossPages => formatter.write_str("range endpoints are on different pages"),
             Self::IdentityGeneration { reason } => write!(formatter, "could not mint a durable block id: {reason}"),
             Self::Lock(error) => write!(formatter, "{error}"),
@@ -354,7 +368,9 @@ impl std::error::Error for WriteError {
             Self::Source(error) => Some(error),
             Self::Index(error) => Some(error),
             Self::Edit(error) => Some(error),
-            Self::IdentityGeneration { .. }
+            Self::RenameRefused { .. }
+            | Self::RenamePending { .. }
+            | Self::IdentityGeneration { .. }
             | Self::PageNotFound { .. }
             | Self::PageNameNotEncodable { .. }
             | Self::PageExists { .. }

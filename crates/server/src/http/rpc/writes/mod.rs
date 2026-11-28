@@ -35,6 +35,8 @@ pub(crate) enum WriteMethod {
     RemoveBlockProperty,
     SetBlockCollapsed,
     DeletePage,
+    RenamePage,
+    EditorRenamePage,
     CommitPage,
 }
 
@@ -110,6 +112,11 @@ pub(crate) enum WriteRequest {
     DeletePage {
         name: String,
     },
+    RenamePage {
+        old_name: String,
+        new_name: String,
+        base_version: Option<String>,
+    },
     CommitPage {
         page: String,
         base_version: String,
@@ -161,6 +168,9 @@ pub(crate) fn parse(method: WriteMethod, args: Vec<Value>) -> Result<WriteReques
         WriteMethod::RemoveBlockProperty => properties::parse_remove_block_property(method, &args),
         WriteMethod::SetBlockCollapsed => blocks::parse_set_block_collapsed(method, &args),
         WriteMethod::DeletePage => pages::parse_delete_page(method, &args),
+        WriteMethod::RenamePage | WriteMethod::EditorRenamePage => {
+            pages::parse_rename_page(method, &args)
+        }
         WriteMethod::CommitPage => batch::parse_commit_page(method, &args),
     }
 }
@@ -199,6 +209,21 @@ fn write(graph: &mut Graph, request: &WriteRequest) -> Result<Value, RequestErro
             collapsed,
         } => blocks::set_block_collapsed(graph, selector, collapsed),
         WriteRequest::DeletePage { name } => pages::delete_page(graph, name),
+        WriteRequest::RenamePage {
+            old_name,
+            new_name,
+            base_version,
+        } => {
+            if let Some(version) = base_version {
+                graph
+                    .rename_page(old_name, new_name, &version.clone().into())
+                    .map(answer::page_result)
+            } else {
+                graph
+                    .rename_page_current(old_name, new_name)
+                    .map(|_| Value::Null)
+            }
+        }
         WriteRequest::CommitPage {
             page,
             base_version,

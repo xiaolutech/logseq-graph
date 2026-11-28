@@ -158,12 +158,12 @@ fn strip_inline_code(line: &str) -> Cow<'_, str> {
 }
 
 /// Length of the run of backticks starting at `start`.
-fn run_length(bytes: &[u8], start: usize) -> usize {
+pub(super) fn run_length(bytes: &[u8], start: usize) -> usize {
     bytes[start..].iter().take_while(|b| **b == b'`').count()
 }
 
 /// End offset of the first backtick run of exactly `len` at or after `from`.
-fn closing_run(bytes: &[u8], from: usize, len: usize) -> Option<usize> {
+pub(super) fn closing_run(bytes: &[u8], from: usize, len: usize) -> Option<usize> {
     let mut index = from;
     while index < bytes.len() {
         if bytes[index] == b'`' {
@@ -266,7 +266,7 @@ fn is_uuid(value: &str) -> bool {
 /// output valid UTF-8 however the label was encoded, and the fast path returns the line unchanged
 /// when it holds no `](` at all — most lines hold no link, so the common cost is one substring
 /// search.
-fn mask_link_labels(line: &str) -> Cow<'_, str> {
+pub(super) fn mask_link_labels(line: &str) -> Cow<'_, str> {
     if !line.contains("](") {
         return Cow::Borrowed(line);
     }
@@ -333,7 +333,7 @@ fn collect_tags(line: &str, out: &mut Vec<String>) {
 }
 
 /// Whether a tag may start after `previous`, which is the character before the `#`.
-fn starts_tag(previous: Option<char>) -> bool {
+pub(super) fn starts_tag(previous: Option<char>) -> bool {
     match previous {
         None => true,
         Some(c) => !(c.is_alphanumeric() || matches!(c, '_' | '/' | '#' | '\\')),
@@ -346,7 +346,7 @@ fn starts_tag(previous: Option<char>) -> bool {
 /// reference, as in `[#9846](https://github.com/logseq/logseq/pull/9846)`, is link text rather than
 /// a tag. Without this check both mint tags named after a letter or a pull request number, which is
 /// the most common false tag in the reference graph.
-fn inside_brackets(previous: Option<char>, rest: &str) -> bool {
+pub(super) fn inside_brackets(previous: Option<char>, rest: &str) -> bool {
     previous == Some('[') && rest.starts_with(']')
 }
 
@@ -356,7 +356,7 @@ fn inside_brackets(previous: Option<char>, rest: &str) -> bool {
 /// Logseq's `get-tag` takes the whole text of the tag node, so `#a/b` is the single tag `a/b`. A
 /// name cannot start with `/` (`#/foo` is not a tag), cannot end with `/` (`#foo/` names `foo`),
 /// and cannot hold an empty level (`#foo//bar` names `foo`).
-fn tag_end(text: &str) -> usize {
+pub(super) fn tag_end(text: &str) -> usize {
     let mut end = 0;
     let mut previous_slash = false;
     for (offset, c) in text.char_indices() {

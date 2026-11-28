@@ -95,6 +95,54 @@ pub(crate) fn create_text(path: &Path, text: &str) -> Result<(), SourceError> {
     create_text_with_sync(path, text, |file| file.sync_all(), sync_directory)
 }
 
+pub(super) fn install_new_text(path: &Path, text: &str) -> Result<(), SourceError> {
+    let parent = path.parent().ok_or_else(|| SourceError::Io {
+        path: path.to_owned(),
+        source: io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "the path has no parent directory",
+        ),
+    })?;
+    let temp = temp_path(parent);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)
+        .map_err(|source| SourceError::Io {
+            path: temp.clone(),
+            source,
+        })?;
+    let written = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all());
+    drop(file);
+    let installed = written
+        .map_err(|source| SourceError::Io {
+            path: temp.clone(),
+            source,
+        })
+        .and_then(|()| {
+            fs::hard_link(&temp, path).map_err(|source| {
+                if source.kind() == io::ErrorKind::AlreadyExists {
+                    SourceError::AlreadyExists {
+                        path: path.to_owned(),
+                    }
+                } else {
+                    SourceError::Io {
+                        path: path.to_owned(),
+                        source,
+                    }
+                }
+            })
+        });
+    let cleanup = remove_text(&temp);
+    installed?;
+    let synced = sync_directory(Some(parent));
+    cleanup
+        .and(synced)
+        .map_err(|error| after_commit(path, error))
+}
+
 /// [`create_text`] with the file and directory sync steps supplied by the caller.
 ///
 /// The production wrapper passes the real syncs. The test-only entry point can fail either one while

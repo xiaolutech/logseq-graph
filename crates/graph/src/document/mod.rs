@@ -11,6 +11,7 @@ mod line;
 mod parser;
 
 pub use edit::{BlockLocator, EditError, MoveTarget};
+pub(crate) use facts::RenameDocument;
 pub use facts::{
     extract_block_refs, extract_page_refs, extract_tags, BlockFacts, PageFacts, Property,
 };

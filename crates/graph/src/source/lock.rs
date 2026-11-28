@@ -112,7 +112,9 @@ impl WriteLock {
         let target = lock_target(dir)?;
         lock_exists(&target)?;
         let file = open_for_write(&target).map_err(LockError::Io)?;
-        Self::lock(file, dir.join(LOCK_FILE_NAME), wait)
+        let lock = Self::lock(file, dir.join(LOCK_FILE_NAME), wait)?;
+        require_no_pending_rename(dir)?;
+        Ok(lock)
     }
 
     /// Exclude writers during index work, even if an existing lock must be opened read-only.
@@ -120,6 +122,15 @@ impl WriteLock {
     /// An absent lock that cannot be created also prevents cooperating writers from starting.
     /// Only that case allows index work without a lock; contention and other errors still fail.
     pub(crate) fn acquire_for_scan(
+        dir: &Path,
+        wait: Option<Duration>,
+    ) -> Result<ScanLock, LockError> {
+        let lock = Self::acquire_for_open(dir, wait)?;
+        require_no_pending_rename(dir)?;
+        Ok(lock)
+    }
+
+    pub(crate) fn acquire_for_open(
         dir: &Path,
         wait: Option<Duration>,
     ) -> Result<ScanLock, LockError> {
@@ -174,6 +185,17 @@ impl WriteLock {
     /// The lock file this handle holds.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+pub(crate) fn require_no_pending_rename(dir: &Path) -> Result<(), LockError> {
+    match fs::symlink_metadata(dir.join(super::rename::JOURNAL)) {
+        Ok(_) => Err(LockError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a page rename is pending; reopen the graph for recovery",
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(LockError::Io(error)),
     }
 }
 

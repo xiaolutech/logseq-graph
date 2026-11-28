@@ -32,6 +32,28 @@ pub(super) fn build(
                 name: one_argument("create", "a page name", arguments)?,
             }
         }
+        "rename" => {
+            if let Some(option) = freshness_flag {
+                return Err(UsageError::OptionHasNoEffect {
+                    option,
+                    command: "rename",
+                    reason: WRITE_SCANS_EVERY_FILE,
+                });
+            }
+            reject_limit("rename", limit)?;
+            let (old_name, new_name, base_version) = three_arguments(
+                "rename",
+                "the old page name",
+                "the new page name",
+                "a base version",
+                arguments,
+            )?;
+            Command::Rename {
+                old_name,
+                new_name,
+                base_version,
+            }
+        }
         "journal" => {
             if let Some(option) = freshness_flag {
                 return Err(UsageError::OptionHasNoEffect {

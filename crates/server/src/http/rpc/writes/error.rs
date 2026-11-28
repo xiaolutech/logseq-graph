@@ -13,6 +13,7 @@ pub(crate) fn error_code(error: &WriteError) -> i32 {
         | WriteError::StaleVersion { .. } => -32009,
         WriteError::Lock(_) => -32003,
         WriteError::Edit(_)
+        | WriteError::RenameRefused { .. }
         | WriteError::RangeAcrossPages
         | WriteError::PageNameNotEncodable { .. }
         | WriteError::Operation { .. } => -32602,
@@ -21,6 +22,7 @@ pub(crate) fn error_code(error: &WriteError) -> i32 {
         | WriteError::Source(_)
         | WriteError::Index(_)
         | WriteError::PartialMove { .. }
+        | WriteError::RenamePending { .. }
         | WriteError::ReReadAfterWrite { .. }
         | WriteError::IndexAfterWrite { .. } => -32603,
     }
@@ -76,6 +78,8 @@ fn edit_data(error: &EditError) -> Value {
 
 pub(crate) fn error_data(error: &WriteError) -> Value {
     let kind = match error {
+        WriteError::RenameRefused { .. } => "rename-refused",
+        WriteError::RenamePending { .. } => "rename-pending",
         WriteError::IdentityGeneration { .. } => "identity-generation",
         WriteError::RangeAcrossPages => "range-across-pages",
         WriteError::Lock(_) => "write-lock",
@@ -106,6 +110,9 @@ pub(crate) fn error_data(error: &WriteError) -> Value {
         }),
     );
     let detail = match error {
+        WriteError::RenameRefused { reason } | WriteError::RenamePending { reason } => {
+            json!({"cause": reason})
+        }
         WriteError::IdentityGeneration { reason } => json!({"cause": reason}),
         WriteError::RangeAcrossPages => json!({}),
         WriteError::Lock(cause) => json!({"cause": cause.to_string()}),

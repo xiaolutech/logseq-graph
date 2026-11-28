@@ -143,6 +143,16 @@ operation must hold to them:
   names a file that is gone or unreadable, the open fails and the intent stays: recovering from a
   graph this broken is a person's decision, not a heuristic.
 
+### Conservative page rename
+
+Rename extends the forward-only rule to a path transition and zero or more referencing files.
+A versioned intent beside the write lock stages candidate bytes and records pre/post fingerprints,
+including absence. Install the new file without clobbering, replace verified reference files in
+path order, and remove the verified old file last. Verify the on-disk result, replace all affected
+rows and remove the old baseline in one transaction, then clear the intent. Only a verified prefix
+can resume; a foreign fingerprint or impossible ordering retains the intent and prevents writes
+and scan publication. This is atomic index publication, not filesystem-wide atomicity.
+
 ## Consequences
 
 A file can become visible before its index transaction commits. During that gap the index is stale,

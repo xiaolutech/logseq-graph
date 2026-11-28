@@ -251,6 +251,8 @@ The sixteen methods correspond one-to-one with these library writes:
 | `logseq.Graph.removeBlockProperty` | `[selector, key]` | `block` view |
 | `logseq.Graph.setBlockCollapsed` | `[selector, collapsed]` | `block` view |
 | `logseq.Graph.deletePage` | `[name]` | `page` metadata as it was before deletion |
+| `logseq.Graph.renamePage` | `[oldName, newName, baseVersion]` | renamed `page` metadata |
+| `logseq.Editor.renamePage` | `[oldName, newName, redirect?]` | `null`; accepts the positional shape, not merge, cascades or navigation |
 | `logseq.Graph.commitPage` | `[page, baseVersion, operations]` | `snapshot` and `applied` |
 
 `target` is a one-key object: `{"before": selector}`, `{"after": selector}`,
@@ -280,9 +282,10 @@ the CLI's ten snake_case operation variants (`edit_text`, `split_block`, `merge_
 | `logseq.Graph.removeBlockProperty` | `remove_block_property` | Remove one named property line; an absent property is a refusal, not a no-op. Answers the committed block view. |
 | `logseq.Graph.setBlockCollapsed` | `set_block_collapsed` | Write the selected block's `collapsed::` property from a boolean. Answers the committed block view. |
 | `logseq.Graph.deletePage` | `delete_page` | Move the page file into `logseq/.recycle/`, then remove its projection. Answers the deleted page's metadata. |
+| `logseq.Graph.renamePage` / `logseq.Editor.renamePage` | `rename_page` / `rename_page_current` | Conservative file and reference rename, without merge. The versioned Graph method answers page metadata; the Editor method uses the current source and has no UI redirect. Pinned by `rename_page_serves_versioned_and_editor_shapes`; not an official runtime capture. |
 | `logseq.Graph.commitPage` | `commit_page` | Apply an ordered positional batch under `baseVersion`, with one file replacement and projection. Answers the committed page snapshot, `applied` count and read metadata. |
 
-Every successful answer carries the library's actual revision and read metadata; read-your-writes
+Every successful `logseq.Graph` answer carries the library's actual revision and read metadata; read-your-writes
 for the written page does not claim that unrelated pages were refreshed. A block selector accepts
 the same durable and ephemeral spellings as the reads. An ephemeral selector keeps the library's
 implicit source-fingerprint guard; it does not acquire an RPC-supplied replacement version.

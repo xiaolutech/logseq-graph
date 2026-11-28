@@ -20,6 +20,7 @@ mod file;
 mod intent;
 mod journal;
 mod lock;
+mod rename;
 mod write;
 
 use std::io;
@@ -37,8 +38,10 @@ pub use error::SourceError;
 pub(crate) use file::content_fingerprint;
 pub use file::FileMetadata;
 pub use intent::MoveJournal;
+pub(crate) use lock::require_no_pending_rename;
 pub(crate) use lock::{lock_directory, ScanLock};
 pub use lock::{LockError, WriteLock};
+pub(crate) use rename::{RenameIntent, RenameStep};
 pub(crate) use write::{after_commit, move_to_recycle};
 
 /// An opened graph root and the entry point for reading its files.

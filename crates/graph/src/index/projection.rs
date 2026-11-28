@@ -344,6 +344,48 @@ impl super::Index {
         tx.commit()?;
         Ok(metadata)
     }
+
+    pub(crate) fn publish_rename(
+        &mut self,
+        old_path: &Path,
+        pages: &[(
+            PathBuf,
+            String,
+            Option<JournalDate>,
+            PageDocument,
+            FileBaseline,
+        )],
+        initial_signature: Option<&str>,
+    ) -> Result<GraphMetadata, IndexError> {
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM pages WHERE relative_path = ?1",
+            [baseline::path_key(old_path)?],
+        )?;
+        baseline::delete(&tx, old_path)?;
+        let metadata = advance_revision(&tx)?;
+        for (path, fallback, date, document, baseline) in pages {
+            write_page(
+                &tx,
+                path,
+                fallback,
+                *date,
+                document,
+                *baseline,
+                metadata.revision(),
+            )?;
+        }
+        if let Some(signature) = initial_signature {
+            tx.execute(
+                "UPDATE graph SET config_signature = ?1 WHERE id = 1",
+                [signature],
+            )?;
+        }
+        tx.commit()?;
+        Ok(metadata)
+    }
     fn replace(
         &mut self,
         relative_path: &Path,

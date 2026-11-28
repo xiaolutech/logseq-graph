@@ -47,7 +47,7 @@ impl Graph {
         // move. Both the Git directory and the fallback canonical graph root already exist.
         let write_lock_dir = source::lock_directory(source.root());
         let migration_lock =
-            source::WriteLock::acquire_for_scan(&write_lock_dir, Some(write_lock_wait))?;
+            source::WriteLock::acquire_for_open(&write_lock_dir, Some(write_lock_wait))?;
         let journal = source::MoveJournal::in_directory(&write_lock_dir)?;
         if let Some(intent) = Index::legacy_intent_at(&index_path)? {
             if let source::ScanLock::Unavailable(error) = migration_lock {
@@ -57,7 +57,6 @@ impl Graph {
             Index::clear_legacy_intent_at(&index_path)?;
         }
         let index = Index::open_at(&index_path)?;
-        drop(migration_lock);
         let mut graph = Self {
             source,
             journal,
@@ -79,6 +78,8 @@ impl Graph {
             #[cfg(test)]
             test_fault_fired: Arc::new(AtomicBool::new(false)),
         };
+        graph.recover_rename(&migration_lock)?;
+        drop(migration_lock);
         // Reconcile pending moves before serving or the ordinary startup scan. Recovery takes
         // the graph lock and enforces the configuration-generation gate before resolving paths.
         graph.recover_move_intent()?;
