@@ -11,10 +11,10 @@
 //! - a page that is too deep, or very wide, is handled by an iterative walk and an iterative fact
 //!   extraction rather than by the thread stack.
 
-use logseq_graph::document::{parse, Block, PageFacts};
+use logseq_graph::document::{parse, Block, Embed, PageFacts};
 use logseq_graph::domain::BlockMarker;
 use logseq_graph::domain::BlockNode;
-use logseq_graph::index::{Index, IndexError, MAX_BLOCK_DEPTH};
+use logseq_graph::index::{BlockReferenceFacts, Index, IndexError, MAX_BLOCK_DEPTH};
 
 mod support;
 use support::document_fixture;
@@ -24,6 +24,89 @@ const PARSER_FIXTURE: &str = document_fixture!("predecessor-fixture-parser.md");
 
 fn open() -> Index {
     Index::open_in_memory().expect("open index")
+}
+
+#[test]
+fn unresolved_embed_cycles_and_asset_targets_are_projected_without_following_them() {
+    const UUID: &str = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    let mut index = open();
+    let source = concat!(
+        "- [[Only linked]] {{embed [[B]]}} {{embed [[Missing 目标]]}} #tag\n",
+        "  {{embed ((AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA))}} {{embed [[b]]}}\n",
+        "  [PDF](../assets/图%20ß.pdf) ![same](assets/./图%20ß.pdf#image)\n",
+        "  [local](./docs/other.pdf) [board](../whiteboards/Board.edn)\n",
+        "  [different case](../assets/图%20ß.PDF)\n",
+        "  [outside](../../outside.pdf) [outside](assets/../../outside) [url](https://example.org/asset)\n",
+        "  [outside](/tmp/outside.pdf) [outside](file:///tmp/outside.pdf)\n",
+        "- empty\n",
+    );
+    support::project(&mut index, "A", &parse(source)).expect("project A");
+    support::project(
+        &mut index,
+        "B",
+        &parse(&format!(
+            "- {{{{embed [[A]]}}}}\n  id:: {UUID}\n  {{{{embed (({UUID}))}}}}\n"
+        )),
+    )
+    .expect("project B");
+
+    assert_eq!(
+        index.block_reference_facts("a", 0).expect("read A"),
+        Some(BlockReferenceFacts {
+            embeds: vec![
+                Embed::Page("b".to_owned()),
+                Embed::Page("missing 目标".to_owned()),
+                Embed::Block(UUID.to_owned()),
+            ],
+            assets: [
+                "assets/图%20ß.pdf",
+                "pages/docs/other.pdf",
+                "whiteboards/Board.edn",
+                "assets/图%20ß.PDF",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+        }),
+    );
+    assert_eq!(
+        index.block_reference_facts("b", 0).expect("read B"),
+        Some(BlockReferenceFacts {
+            embeds: vec![Embed::Page("a".to_owned()), Embed::Block(UUID.to_owned())],
+            assets: Vec::new(),
+        }),
+    );
+    assert_eq!(
+        index
+            .block_reference_facts("a", 1)
+            .expect("read empty block"),
+        Some(BlockReferenceFacts::default()),
+    );
+    for (page, preorder) in [("a", 2), ("missing 目标", 0), ("not found", 0)] {
+        assert_eq!(
+            index.block_reference_facts(page, preorder).expect("absent"),
+            None
+        );
+    }
+    for (target, count) in [
+        ("only linked", 1),
+        ("missing 目标", 1),
+        ("tag", 1),
+        (UUID, 2),
+    ] {
+        assert_eq!(index.backlinks(target).expect("backlinks").len(), count);
+        assert_eq!(index.page_file(target).expect("page file"), None);
+    }
+    support::project(&mut index, "A", &parse("- replacement\n")).expect("replace A");
+    assert_eq!(
+        index
+            .block_reference_facts("a", 0)
+            .expect("read replacement"),
+        Some(BlockReferenceFacts::default()),
+    );
+    assert!(index
+        .backlinks("Missing 目标")
+        .expect("backlinks")
+        .is_empty());
 }
 
 #[test]

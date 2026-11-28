@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use super::{baseline, query, schema, FileBaseline, Index, IndexError};
+use super::{baseline, query, schema, BlockReferenceFacts, FileBaseline, Index, IndexError};
 use crate::domain::{
     Backlink, BlockProperties, BlockSiblings, BlockView, GraphMetadata, PageCandidate,
     PageMetadata, PageProperty, PageSummary, PageTree, SearchHit, TagUsage,
@@ -160,6 +160,18 @@ impl Index {
     /// the caller's rule. The page is matched by [`page_name_key`](crate::domain::page_name_key), like every other page read.
     pub fn page_properties(&self, name: &str) -> Result<Option<Vec<PageProperty>>, IndexError> {
         query::page_properties(&self.conn, name)
+    }
+
+    /// Unresolved embeds and local Markdown destinations of a block at a page's preorder position.
+    ///
+    /// Page names are matched by key. A missing block answers `None`; an existing block without
+    /// these facts answers empty lists. No target is opened, resolved through symlinks, or expanded.
+    pub fn block_reference_facts(
+        &self,
+        page: &str,
+        preorder: u32,
+    ) -> Result<Option<BlockReferenceFacts>, IndexError> {
+        query::block_reference_facts(&self.conn, page, preorder)
     }
 
     /// Pages that reference `name` through `[[...]]`, each page once, ordered by folded page name.

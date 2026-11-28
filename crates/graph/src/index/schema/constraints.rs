@@ -397,6 +397,53 @@ fn the_stored_day_sorts_in_time_where_the_journal_name_sorts_as_text() {
 }
 
 #[test]
+fn embed_and_asset_targets_have_a_kind_where_applicable_and_are_unique_per_block() {
+    let conn = open();
+    insert_page(&conn, "p").expect("insert page");
+    insert_block(&conn, 0, "bullet", None).expect("insert block");
+    let embed = |ordinal, kind, target| {
+        conn.execute(
+            "INSERT INTO block_embeds (block_id, ordinal, kind, target) VALUES (1, ?1, ?2, ?3)",
+            params![ordinal, kind, target],
+        )
+    };
+    let asset = |ordinal, target| {
+        conn.execute(
+            "INSERT INTO block_assets (block_id, ordinal, target) VALUES (1, ?1, ?2)",
+            params![ordinal, target],
+        )
+    };
+    let uuid = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+    embed(0, "page", uuid).expect("page embed");
+    embed(1, "block", uuid).expect("same target, different kind");
+    asset(0, "assets/a.png").expect("asset link");
+    for result in [
+        embed(2, "page", uuid),
+        embed(2, "unknown", uuid),
+        embed(-1, "page", "x"),
+        embed(2, "page", ""),
+        asset(1, "assets/a.png"),
+        asset(-1, "assets/b.png"),
+        asset(1, ""),
+    ] {
+        assert!(matches!(
+            result,
+            Err(rusqlite::Error::SqliteFailure(error, _)) if error.code == ErrorCode::ConstraintViolation
+        ));
+    }
+    conn.execute("DELETE FROM blocks", [])
+        .expect("delete block");
+    for table in ["block_embeds", "block_assets"] {
+        assert_eq!(
+            conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row
+                .get::<_, u32>(0))
+                .expect("count targets"),
+            0,
+        );
+    }
+}
+
+#[test]
 fn constraints_reject_rows_this_build_could_not_read_back() {
     let conn = open();
     insert_page(&conn, "p").expect("insert page");

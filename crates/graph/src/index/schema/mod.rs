@@ -100,7 +100,8 @@ use super::IndexError;
 /// Version 18 adds a CJK token index for short literal content searches.
 /// Version 19 stores property kinds and their typed reference values.
 /// Version 20 stores block planning timestamps independently of journal-page dates.
-pub(super) const SCHEMA_VERSION: i64 = 20;
+/// Version 21 stores unresolved block embeds and graph-relative asset targets.
+pub(super) const SCHEMA_VERSION: i64 = 21;
 
 /// Version of the page projection in this build.
 ///
@@ -153,7 +154,8 @@ pub(super) const SCHEMA_VERSION: i64 = 20;
 /// Version 8 interprets property lines separately from ordinary block links.
 /// Version 9 extracts planning timestamps from a block's own continuations.
 /// Version 10 recognizes inline planning timestamps in those continuations.
-pub(super) const PARSER_VERSION: i64 = 10;
+/// Version 11 includes block embed UUIDs in the projected page refs.
+pub(super) const PARSER_VERSION: i64 = 11;
 
 /// Marker written to the database header so a file can be recognized as this project's index.
 ///

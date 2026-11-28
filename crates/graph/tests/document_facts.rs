@@ -6,7 +6,7 @@
 
 mod support;
 
-use logseq_graph::document::{parse, PageFacts, TaskTimestamp};
+use logseq_graph::document::{parse, Embed, PageFacts, TaskTimestamp};
 use logseq_graph::domain::{Priority, TaskMarker};
 use support::document_fixture;
 
@@ -16,6 +16,65 @@ const JOURNAL_FIXTURE: &str = document_fixture!("predecessor-journal.md");
 
 fn facts_of(source: &str) -> PageFacts {
     PageFacts::extract(&parse(source))
+}
+
+#[test]
+fn explicit_embeds_and_markdown_assets_are_distinct_from_ordinary_refs() {
+    let source = concat!(
+        "- [[普通]] ((11111111-1111-1111-1111-111111111111)) #tag\r\n",
+        "  {{embed [[Ärger/目标]]}} {{embed [[ärger/目标]]}}\r\n",
+        "  {{{embed ((AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA)) }}}\r\n",
+        "  {{embed ((aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa))}}\r\n",
+        "  [PDF](<../assets/图 ß.pdf> \"Title\") ![图](assets/图%20ß.png#mark)\r\n",
+        "  [again](assets/图%20ß.png) [other](./notes/图(2).pdf?download=1)\r\n",
+        "  [label {{embed [[Hidden Label]]}}](https://example.org)\r\n",
+        "  [`label ]`](assets/code-label.png)\r\n",
+        "  `{{embed [[Hidden Inline]]}} ![x](assets/inline.png)`\r\n",
+        "  {{embed [[Not`code`One]]}} [x](assets/file`code`.png)\r\n",
+        "  ```md\r\n  {{embed [[Hidden Fence]]}} ![x](assets/fenced.png)\r\n  ```\r\n",
+        "  #+BEGIN_EXAMPLE\r\n  {{embed [[Hidden Region]]}} [x](assets/region.png)\r\n  #+END_EXAMPLE\r\n",
+        "- {{embed ((invalid))}} {{EMBED [[Case]]}} {{embed [[Unclosed]]}\r\n",
+        "  [x](mailto:example@example.org) [x](//example.org/file) [x](/absolute)\r\n",
+        "  [x](data:text/plain,hi) [x](C:/absolute) [x](#anchor) [x](../%2e%2e/file)\r\n",
+        "  ![[../assets/wiki.png]]\r\n",
+    );
+    let document = parse(source);
+    let facts = PageFacts::extract(&document);
+    let first = &facts.blocks()[0];
+    assert_eq!(
+        first.embeds(),
+        [
+            Embed::Page("ärger/目标".to_owned()),
+            Embed::Block("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa".to_owned()),
+        ]
+    );
+    assert_eq!(
+        first.assets(),
+        [
+            "../assets/图 ß.pdf",
+            "assets/图%20ß.png",
+            "./notes/图(2).pdf",
+            "assets/code-label.png"
+        ],
+    );
+    assert_eq!(first.content_links().embeds(), first.embeds());
+    assert_eq!(first.content_links().assets(), first.assets());
+    assert_eq!(first.tags(), ["tag"]);
+    assert!(first.page_refs().iter().any(|target| target == "普通"));
+    assert!(!first
+        .page_refs()
+        .iter()
+        .any(|target| target == "Hidden Fence"));
+    assert_eq!(
+        first.block_refs(),
+        [
+            "11111111-1111-1111-1111-111111111111",
+            "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+        ],
+    );
+    assert!(facts.blocks()[1].embeds().is_empty());
+    assert!(facts.blocks()[1].assets().is_empty());
+    assert_eq!(document.to_source(), source);
 }
 
 #[test]

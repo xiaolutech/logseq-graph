@@ -1,6 +1,6 @@
 use super::super::line::{LineSpan, SourceLine};
 use super::super::parser::{marker_content_start, trim_indent, Block, PageDocument};
-use super::links::{extract_line_links, extract_links, Links};
+use super::links::{extract_line_links, extract_links, Embed, Links};
 use super::properties::{extract_properties, lookup};
 use super::{timestamps, BlockTimestamps, Property, ID_PROPERTY};
 use crate::domain::{BlockId, Priority, TaskMarker};
@@ -13,9 +13,7 @@ pub struct BlockFacts {
     text_start: usize,
     properties: Vec<Property>,
     timestamps: Option<Box<timestamps::StoredTimestamps>>,
-    page_refs: Vec<String>,
-    block_refs: Vec<String>,
-    tags: Vec<String>,
+    links: Links,
 }
 
 impl BlockFacts {
@@ -37,9 +35,7 @@ impl BlockFacts {
             text_start,
             properties,
             timestamps,
-            page_refs: links.page_refs,
-            block_refs: links.block_refs,
-            tags: links.tags,
+            links,
         }
     }
 
@@ -174,21 +170,31 @@ impl BlockFacts {
             .and_then(|property| BlockId::parse(property.value()).ok())
     }
 
-    /// Distinct pages this block's text references through `[[...]]`, in source order.
+    /// Distinct pages this block's text references, including UUID page refs from block embeds.
     ///
     /// Property lines count, because they are part of the block's text.
     pub fn page_refs(&self) -> &[String] {
-        &self.page_refs
+        self.links.page_refs()
     }
 
     /// Distinct block references `((uuid))` in this block's text, lowercased, in source order.
     pub fn block_refs(&self) -> &[String] {
-        &self.block_refs
+        self.links.block_refs()
     }
 
     /// Distinct `#tag` names without the `#`, in source order.
     pub fn tags(&self) -> &[String] {
-        &self.tags
+        self.links.tags()
+    }
+
+    /// Distinct embed targets written in this block, in source order.
+    pub fn embeds(&self) -> &[Embed] {
+        self.links.embeds()
+    }
+
+    /// Distinct relative Markdown destinations written in this block, in source order.
+    pub fn assets(&self) -> &[String] {
+        self.links.assets()
     }
 }
 /// Render a block's own text from the lines its `own_span` covers.

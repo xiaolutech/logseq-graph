@@ -75,15 +75,14 @@ const PAGE_TAG_DIFFERENCES: &[&str] = &[];
 
 /// Corpus pages whose per-block page/tag ref digest (`refs_digest`) differs from `logseq/og`.
 ///
-/// Every entry belongs to one of five recorded parser differences documented in
+/// Every entry belongs to one of four recorded parser differences documented in
 /// `docs/corpus-parity.md`:
 /// 1. Task markers (`TODO`, `DONE`, `NOW`, `LATER`, `CANCELED`) and priorities (`[#A]`..`[#C]`)
 ///    enter `:block/refs` in `logseq/og`, whereas `logseq-graph` stores them in `task_marker`/`priority`.
-/// 2. `{{embed ((uuid))}}` enters `:block/refs` as a `:block/name` page ref in `logseq/og`.
-/// 3. `{{query ...}}` / `{{cards ...}}` macro targets are scanned as `page_refs` here, not in `logseq/og`.
-/// 4. `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` / `#+BEGIN_TIP` / `#+BEGIN_QUOTE` callouts are parsed
+/// 2. `{{query ...}}` / `{{cards ...}}` macro targets are scanned as `page_refs` here, not in `logseq/og`.
+/// 3. `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` / `#+BEGIN_TIP` / `#+BEGIN_QUOTE` callouts are parsed
 ///    for refs in `logseq/og`, whereas `logseq-graph` treats all `#+BEGIN_*` regions as opaque.
-/// 5. Trailing whitespace inside `[[...]]` (`[[Clark Cui ]]`) is trimmed here, kept in `logseq/og`.
+/// 4. Trailing whitespace inside `[[...]]` (`[[Clark Cui ]]`) is trimmed here, kept in `logseq/og`.
 const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "journals/2021_02_20.md",
     "journals/2021_02_26.md",
@@ -92,7 +91,6 @@ const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "pages/Changelog.md",
     "pages/Changelog_07_09.md",
     "pages/ClojureScript Eval in a Block.md",
-    "pages/Draw.md",
     "pages/Embed Media - Audio, Photos, Videos.md",
     "pages/Export.md",
     "pages/Features.md",
@@ -102,8 +100,6 @@ const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "pages/Journals page.md",
     "pages/Knowledge Graph.md",
     "pages/Linked References.md",
-    "pages/Markdown.md",
-    "pages/Migrate to Logseq Beta.md",
     "pages/Namespaces.md",
     "pages/PDF highlights.md",
     "pages/Properties.md",
@@ -112,25 +108,15 @@ const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "pages/Tags.md",
     "pages/Tasks.md",
     "pages/Web.md",
-    "pages/Whiteboard___Action Bar.md",
-    "pages/Whiteboard___Toolbar.md",
     "pages/Youtube timestamp.md",
     "pages/Zotero.md",
-    "pages/block_embed.md",
     "pages/changelog_06.md",
     "pages/examples.md",
     "pages/page_embed.md",
-    "pages/setting___language.md",
-    "pages/setting___preferred journal format.md",
     "pages/slide.md",
     "pages/templates.md",
     "pages/term___alias.md",
     "pages/term___backlink.md",
-    "pages/term___block reference with label.md",
-    "pages/term___embedded block.md",
-    "pages/term___file link.md",
-    "pages/term___page reference with label.md",
-    "pages/term___web link.md",
     "pages/testimonials.md",
     "pages/tutorial.md",
 ];
@@ -846,16 +832,7 @@ fn public_fixture_block_refs_and_uuid_refs_pin_known_differences() {
         }
     }
 
-    // `{{embed ((uuid))}}`: `logseq/og` records the embedded UUID as a `:block/name` ref.
-    assert_eq!(
-        page_ref_diffs,
-        [(
-            "pages/Orphan Refs.md".to_owned(),
-            5,
-            Vec::new(),
-            vec!["22222222-2222-2222-2222-222222222222".to_owned()],
-        )]
-    );
+    assert!(page_ref_diffs.is_empty(), "{page_ref_diffs:?}");
     // `[jump](((uuid)))`: `logseq/og` extracts the UUID from a Markdown labeled block link.
     assert_eq!(
         uuid_ref_diffs,
@@ -889,12 +866,9 @@ fn public_fixture_derived_no_file_entities_pin_known_differences() {
         .map(String::as_str)
         .collect();
 
-    // Only two differences across all 23 derived no-file entities (excluding `logseq/og`'s 16
-    // built-in seeded pages):
-    // - `namespace`: `logseq-graph` decodes `pages/Namespace___Child.md` as `Namespace/Child`.
-    // - `22222222-...`: `logseq/og` creates a page entity for the UUID inside `{{embed ((...))}}`.
+    // `logseq-graph` also decodes `pages/Namespace___Child.md` as `Namespace/Child`.
     assert_eq!(only_local, ["namespace"]);
-    assert_eq!(only_official, ["22222222-2222-2222-2222-222222222222"]);
+    assert!(only_official.is_empty(), "{only_official:?}");
 }
 
 #[test]

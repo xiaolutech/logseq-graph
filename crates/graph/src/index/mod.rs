@@ -83,6 +83,7 @@ pub use error::IndexError;
 pub(super) use error::{decode_marker, decode_page_kind};
 pub(crate) use located::{DurableLookup, LocatedBlock, LocatedEphemeralBlock, LocatedPageBlock};
 pub(crate) use projection::ProjectedPage as PreparedPage;
+pub use query::BlockReferenceFacts;
 pub(crate) use query_exec::QueryExecError;
 pub(crate) use scan::ScanPage;
 pub(crate) use storage::Shadow;

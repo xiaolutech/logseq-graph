@@ -160,6 +160,23 @@ CREATE TABLE IF NOT EXISTS block_timestamps (
     PRIMARY KEY (block_id, kind)
 ) STRICT, WITHOUT ROWID;
 
+CREATE TABLE IF NOT EXISTS block_embeds (
+    block_id INTEGER NOT NULL REFERENCES blocks (id) ON DELETE CASCADE,
+    ordinal  INTEGER NOT NULL CHECK (ordinal >= 0),
+    kind     TEXT    NOT NULL CHECK (kind IN ('page', 'block')),
+    target   TEXT    NOT NULL CHECK (target <> ''),
+    PRIMARY KEY (block_id, ordinal),
+    UNIQUE (block_id, kind, target)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS block_assets (
+    block_id INTEGER NOT NULL REFERENCES blocks (id) ON DELETE CASCADE,
+    ordinal  INTEGER NOT NULL CHECK (ordinal >= 0),
+    target   TEXT    NOT NULL CHECK (target <> ''),
+    PRIMARY KEY (block_id, ordinal),
+    UNIQUE (block_id, target)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS file_baseline (
     relative_path TEXT    PRIMARY KEY,
     size          INTEGER NOT NULL,

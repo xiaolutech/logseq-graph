@@ -1,6 +1,26 @@
 use super::test_support::*;
 
 #[test]
+fn embeds_and_assets_read_by_block_in_ordinal_order() {
+    let conn = open();
+    for table in ["block_embeds", "block_assets"] {
+        let plan = query_plan(
+            &conn,
+            &format!("SELECT target FROM {table} WHERE block_id = 1 ORDER BY ordinal"),
+        );
+        assert!(
+            plan.iter()
+                .any(|step| step.contains(&format!("SEARCH {table} USING PRIMARY KEY"))),
+            "{plan:?}"
+        );
+        assert!(
+            !plan.iter().any(|step| step.contains("TEMP B-TREE")),
+            "{plan:?}"
+        );
+    }
+}
+
+#[test]
 fn reverse_lookups_search_an_index_instead_of_scanning_the_table() {
     // A backlinks read asks which rows point at one target, on a table that grows with the whole
     // graph. Without these indexes every such read is a full scan, which the plan string makes

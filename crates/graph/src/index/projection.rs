@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 
 use crate::document::{
-    Block, BlockFacts, PageDocument, PageFacts, Property, PropertyFacts, PropertyRules,
+    Block, BlockFacts, Embed, PageDocument, PageFacts, Property, PropertyFacts, PropertyRules,
     PropertyValue,
 };
 use crate::domain::{
@@ -544,6 +544,7 @@ fn write_block_facts(
     facts: &BlockFacts,
     links: &ProjectedLinks,
     properties: &[PropertyFacts],
+    relative_path: &Path,
 ) -> Result<(), IndexError> {
     write_properties(
         tx,
@@ -600,7 +601,61 @@ fn write_block_facts(
         }
     }
 
+    write_reference_targets(tx, block_id, facts, relative_path)
+}
+
+fn write_reference_targets(
+    tx: &Transaction<'_>,
+    block_id: i64,
+    facts: &BlockFacts,
+    relative_path: &Path,
+) -> Result<(), IndexError> {
+    if !facts.embeds().is_empty() {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO block_embeds (block_id, ordinal, kind, target) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for (ordinal, embed) in facts.embeds().iter().enumerate() {
+            let (kind, target) = match embed {
+                Embed::Page(target) => ("page", target),
+                Embed::Block(target) => ("block", target),
+            };
+            insert.execute(params![block_id, ordinal, kind, target])?;
+        }
+    }
+    if !facts.assets().is_empty() {
+        let mut insert = tx.prepare_cached(
+            "INSERT INTO block_assets (block_id, ordinal, target) VALUES (?1, ?2, ?3)
+             ON CONFLICT (block_id, target) DO NOTHING",
+        )?;
+        for (ordinal, destination) in facts.assets().iter().enumerate() {
+            if let Some(target) = graph_asset_target(relative_path, destination) {
+                insert.execute(params![block_id, ordinal, target])?;
+            }
+        }
+    }
     Ok(())
+}
+
+fn graph_asset_target(source: &Path, destination: &str) -> Option<String> {
+    let mut segments = if destination.starts_with("assets/") {
+        Vec::new()
+    } else {
+        source
+            .parent()?
+            .iter()
+            .map(|part| part.to_str())
+            .collect::<Option<Vec<_>>>()?
+    };
+    for segment in destination.split('/') {
+        match segment {
+            "" | "." => {}
+            ".." => {
+                segments.pop()?;
+            }
+            segment => segments.push(segment),
+        }
+    }
+    (!segments.is_empty()).then(|| segments.join("/"))
 }
 
 /// Write one page as a unit inside an already-open transaction: delete its previous rows, record
@@ -741,6 +796,7 @@ pub(super) fn write_prepared_page(
             page.block_facts(block.preorder),
             page.block_links(block.preorder),
             &page.block_properties[block.preorder as usize],
+            path,
         )?;
     }
 

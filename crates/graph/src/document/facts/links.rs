@@ -1,8 +1,26 @@
 use std::borrow::Cow;
 
 use super::VisibleLines;
+use crate::domain::page_name_key;
 
-/// Page names referenced by `[[...]]` in `text`, in source order, duplicates removed.
+mod targets;
+
+/// The normalized, unresolved target of a Logseq embed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Embed {
+    /// A page name key, not a page ID or path.
+    Page(String),
+    /// A lowercase UUID, whether or not a block states that ID.
+    Block(String),
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+struct Targets {
+    embeds: Vec<Embed>,
+    assets: Vec<String>,
+}
+
+/// Page names referenced by `[[...]]` and UUID page refs from block embeds in `text`, duplicates removed.
 ///
 /// Accepts `[[name]]`, `[[name|alias]]`, and `[[name][description]]`; the alias or description is
 /// dropped. A namespaced name also references each parent namespace, so `[[a/b/c]]` yields `a`,
@@ -103,15 +121,16 @@ fn property_plain_targets(out: &mut Vec<String>, plain: &str) {
 }
 
 /// Links found in one run of visible text.
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Links {
     pub(super) page_refs: Vec<String>,
     pub(super) block_refs: Vec<String>,
     pub(super) tags: Vec<String>,
+    targets: Option<Box<Targets>>,
 }
 
 impl Links {
-    /// Distinct `[[page]]` references.
+    /// Distinct `[[page]]` references and UUID-named page references from block embeds.
     pub fn page_refs(&self) -> &[String] {
         &self.page_refs
     }
@@ -124,6 +143,19 @@ impl Links {
     /// Distinct `#tag` references.
     pub fn tags(&self) -> &[String] {
         &self.tags
+    }
+
+    /// Distinct embed targets in source order, without expanding any target.
+    pub fn embeds(&self) -> &[Embed] {
+        self.targets.as_deref().map_or(&[], |facts| &facts.embeds)
+    }
+
+    /// Distinct relative Markdown link and image destinations, with any URL suffix removed.
+    ///
+    /// These are written destinations, not resolved file paths. The index applies the source
+    /// page's graph-relative location and drops destinations that lead outside the graph.
+    pub fn assets(&self) -> &[String] {
+        self.targets.as_deref().map_or(&[], |facts| &facts.assets)
     }
 }
 
@@ -138,6 +170,10 @@ pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Li
         let visible = strip_inline_code(line);
         collect_page_refs(&visible, &mut links.page_refs);
         collect_block_refs(&visible, &mut links.block_refs);
+        if visible.contains("{{embed ") || visible.contains("](") {
+            let scoped = inline_code(line, true);
+            targets::collect(&scoped, &mut links);
+        }
         // Tags alone see the link-masked line: the official parser drops a `#` inside a link
         // label, and it drops a `[[page]]` inside one too, so refs are the next question and
         // masking them here would answer it by accident.
@@ -151,6 +187,10 @@ pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Li
 /// A span runs between two backtick runs of equal length, as in CommonMark. An unmatched run stays
 /// literal, so a stray backtick cannot swallow the rest of the line.
 fn strip_inline_code(line: &str) -> Cow<'_, str> {
+    inline_code(line, false)
+}
+
+fn inline_code(line: &str, mask: bool) -> Cow<'_, str> {
     if !line.contains('`') {
         return Cow::Borrowed(line);
     }
@@ -168,6 +208,9 @@ fn strip_inline_code(line: &str) -> Cow<'_, str> {
         match closing_run(bytes, index + run, run) {
             Some(end) => {
                 out.push_str(&line[copied..index]);
+                if mask {
+                    out.extend(std::iter::repeat_n('\0', end - index));
+                }
                 index = end;
                 copied = end;
             }

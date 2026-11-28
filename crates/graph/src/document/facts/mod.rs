@@ -25,7 +25,7 @@ mod timestamps;
 pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
 use links::property_list_targets;
-pub use links::{extract_block_refs, extract_page_refs, extract_tags, Links};
+pub use links::{extract_block_refs, extract_page_refs, extract_tags, Embed, Links};
 pub(crate) use properties::normalized_property_key;
 pub(super) use properties::ID_PROPERTY;
 pub use properties::{Property, PropertyFacts, PropertyRules};

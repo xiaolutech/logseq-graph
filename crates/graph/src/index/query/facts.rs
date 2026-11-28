@@ -1,7 +1,66 @@
 use super::page::page_row;
+use crate::document::Embed;
 use crate::domain::{page_name_key, Backlink, PageProperty, TagUsage};
 use crate::index::IndexError;
-use rusqlite::Connection;
+use rusqlite::{params, Connection, OptionalExtension};
+
+/// Unresolved embed and local asset targets of a single block, distinct and in source order.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct BlockReferenceFacts {
+    /// Explicit page and block embeds, not ordinary wiki links.
+    pub embeds: Vec<Embed>,
+    /// Lexical graph-relative Markdown destinations, not filesystem handles or verified files.
+    pub assets: Vec<String>,
+}
+
+pub(in crate::index) fn block_reference_facts(
+    conn: &Connection,
+    page: &str,
+    preorder: u32,
+) -> Result<Option<BlockReferenceFacts>, IndexError> {
+    let tx = super::super::ReadTransaction::new(conn)?;
+    let Some(block_id) = tx
+        .query_row(
+            "SELECT blocks.id FROM pages JOIN blocks ON blocks.page_id = pages.id
+             WHERE pages.name_key = ?1 AND blocks.preorder = ?2",
+            params![page_name_key(page), preorder],
+            |row| row.get::<_, i64>(0),
+        )
+        .optional()?
+    else {
+        return Ok(None);
+    };
+    let embeds = {
+        let mut stmt = tx.prepare(
+            "SELECT kind, target FROM block_embeds WHERE block_id = ?1 ORDER BY ordinal",
+        )?;
+        let mut rows = stmt.query([block_id])?;
+        let mut embeds = Vec::new();
+        while let Some(row) = rows.next()? {
+            let kind: String = row.get(0)?;
+            let target = row.get(1)?;
+            embeds.push(match kind.as_str() {
+                "page" => Embed::Page(target),
+                "block" => Embed::Block(target),
+                _ => {
+                    return Err(IndexError::CorruptRow {
+                        column: "block_embeds.kind",
+                        value: kind,
+                    })
+                }
+            });
+        }
+        embeds
+    };
+    let assets = {
+        let mut stmt =
+            tx.prepare("SELECT target FROM block_assets WHERE block_id = ?1 ORDER BY ordinal")?;
+        let rows = stmt.query_map([block_id], |row| row.get(0))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    tx.commit()?;
+    Ok(Some(BlockReferenceFacts { embeds, assets }))
+}
 
 /// Properties of one page in written order.
 ///

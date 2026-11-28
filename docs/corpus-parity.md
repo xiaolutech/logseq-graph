@@ -94,19 +94,15 @@ sides, 5,189 content blocks.
 | Content-block counts & legacy `digest` | 274 / 274 match | 12 / 12 match |
 | Ordered `structure_digest` & `tree_digest` | 274 / 274 match | 12 / 12 match verbatim node-for-node |
 | Page `aliases_digest` & `page_tags_digest` | 274 / 274 match | 12 / 12 match |
-| Per-block `refs_digest` (`page_refs ∪ tags`) | 226 / 274 match; 48 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #5) |
+| Per-block `refs_digest` (`page_refs ∪ tags`) | 239 / 274 match; 35 pinned | 12 / 12 match |
 | Per-block `block_refs_digest` (`block_refs`) | 268 / 274 match; 6 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #4) |
-| Derived no-file page entities | Non-comparable (see below) | 22 / 23 match; 2 pinned (`namespace` only here, embed UUID only there) |
+| Derived no-file page entities | Non-comparable (see below) | 23 / 23 official names match; `namespace` only here |
 
 ### Recorded reference and entity differences
 
 - **Task markers and priorities in `:block/refs`** (`docs-v0.9.2`): `logseq/og` adds leading task
   markers (`todo`, `done`, `now`, `later`, `canceled`) and priorities (`a`, `b`, `c`) as page refs
   in `:block/refs`; `logseq-graph` projects them into `blocks.task_marker` and `blocks.priority`.
-- **Block embeds `{{embed ((uuid))}}`** (`docs-v0.9.2` and `public-graph`, input for R1):
-  `logseq/og` records the embedded UUID as a `:block/name` page ref in `:block/refs` and creates a
-  no-file page entity named with that UUID; `logseq-graph` does not emit a page ref or no-file page
-  for it.
 - **Query and cards macros (`{{query ...}}`, `{{cards ...}}`)** (`docs-v0.9.2`): `logseq-graph`
   extracts `[[...]]` inside query/cards macro arguments as `page_refs`; `logseq/og` does not.
 - **Callout/quote regions (`#+BEGIN_NOTE`, `#+BEGIN_IMPORTANT`, `#+BEGIN_TIP`, `#+BEGIN_QUOTE`)**
@@ -431,6 +427,46 @@ Second, this is an oracle, not a gate: reproducing it needs the same tooling as
 `capture_corpus_parity.sh` (node, babashka, a JDK), and the probe graph lives in this document rather
 than in `fixtures/`, which holds only corpus digests. The rule itself needs no tooling at all — the
 two tests above pin it from source strings.
+
+### Embed and Markdown resource probe (Logseq 0.10.9)
+
+Ran `scripts/corpus_parity.cljs` in detailed mode under `nbb-logseq` on a synthetic graph, against
+both Logseq 0.10.9 (`c67b8b5f`, with its pinned mldoc 1.5.7) and the corpus's `logseq/og` revision
+`6e7afa8e`. Both produced the same `:block/refs` page names and UUIDs and the same derived no-file
+page names. The graph had a block stating the first UUID below and no block stating the second.
+
+| Block content | Page-name refs | Block UUID refs |
+| --- | --- | --- |
+| `[[Missing 目标]] ((22222222-2222-2222-2222-222222222222))` | `missing 目标` | `22222222-2222-2222-2222-222222222222` |
+| `{{embed [[Missing 目标]]}} {{embed [[missing 目标]]}}` | `missing 目标` once | none |
+| `{{embed ((22222222-2222-2222-2222-222222222222))}}` (same with triple braces) | the UUID | the UUID |
+| `{{embed ((AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA))}}` | the lowercase UUID | the lowercase UUID |
+| `![x](../assets/a.png) [x](../assets/a.pdf)` | none | none |
+| `[x](assets/a.pdf) [x](./a.pdf) ![[../assets/a.png]]` | none | none |
+| `[x](../whiteboards/Board.edn)` | none | none |
+
+Both UUIDs also appear as no-file page names, regardless of whether the block exists. mldoc's
+inline output classifies the explicit embeds as `Macro` with name `embed`, the Markdown assets
+as `Link` with URL type `Search`, and the wiki image as literal `!` plus a `Page_ref` link.
+[block.cljs:37–83](https://github.com/logseq/logseq/blob/0.10.9/deps/graph-parser/src/logseq/graph_parser/block.cljs#L37-L83)
+unwraps the embed arguments as page refs and excludes local-asset page links;
+[block.cljs:86–105](https://github.com/logseq/logseq/blob/0.10.9/deps/graph-parser/src/logseq/graph_parser/block.cljs#L86-L105)
+also extracts an embed's block UUID. The new UUID page refs close 13 page-digest differences
+on `docs-v0.9.2` and the reference and entity differences for the embed in `Orphan Refs.md`.
+
+The new per-block facts are additional to those refs. They keep distinct `page` and `block`
+embed targets without expansion or a target-existence check. They recognize only explicit
+`[[page]]` and valid `((uuid))` arguments, not the bare or malformed arguments that the oracle
+also coerces into page names. Labeled wiki targets retain the existing target-before-label rule
+(the oracle's macro path keeps a pipe label in the page name). Ordinary wiki refs and tags keep
+their previous extraction rules, including the older wiki-asset page-ref behavior.
+
+Asset facts cover inline Markdown link and image destinations only. The index treats
+`assets/…` as graph-relative and other relative destinations as relative to the source
+page's directory. It strips URL query/fragment suffixes, folds dot segments, and keeps path
+case and percent-escaped spelling. Schemes, absolute paths, and destinations that escape the
+graph lexically are excluded. No asset or whiteboard file is opened; a link to whiteboard
+state contributes only its destination.
 
 ## What the official parser reads and this repository does not
 

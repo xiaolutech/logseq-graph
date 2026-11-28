@@ -498,6 +498,31 @@ mod tests {
     }
 
     #[test]
+    fn rename_does_not_rewrite_an_embed_uuid_as_a_page_name() {
+        let fixture = setup("rename-embed-uuid");
+        let path = format!("pages/{DURABLE}.md");
+        let source = "- page named like a block\n";
+        let reference = format!("- {{{{embed (({DURABLE}))}}}}\n");
+        fixture.write(&path, source);
+        fixture.write(REFS, &reference);
+        let mut graph = fixture.open(None);
+        let revision = graph.index.metadata().expect("metadata").revision();
+        let error = graph
+            .rename_page(DURABLE, "Target", &page_version(source))
+            .expect_err("cannot rewrite a block UUID");
+        assert!(
+            error.to_string().contains("affected query or macro"),
+            "{error}"
+        );
+        assert_eq!(fixture.read(&path), source);
+        assert_eq!(fixture.read(REFS), reference);
+        assert_eq!(
+            graph.index.metadata().expect("metadata").revision(),
+            revision
+        );
+    }
+
+    #[test]
     fn every_rename_prefix_recovers_on_original_and_fresh_indexes() {
         for fresh in [false, true] {
             for stop in 0..=5 {
