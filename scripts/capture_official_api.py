@@ -37,7 +37,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_FIXTURES_DIR = REPO_ROOT / "fixtures" / "expected"
 
 # Option names in CAPTURES refer to argparse destinations. A capture whose options were not
-# supplied is skipped, never filled with an invented value.
+# supplied is skipped, never filled with an invented value. A `{"literal": ...}` argument is a
+# request prepared for the public fixture graph and is sent as written.
 CAPTURES = (
     {"file": "get_current_graph.json", "method": "logseq.Editor.getCurrentGraph", "args": []},
     {"file": "get_all_pages.json", "method": "logseq.Editor.getAllPages", "args": []},
@@ -54,6 +55,15 @@ CAPTURES = (
     {"file": "get_next_sibling_block.json", "method": "logseq.Editor.getNextSiblingBlock", "args": ["block_uuid"]},
     {"file": "app_search.json", "method": "logseq.App.search", "args": ["search"]},
     {"file": "db_q.json", "method": "logseq.DB.q", "args": ["query"]},
+    # Simple-query forms prepared for the public `logseq/docs` graph; Q1 consumes the answers.
+    {"file": "db_q_task_priority.json", "method": "logseq.DB.q",
+     "args": [{"literal": "(and (task TODO DOING) (priority A))"}]},
+    {"file": "db_q_between.json", "method": "logseq.DB.q",
+     "args": [{"literal": "(between [[Jan 1st, 2022]] [[Dec 31st, 2022]])"}]},
+    {"file": "db_q_nested.json", "method": "logseq.DB.q",
+     "args": [{"literal": "(and [[Tasks]] (or (task TODO) (task DONE)))"}]},
+    {"file": "db_q_property.json", "method": "logseq.DB.q",
+     "args": [{"literal": "(property type)"}]},
 )
 
 OFFICIAL_READ_METHODS = {capture["method"] for capture in CAPTURES}
@@ -184,6 +194,9 @@ def selected_captures(options):
         args = []
         missing = []
         for name in capture["args"]:
+            if isinstance(name, dict):
+                args.append(name["literal"])
+                continue
             value = getattr(options, name)
             if value is None or value == "":
                 missing.append(f"--{name.replace('_', '-')}")

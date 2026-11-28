@@ -95,6 +95,14 @@ fn handle(served: &Served, call: &Call) -> Result<Value, RequestError> {
         Method::DbQ => reads::query::db_q(served, call),
         Method::UserConfigs => reads::app::user_configs(served, call),
         Method::GetCurrentPage => reads::app::get_current_page(served, call),
+        Method::GetPagesFromNamespace => reads::pages::get_pages_from_namespace(served, call),
+        Method::GetPagesTreeFromNamespace => {
+            reads::pages::get_pages_tree_from_namespace(served, call)
+        }
+        Method::GetBlockProperties => reads::blocks::get_block_properties(served, call),
+        Method::GetBlockProperty => reads::blocks::get_block_property(served, call),
+        Method::GetPreviousSiblingBlock => reads::blocks::get_sibling_block(served, call, false),
+        Method::GetNextSiblingBlock => reads::blocks::get_sibling_block(served, call, true),
         Method::Write(_) => Err(RequestError::Internal(
             "a write call reached the read dispatcher without its parsed request".to_owned(),
         )),

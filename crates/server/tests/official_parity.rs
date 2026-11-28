@@ -897,3 +897,143 @@ fn row_13_get_block_compares_the_located_blocks_text() {
         "row #13: the block read belongs to a different page than the one that located it"
     );
 }
+
+/// Folded names of an official namespace answer, depth first through `children` when it nests.
+fn official_namespace_names(entries: &Value, out: &mut BTreeSet<String>) {
+    for entry in entries.as_array().expect("a namespace answer is an array") {
+        out.insert(entry["name"].as_str().expect("entry name").to_owned());
+        if let Some(children) = entry.get("children") {
+            official_namespace_names(children, out);
+        }
+    }
+}
+
+/// #14 `getPagesFromNamespace` and #15 `getPagesTreeFromNamespace` — deliberate-difference. Both
+/// official answers hold the namespace's whole subtree, and the official graph holds a page for a
+/// file-less intermediate namespace (`Whiteboard/Property`). The engine's subtree read plus every
+/// intermediate prefix it implies, which is what the RPC reads serve, must name the same pages.
+#[test]
+fn row_14_15_namespace_reads_compare_the_subtree() {
+    let Some(source) = source() else {
+        skip("rows 14-15 namespace reads");
+        return;
+    };
+    let flat = fixture("get_pages_from_namespace.json");
+    let tree = fixture("get_pages_tree_from_namespace.json");
+    let namespace = flat["args"][0].as_str().expect("args[0]").to_owned();
+    assert_eq!(
+        tree["args"][0], flat["args"][0],
+        "both captures ask one namespace"
+    );
+    let mut official_flat = BTreeSet::new();
+    official_namespace_names(&flat["result"], &mut official_flat);
+    let mut official_tree = BTreeSet::new();
+    official_namespace_names(&tree["result"], &mut official_tree);
+    assert_eq!(
+        official_flat, official_tree,
+        "the captures name one subtree"
+    );
+
+    let (_scratch, mut graph) = source.project("rows-14-15");
+    let root = page_name_key(&namespace);
+    let mut ours = BTreeSet::new();
+    for name in graph
+        .pages_tree_from_namespace(&namespace)
+        .expect("pages_tree_from_namespace")
+        .into_value()
+    {
+        let mut prefix = name.as_str();
+        while let Some((parent, _)) = prefix.rsplit_once('/') {
+            if page_name_key(parent).len() <= root.len() {
+                break;
+            }
+            ours.insert(page_name_key(parent));
+            prefix = parent;
+        }
+        ours.insert(page_name_key(&name));
+    }
+    println!(
+        "PARITY #14-15 namespace={namespace} official={} ours={} only_official={:?} only_ours={:?}",
+        official_flat.len(),
+        ours.len(),
+        official_flat.difference(&ours).collect::<Vec<_>>(),
+        ours.difference(&official_flat).collect::<Vec<_>>(),
+    );
+    assert_eq!(ours, official_flat, "rows #14-15: the subtree differs");
+}
+
+/// #16-#19 block properties and siblings — deliberate-difference. The captured uuid is DB-minted,
+/// so the block is located from its captured next sibling's `content`: its previous sibling is the
+/// captured block, which must have no previous sibling (captured `null`) and no property lines
+/// (both property captures answered `null`).
+#[test]
+fn row_16_19_block_relations_compare_the_located_blocks() {
+    let Some(source) = source() else {
+        skip("rows 16-19 block relations");
+        return;
+    };
+    let next = fixture("get_next_sibling_block.json");
+    let uuid = next["args"][0].as_str().expect("args[0]");
+    for file in [
+        "get_previous_sibling_block.json",
+        "get_block_properties.json",
+        "get_block_property.json",
+    ] {
+        let capture = fixture(file);
+        assert_eq!(
+            capture["args"][0],
+            json_str(uuid),
+            "{file} asks the same block"
+        );
+        assert!(capture["result"].is_null(), "{file} captured null");
+    }
+    let content = next["result"]["content"].as_str().expect("result.content");
+
+    let (_scratch, mut graph) = source.project("rows-16-19");
+    let pages = graph.pages().expect("pages").into_value();
+    let located = pages
+        .iter()
+        .filter_map(|page| graph.page_blocks(page.name()).ok()?.into_value())
+        .flatten()
+        .filter(|block| block.text() == content)
+        .collect::<Vec<_>>();
+    assert_eq!(located.len(), 1, "row #19: one block holds {content:?}");
+    let (previous, _) = graph
+        .block_siblings(located[0].selector())
+        .expect("block_siblings of the captured next sibling")
+        .into_value();
+    let captured = previous.expect("row #19: the captured next sibling has a previous sibling");
+    let (before, after) = graph
+        .block_siblings(captured.selector())
+        .expect("block_siblings of the captured block")
+        .into_value();
+    let properties = graph
+        .block_properties(captured.selector())
+        .expect("block_properties")
+        .into_value()
+        .unwrap_or_default();
+    println!(
+        "PARITY #16-19 official_uuid={uuid} located_selector={} located_text={:?} previous={} next_text={:?} properties={}",
+        captured.selector(),
+        captured.text(),
+        before.is_some(),
+        after.as_ref().map(|block| block.text()),
+        properties.len(),
+    );
+    assert!(
+        before.is_none(),
+        "row #18: the captured block has no previous sibling"
+    );
+    assert_eq!(
+        after.map(|block| block.text().to_owned()).as_deref(),
+        Some(content)
+    );
+    assert!(
+        properties.is_empty(),
+        "rows #16-17: the captured block has no property lines"
+    );
+}
+
+fn json_str(value: &str) -> Value {
+    Value::String(value.to_owned())
+}

@@ -1,5 +1,7 @@
 use serde::Serialize;
-use serde_json::Value;
+use std::collections::BTreeMap;
+
+use serde_json::{json, Value};
 
 use logseq_graph::domain::page_name_key;
 
@@ -261,4 +263,92 @@ pub(in crate::http::rpc) fn get_page_snapshot(
         },
         meta,
     )))
+}
+
+/// Every page under one namespace, at every depth, by stored spelling and ordered by folded name.
+///
+/// The official read pulls the namespace rule's recursive closure, so grandchildren answer too, and
+/// the official graph holds a page for every intermediate namespace a deeper page implies (a
+/// `Whiteboard/Property` with no file of its own). The subtree read gives the pages this index
+/// holds; an intermediate prefix it lacks is added under the spelling its first descendant writes.
+fn namespace_subtree(served: &Served, call: &Call) -> Result<(String, Vec<String>), RequestError> {
+    let freshness = call.options.freshness;
+    let namespace = one_argument(call)?;
+    let (names, _) = served.read(|graph| {
+        let read = graph
+            .reads(freshness)
+            .pages_tree_from_namespace(namespace)
+            .map_err(internal)?;
+        let meta = read.meta().clone();
+        Ok((read.into_value(), meta))
+    })?;
+    let root = page_name_key(namespace);
+    let mut pages: BTreeMap<String, String> = BTreeMap::new();
+    for name in names {
+        let mut prefix = name.as_str();
+        while let Some((parent, _)) = prefix.rsplit_once('/') {
+            let key = page_name_key(parent);
+            if key == root || key.len() <= root.len() {
+                break;
+            }
+            pages.entry(key).or_insert_with(|| parent.to_owned());
+            prefix = parent;
+        }
+        pages.insert(page_name_key(&name), name);
+    }
+    Ok((root, pages.into_values().collect()))
+}
+
+/// One page entity as the official namespace reads pull it: numeric `id`, folded `name`, the
+/// stored spelling as `originalName`, and the parent namespace's `id`.
+fn namespace_entry(name: &str) -> Value {
+    let parent = name.rsplit_once('/').map_or(name, |(parent, _)| parent);
+    json!({
+        "id": page_id(name),
+        "name": page_name_key(name),
+        "originalName": name,
+        "namespace": { "id": page_id(parent) },
+    })
+}
+
+pub(in crate::http::rpc) fn get_pages_from_namespace(
+    served: &Served,
+    call: &Call,
+) -> Result<Value, RequestError> {
+    let (_, pages) = namespace_subtree(served, call)?;
+    Ok(Value::Array(
+        pages.iter().map(|name| namespace_entry(name)).collect(),
+    ))
+}
+
+/// The namespace's pages nested under their parent namespace, each level ordered by folded name
+/// and every node carrying its `children`, as the official hierarchy read answers.
+pub(in crate::http::rpc) fn get_pages_tree_from_namespace(
+    served: &Served,
+    call: &Call,
+) -> Result<Value, RequestError> {
+    let (root, pages) = namespace_subtree(served, call)?;
+    let mut children: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    for name in &pages {
+        let parent = name.rsplit_once('/').map_or("", |(parent, _)| parent);
+        children
+            .entry(page_name_key(parent))
+            .or_default()
+            .push(name.as_str());
+    }
+    fn nest(parent: &str, children: &BTreeMap<String, Vec<&str>>) -> Value {
+        Value::Array(
+            children
+                .get(parent)
+                .into_iter()
+                .flatten()
+                .map(|name| {
+                    let mut entry = namespace_entry(name);
+                    entry["children"] = nest(&page_name_key(name), children);
+                    entry
+                })
+                .collect(),
+        )
+    }
+    Ok(nest(&root, &children))
 }

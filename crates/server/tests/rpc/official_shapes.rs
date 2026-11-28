@@ -183,20 +183,8 @@ fn row(file: &str) -> Value {
 
 /// The captured methods this surface deliberately does not serve, with the matrix row that
 /// classifies each. A name here must not resolve; see [`unimplemented_captures_answer_method_not_exist`].
-const UNIMPLEMENTED: &[(&str, &str)] = &[
-    // Row #14: the engine read exists; the RPC slice does not serve it.
-    ("get_pages_from_namespace.json", "row #14"),
-    // Row #15: same, for the namespace subtree read.
-    ("get_pages_tree_from_namespace.json", "row #15"),
-    // Row #16: the engine read answers written property lines, not an entity property table.
-    ("get_block_properties.json", "row #16"),
-    // Row #17: the engine read takes no property key, and repeated keys are facts.
-    ("get_block_property.json", "row #17"),
-    // Row #18: the engine read takes a selector; the RPC slice does not serve it.
-    ("get_previous_sibling_block.json", "row #18"),
-    // Row #19: same, for the next sibling.
-    ("get_next_sibling_block.json", "row #19"),
-];
+/// Every capture is served today, so the list is empty and stays the place a new one is named.
+const UNIMPLEMENTED: &[(&str, &str)] = &[];
 
 /// The read methods the Logseq Copilot extension's markdown client calls, in its own spelling, with
 /// one plausible argument each for the replay.
@@ -637,6 +625,345 @@ fn get_block_states_the_official_top_level_fields() {
     );
 }
 
+/// A sandbox for the namespace, block-property and sibling reads (#14–#19).
+///
+/// `ns` has no file and `ns/b` has none either: only `ns/a`, `ns/b/c` and `ns/b/c/d` are files, so
+/// the namespace root and an intermediate namespace are both file-less. `nsx/a` shares the prefix
+/// without the separator and must stay outside. `props` nests two children under one parent so the
+/// sibling reads must stay inside one parent, and `dup` writes one durable id twice.
+fn relations_sandbox() -> Sandbox {
+    let sandbox = sandbox();
+    sandbox.write("pages/ns___a.md", "- a\n");
+    sandbox.write("pages/ns___b___c.md", "- c\n");
+    sandbox.write("pages/ns___B___c___d.md", "- d\n");
+    sandbox.write("pages/nsx___a.md", "- outside\n");
+    sandbox.write(
+        "pages/props.md",
+        "- parent\n\
+         \x20 id:: 11111111-1111-4111-8111-111111111111\n\
+         \t- first\n\
+         \t  id:: 22222222-2222-4222-8222-222222222222\n\
+         \t  Due_Date:: 2026-12-01\n\
+         \t  heading:: 2\n\
+         \t  reviewed:: true\n\
+         \t  tag:: one\n\
+         \t  tag:: two\n\
+         \t- second without properties\n\
+         - other root\n",
+    );
+    sandbox.write(
+        "pages/dup.md",
+        "- one\n  id:: 55555555-5555-4555-8555-555555555555\n\
+         - two\n  id:: 55555555-5555-4555-8555-555555555555\n",
+    );
+    sandbox
+}
+
+/// The folded `name` of every entry of a namespace answer, depth first.
+fn namespace_names(entries: &Value, out: &mut Vec<String>) {
+    for entry in entries.as_array().expect("a namespace answer is an array") {
+        out.push(entry["name"].as_str().expect("name").to_owned());
+        if let Some(children) = entry.get("children") {
+            namespace_names(children, out);
+        }
+    }
+}
+
+/// #14 `logseq.Editor.getPagesFromNamespace` (deliberate-difference): the official read answers
+/// the namespace's whole subtree as a flat array of page entities, file-less namespaces included.
+#[test]
+fn pages_from_namespace_states_the_official_subtree_entities() {
+    let sandbox = relations_sandbox();
+    let server = Server::start(&sandbox.graph_root(), "shape-namespace");
+    let captured = row("get_pages_from_namespace.json");
+    let ours = server
+        .call("logseq.Editor.getPagesFromNamespace", json!(["NS"]))
+        .result();
+    assert_shape(
+        "getPagesFromNamespace.result",
+        &captured["result"],
+        &ours,
+        Differences {
+            // Row #14: the DB file entity has no counterpart in the file projection.
+            absent: &["getPagesFromNamespace.result[].file"],
+            retyped: &[],
+            empty: &[],
+        },
+    );
+    let mut names = Vec::new();
+    namespace_names(&ours, &mut names);
+    assert_eq!(names, ["ns/a", "ns/b", "ns/b/c", "ns/b/c/d"], "{ours}");
+    assert!(
+        ours[1]["originalName"]
+            .as_str()
+            .is_some_and(|name| name.eq_ignore_ascii_case("ns/b")),
+        "the file-less namespace is spelled as a descendant writes it: {ours}"
+    );
+    assert_eq!(ours[3]["originalName"], json!("ns/B/c/d"), "{ours}");
+    assert_eq!(ours[2]["namespace"]["id"], ours[1]["id"], "{ours}");
+
+    for empty in ["missing", "", "ns/a"] {
+        let answer = server
+            .call("logseq.Editor.getPagesFromNamespace", json!([empty]))
+            .result();
+        assert_eq!(answer, json!([]), "{empty:?} has no pages below it");
+    }
+}
+
+/// #15 `logseq.Editor.getPagesTreeFromNamespace` (deliberate-difference): the same pages nested
+/// under their parent namespace, every node with `children`, a file-less namespace as a node.
+#[test]
+fn pages_tree_from_namespace_states_the_official_nested_entities() {
+    let sandbox = relations_sandbox();
+    let server = Server::start(&sandbox.graph_root(), "shape-namespace-tree");
+    let captured = row("get_pages_tree_from_namespace.json");
+    let ours = server
+        .call("logseq.Editor.getPagesTreeFromNamespace", json!(["ns"]))
+        .result();
+    assert_shape(
+        "getPagesTreeFromNamespace.result",
+        &captured["result"],
+        &ours,
+        Differences {
+            // Row #15: the DB file entity has no counterpart in the file projection.
+            absent: &["getPagesTreeFromNamespace.result[].file"],
+            retyped: &[],
+            empty: &[],
+        },
+    );
+    let direct: Vec<_> = ours
+        .as_array()
+        .expect("array")
+        .iter()
+        .map(|entry| entry["name"].clone())
+        .collect();
+    assert_eq!(direct, [json!("ns/a"), json!("ns/b")], "{ours}");
+    assert_eq!(ours[0]["children"], json!([]), "{ours}");
+    let c = &ours[1]["children"][0];
+    assert_eq!(c["name"], json!("ns/b/c"), "{ours}");
+    assert_eq!(c["children"][0]["name"], json!("ns/b/c/d"), "{ours}");
+    assert_eq!(
+        server
+            .call(
+                "logseq.Editor.getPagesTreeFromNamespace",
+                json!(["missing"])
+            )
+            .result(),
+        json!([])
+    );
+}
+
+/// #16 `logseq.Editor.getBlockProperties` and #17 `getBlockProperty` (deliberate-difference): the
+/// official map under the official keys, `null` for a block without properties and for a uuid no
+/// block holds, as the captures answer for theirs.
+#[test]
+fn block_properties_state_the_official_map_and_null() {
+    let sandbox = relations_sandbox();
+    let server = Server::start(&sandbox.graph_root(), "shape-properties");
+    for (file, method) in [
+        (
+            "get_block_properties.json",
+            "logseq.Editor.getBlockProperties",
+        ),
+        ("get_block_property.json", "logseq.Editor.getBlockProperty"),
+    ] {
+        let captured = row(file);
+        let ours = server.call(method, captured["args"].clone()).result();
+        assert_shape(method, &captured["result"], &ours, Differences::default());
+        assert_eq!(ours, Value::Null, "{method}: an unknown uuid answers null");
+    }
+
+    let first = "22222222-2222-4222-8222-222222222222";
+    let properties = server
+        .call("logseq.Editor.getBlockProperties", json!([first]))
+        .result();
+    assert_eq!(
+        properties,
+        json!({
+            "id": first,
+            "dueDate": "2026-12-01",
+            "heading": 2,
+            "reviewed": true,
+            "tag": "two",
+        }),
+        "keys fold and camel-case, values parse, a repeated key keeps its last line"
+    );
+    for (key, value) in [
+        ("due-date", json!("2026-12-01")),
+        ("heading", json!(2)),
+        ("tag", json!("two")),
+        ("dueDate", Value::Null),
+        ("Due_Date", Value::Null),
+        ("absent", Value::Null),
+    ] {
+        assert_eq!(
+            server
+                .call("logseq.Editor.getBlockProperty", json!([first, key]))
+                .result(),
+            value,
+            "getBlockProperty {key:?}"
+        );
+    }
+
+    let parent = "11111111-1111-4111-8111-111111111111";
+    assert_eq!(
+        server
+            .call("logseq.Editor.getBlockProperties", json!([parent]))
+            .result(),
+        json!({ "id": parent }),
+        "an id:: line is a property the official map keeps"
+    );
+}
+
+/// Block reads share one error contract: a malformed uuid is a parameter error and a durable id
+/// two blocks write is a conflict, while a well-formed uuid no block holds answers `null`.
+#[test]
+fn block_relation_reads_state_the_shared_error_codes() {
+    let sandbox = relations_sandbox();
+    let server = Server::start(&sandbox.graph_root(), "shape-relation-errors");
+    for (method, extra) in [
+        ("logseq.Editor.getBlockProperties", None),
+        ("logseq.Editor.getBlockProperty", Some("tag")),
+        ("logseq.Editor.getPreviousSiblingBlock", None),
+        ("logseq.Editor.getNextSiblingBlock", None),
+    ] {
+        let args = |id: &str| match extra {
+            Some(key) => json!([id, key]),
+            None => json!([id]),
+        };
+        let malformed = server
+            .call(method, args("not-an-id"))
+            .expect_code(400, -32602);
+        assert_eq!(
+            malformed["data"]["parameter"],
+            json!("selector"),
+            "{method}"
+        );
+        server
+            .call(method, args("55555555-5555-4555-8555-555555555555"))
+            .expect_code(409, -32009);
+        assert_eq!(
+            server
+                .call(method, args("99999999-9999-4999-8999-999999999999"))
+                .result(),
+            Value::Null,
+            "{method}: an unknown uuid answers null"
+        );
+    }
+    server
+        .call("logseq.Editor.getBlockProperty", json!([]))
+        .expect_code(400, -32602);
+}
+
+/// #18 `logseq.Editor.getPreviousSiblingBlock` and #19 `getNextSiblingBlock`
+/// (deliberate-difference): `getBlock`'s top-level fields, `null` at either edge of one parent's
+/// children, and a returned `uuid` that round-trips through every block read.
+#[test]
+fn sibling_blocks_state_the_official_fields_inside_one_parent() {
+    let sandbox = relations_sandbox();
+    let server = Server::start(&sandbox.graph_root(), "shape-siblings");
+    let first = "22222222-2222-4222-8222-222222222222";
+    let parent = "11111111-1111-4111-8111-111111111111";
+
+    let captured = row("get_previous_sibling_block.json");
+    let ours = server
+        .call(
+            "logseq.Editor.getPreviousSiblingBlock",
+            captured["args"].clone(),
+        )
+        .result();
+    assert_shape(
+        "getPreviousSiblingBlock",
+        &captured["result"],
+        &ours,
+        Differences::default(),
+    );
+
+    let next = server
+        .call("logseq.Editor.getNextSiblingBlock", json!([first]))
+        .result();
+    assert_shape(
+        "getNextSiblingBlock.result",
+        &row("get_next_sibling_block.json")["result"],
+        &next,
+        Differences {
+            // Rows #13 and #19, ADR-0012: DB entity internals this projection does not state.
+            absent: &[
+                "getNextSiblingBlock.result.id",
+                "getNextSiblingBlock.result.left",
+                "getNextSiblingBlock.result.parent",
+                "getNextSiblingBlock.result.pathRefs",
+            ],
+            retyped: &[],
+            empty: &[],
+        },
+    );
+    assert_eq!(
+        next["content"],
+        json!("second without properties"),
+        "{next}"
+    );
+    let second = next["uuid"].as_str().expect("a bare uuid").to_owned();
+
+    let by_uuid = server
+        .call("logseq.Editor.getBlock", json!([second.clone()]))
+        .result();
+    assert_eq!(by_uuid["content"], next["content"], "{by_uuid}");
+    let back = server
+        .call(
+            "logseq.Editor.getPreviousSiblingBlock",
+            json!([second.clone()]),
+        )
+        .result();
+    assert_eq!(back["uuid"], json!(first), "{back}");
+    assert_eq!(
+        server
+            .call("logseq.Editor.getBlockProperties", json!([second.clone()]))
+            .result(),
+        Value::Null,
+        "a block with no property lines answers null"
+    );
+
+    for (method, id, why) in [
+        (
+            "logseq.Editor.getPreviousSiblingBlock",
+            first,
+            "the first child, not its parent",
+        ),
+        (
+            "logseq.Editor.getNextSiblingBlock",
+            second.as_str(),
+            "the last child, not the parent's sibling",
+        ),
+        (
+            "logseq.Editor.getPreviousSiblingBlock",
+            parent,
+            "the first root",
+        ),
+    ] {
+        assert_eq!(
+            server.call(method, json!([id])).result(),
+            Value::Null,
+            "{why}"
+        );
+    }
+    let after_parent = server
+        .call("logseq.Editor.getNextSiblingBlock", json!([parent]))
+        .result();
+    assert_eq!(
+        after_parent["content"],
+        json!("other root"),
+        "the next root, not the first child: {after_parent}"
+    );
+    let durable = server
+        .call(
+            "logseq.Editor.getNextSiblingBlock",
+            json!([format!("durable:{parent}")]),
+        )
+        .result();
+    assert_eq!(durable["uuid"], after_parent["uuid"], "{durable}");
+}
+
 /// The captured methods this slice does not serve must answer `MethodNotExist`, and the capture
 /// must be listed in [`UNIMPLEMENTED`]: an unimplemented captured method cannot disappear silently.
 #[test]
@@ -669,6 +996,12 @@ fn unimplemented_captures_answer_method_not_exist() {
         "app_search.json",
         "db_q.json",
         "get_block.json",
+        "get_pages_from_namespace.json",
+        "get_pages_tree_from_namespace.json",
+        "get_block_properties.json",
+        "get_block_property.json",
+        "get_previous_sibling_block.json",
+        "get_next_sibling_block.json",
     ];
     for file in asserted
         .iter()

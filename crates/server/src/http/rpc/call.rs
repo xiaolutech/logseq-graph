@@ -353,6 +353,12 @@ mod tests {
             "logseq.DB.q",
             "logseq.App.getUserConfigs",
             "logseq.Editor.getCurrentPage",
+            "logseq.Editor.getPagesFromNamespace",
+            "logseq.Editor.getPagesTreeFromNamespace",
+            "logseq.Editor.getBlockProperties",
+            "logseq.Editor.getBlockProperty",
+            "logseq.Editor.getPreviousSiblingBlock",
+            "logseq.Editor.getNextSiblingBlock",
             "logseq.Graph.createPage",
             "logseq.Graph.createJournal",
             "logseq.Graph.appendBlock",
@@ -378,7 +384,7 @@ mod tests {
         let error = resolve_method("logseq.Editor.nope").expect_err("unknown method");
         assert_eq!(error.data()["methods"], json!(methods::read_names()));
         assert_eq!(error.data()["write_methods"], json!(methods::write_names()));
-        assert_eq!(methods::read_names().len(), 19);
+        assert_eq!(methods::read_names().len(), 25);
         assert_eq!(methods::write_names().len(), 16);
     }
 

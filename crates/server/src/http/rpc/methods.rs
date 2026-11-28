@@ -52,6 +52,19 @@ pub(super) enum Method {
     /// `logseq.Editor.getCurrentPage`: the page the editor has open. There is no editor here
     /// (ADR-0003), so the official "no current page" answer, `null`, is the honest one.
     GetCurrentPage,
+    /// `logseq.Editor.getPagesFromNamespace`: every page under one namespace, at every depth, as
+    /// the official flat array of page entities.
+    GetPagesFromNamespace,
+    /// `logseq.Editor.getPagesTreeFromNamespace`: the same pages nested under their parents.
+    GetPagesTreeFromNamespace,
+    /// `logseq.Editor.getBlockProperties`: one block's property lines as the official object.
+    GetBlockProperties,
+    /// `logseq.Editor.getBlockProperty`: the value one block states for one key.
+    GetBlockProperty,
+    /// `logseq.Editor.getPreviousSiblingBlock`: the block at the previous sibling position.
+    GetPreviousSiblingBlock,
+    /// `logseq.Editor.getNextSiblingBlock`: the block at the next sibling position.
+    GetNextSiblingBlock,
     Write(WriteMethod),
 }
 
@@ -260,6 +273,48 @@ const SPECS: &[Spec] = &[
         NO_OPTIONS,
         None,
     ),
+    Spec::read(
+        Method::GetPagesFromNamespace,
+        "logseq.Editor.getPagesFromNamespace",
+        1,
+        FRESHNESS_ONLY,
+        None,
+    ),
+    Spec::read(
+        Method::GetPagesTreeFromNamespace,
+        "logseq.Editor.getPagesTreeFromNamespace",
+        1,
+        FRESHNESS_ONLY,
+        None,
+    ),
+    Spec::read(
+        Method::GetBlockProperties,
+        "logseq.Editor.getBlockProperties",
+        1,
+        FRESHNESS_ONLY,
+        None,
+    ),
+    Spec::read(
+        Method::GetBlockProperty,
+        "logseq.Editor.getBlockProperty",
+        2,
+        FRESHNESS_ONLY,
+        None,
+    ),
+    Spec::read(
+        Method::GetPreviousSiblingBlock,
+        "logseq.Editor.getPreviousSiblingBlock",
+        1,
+        FRESHNESS_ONLY,
+        None,
+    ),
+    Spec::read(
+        Method::GetNextSiblingBlock,
+        "logseq.Editor.getNextSiblingBlock",
+        1,
+        FRESHNESS_ONLY,
+        None,
+    ),
     Spec::write(WriteMethod::CreatePage, "logseq.Graph.createPage", 1),
     Spec::write(WriteMethod::CreateJournal, "logseq.Graph.createJournal", 1),
     Spec::write(WriteMethod::AppendBlock, "logseq.Graph.appendBlock", 2),
@@ -417,6 +472,12 @@ mod tests {
             "get_user_configs",
             "q",
             "show_msg",
+            "get_pages_from_namespace",
+            "get_pages_tree_from_namespace",
+            "get_block_properties",
+            "get_block_property",
+            "get_previous_sibling_block",
+            "get_next_sibling_block",
         ];
         for name in resolved {
             let method = resolve(name)

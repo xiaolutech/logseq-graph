@@ -57,7 +57,7 @@ files / 75 journal files / 0.44 MB Markdown.
 | `get_page.json` | `logseq.Editor.getPage(name)` `[--page]` | Matrix row 4: pins the official page entity fields (id, uuid, journalDay, properties, alias) for one named file page. |
 | `get_page_blocks_tree.json` | `logseq.Editor.getPageBlocksTree(name)` `[--page]` | Matrix row 5: pins block count, nesting, content, marker and properties per block, including the pre-block behaviour this repository does not reproduce. |
 | `get_page_linked_references.json` | `logseq.Editor.getPageLinkedReferences(name)` `[--page]` | Matrix row 6: pins the official grouping and its alias-reference merging. |
-| `get_pages_from_namespace.json` | `logseq.Editor.getPagesFromNamespace(ns)` `[--namespace]` | Matrix row 14: pins the official direct-child set, including any no-file entities. Summarized. |
+| `get_pages_from_namespace.json` | `logseq.Editor.getPagesFromNamespace(ns)` `[--namespace]` | Matrix row 14: pins the official namespace subtree as a flat list — grandchildren and no-file entities included, not only direct children. |
 | `get_pages_tree_from_namespace.json` | `logseq.Editor.getPagesTreeFromNamespace(ns)` `[--namespace]` | Matrix row 15: pins the official namespace tree with its file-less container nodes. Summarized. |
 | `get_block.json` | `logseq.Editor.getBlock(uuid)` `[--block-uuid]` | Matrix row 13: pins one official block entity and its id shape for a block the file states. |
 | `get_block_properties.json` | `logseq.Editor.getBlockProperties(uuid)` `[--block-uuid]` | Matrix row 16: pins the official property table, against which this repository's ordered, repeated-key list is compared. |
@@ -66,6 +66,11 @@ files / 75 journal files / 0.44 MB Markdown.
 | `get_next_sibling_block.json` | `logseq.Editor.getNextSiblingBlock(uuid)` `[--block-uuid]` | Matrix row 19: same documented structural difference as row 18. |
 | `app_search.json` | `logseq.App.search(q)` `[--search]` | Matrix row 9: pins the four official result groups, their caps, and the ghost pages this repository's search does not answer. |
 | `db_q.json` | `logseq.DB.q(dsl)` `[--query]` | Matrix row 12: pins the official simple-query answer and hit order. |
+
+Four `logseq.DB.q` requests are prepared in `scripts/capture_official_api.py` for this graph and
+have not been captured: `db_q_task_priority.json`, `db_q_between.json`, `db_q_nested.json` and
+`db_q_property.json` (task and priority, `between`, nested `and`/`or`, and `property`). Their
+queries are fixed in the script, so a re-capture run writes them with no extra argument.
 
 ## Re-capturing
 

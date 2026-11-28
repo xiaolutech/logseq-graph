@@ -76,6 +76,12 @@ const METHODS: &[&str] = &[
     "logseq.showMsg",
     "logseq.DB.q",
     "logseq.Editor.getCurrentPage",
+    "logseq.Editor.getPagesFromNamespace",
+    "logseq.Editor.getPagesTreeFromNamespace",
+    "logseq.Editor.getBlockProperties",
+    "logseq.Editor.getBlockProperty",
+    "logseq.Editor.getPreviousSiblingBlock",
+    "logseq.Editor.getNextSiblingBlock",
 ];
 
 const CREATE_PAGE: &str = "logseq.Graph.createPage";
