@@ -96,6 +96,17 @@ impl GraphSource {
         discovery::discover(&self.root, &self.config)
     }
 
+    pub(crate) fn has_changes<F>(
+        &self,
+        observed: &[(PathBuf, FileMetadata)],
+        lookup: F,
+    ) -> Result<bool, SourceError>
+    where
+        F: Fn(&Path) -> Option<FileMetadata> + Sync,
+    {
+        discovery::has_changes(&self.root, observed, lookup)
+    }
+
     /// Rebuild one [`PageFile`] from a graph-relative path, or `None` when no page lives there.
     ///
     /// This is the single-file form of [`GraphSource::discover`]: the path is resolved against the

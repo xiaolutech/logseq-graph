@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-11-29 | working tree | `publish_shadow` replaces locked `shadow_delta` full discovery with `source::discovery::has_changes` (zero-decode, zero-sort stat check; parallelized across up to 8 scoped worker threads at `>= 4,096` files while retaining full per-file stat + `read_dir` under `WriteLock`) | **Measured on this Linux VM (`rustc 1.100.0`, `--release`, `examples/shadow_publish.rs`, synthetic flat 1-block pages).** Max publish lock hold: 1k **5.67 → 5.70 ms**, 10k **39.84 → 6.00 ms** (**6.6×**), 100k **431.80 → 35.62 ms** (**12.1×**), 1M **5366.64 → 643.74 ms** (**8.3×**). Worst-case concurrent writer wait during publication: 10k **44.76 → 14.61 ms**, 100k **466.89 → 61.84 ms**, 1M **>5000 ms timeout failure → 662.51 ms success**; mid-build writes stay **3.9–5.8 ms**; 1M total rebuild **148.09 → 143.16 s**. Keeps full external-write race protection under the lock (no contract weakening). [Full table and rejected O(1) alternative](#shadow-publication-lock-linux-vm). |
 | 2026-11-29 | working tree | Six RPC reads (`getPagesFromNamespace`, `getPagesTreeFromNamespace`, `getBlockProperties`, `getBlockProperty`, `getPreviousSiblingBlock`, `getNextSiblingBlock`) call the existing engine reads; method resolution scans 25 read specs instead of 19 | **Not measured.** Each new read is one existing engine query plus in-memory shaping of its answer (one map over the namespace names, one pass over a block's property lines). The existing reads gain one `NotFound` match on the block lookup and no new query. |
 | 2026-11-20 | working tree | rusqlite 0.41 -> 0.43; the `search_key` SQL function takes `&mut Context`, the signature 0.43 requires | **Not measured.** The function body is unchanged; only the closure's argument type changed, and the bundled SQLite moved with rusqlite. |
 | 2026-11-20 | working tree | `[profile.test] opt-level = 1` in `Cargo.toml`, so `cargo test` builds the workspace and its dependencies at opt-level 1 | **Measured locally (8 vCPU, cold target dir):** test build 15 s -> 35 s, test run 60 s -> 15 s, 54 test binaries pass either way. The run was dominated by five 10,000-level nesting tests at about 15 s each unoptimized. Release builds and `cargo build` are unchanged. |
@@ -726,6 +727,45 @@ For the original baseline, copy the example to a `93a1809` worktree and remove t
 described above; prebuild before measuring and interleave original/pooled runs on the same index.
 Raw logs are `/home/ubuntu/read-pool-measurements/{base,final}-{mixed,indexed}-{1,2}.log` on the
 measuring VM. Earlier pre-rebase and contended probes are not the table's measurements.
+
+### Shadow publication lock: Linux VM
+
+Measured 2026-11-29 on Linux 6.8.0-1060-aws x86_64, 8 vCPU, ext4, `rustc 1.100.0`, **release profile**,
+with `crates/graph/examples/shadow_publish.rs`. Each synthetic graph holds N flat 1-block Markdown
+files under `pages/` (`page-0000000.md` ...), opened warm on an existing index before toggling
+`logseq/config.edn` to force a full shadow rebuild. While the rebuild runs, a lock-sampler thread
+probes `WriteLock::acquire(..., None)` every 500 µs to measure maximum continuous lock hold, a
+writer thread performs one mid-build `append_block` and one `append_block` triggered as soon as
+publication lock contention is observed (5 s default write-lock wait budget), and a reader thread
+continuously reads a page to assert monotonic revisions and complete generations.
+
+Before = `shadow_delta` running full `GraphSource::discover()` (name decoding, journal parsing,
+sorting, duplicate-name map, `HashSet`) under `WriteLock` + `ScanState::operation`. After =
+`GraphSource::has_changes` under the same lock: zero-allocation serial `read_dir` + `stat` below
+4,096 files, and scoped parallel `stat` (up to 8 workers) over the observed paths concurrently with
+a `read_dir` addition pass at `>= 4,096` files, short-circuiting on the first change.
+
+| Synthetic pages | Max lock hold (before → after) | Pub-window writer wait (before → after) | Mid-build writer (before → after) | Total rebuild (before → after) |
+| --- | ---: | ---: | ---: | ---: |
+| 1,000 | 5.67 → 5.70 ms | 13.70 → 15.82 ms | 3.95 → 5.80 ms | 114.5 → 113.8 ms |
+| 10,000 | 39.84 → 6.00 ms | 44.76 → 14.61 ms | 8.07 → 4.22 ms | 1,004.4 → 991.1 ms |
+| 100,000 | 431.80 → 35.62 ms | 466.89 → 61.84 ms | 5.18 → 5.01 ms | 13,490.5 → 13,718.8 ms |
+| 1,000,000 | 5,366.64 → 643.74 ms | timeout >5,000 ms (failed) → 662.51 ms (ok) | 5.92 → 4.21 ms | 148,085.4 → 143,160.9 ms |
+
+A single-threaded `has_changes` under the lock was also measured (10k: 23.36 ms, 100k: 231.27 ms,
+1M: 2,442.58 ms), confirming ~2.2× from removing discovery/sort overhead and another ~3.8× from
+parallel `stat` across 8 vCPUs. Moving the stat sweep outside the lock and checking only `pages/` +
+`journals/` directory metadata under the lock was also measured (1M: **37.86 ms** lock hold,
+**47.84 ms** pub-window writer), but **rejected**: on POSIX/APFS/NTFS, an external in-place
+`O_TRUNC` overwrite of an existing `.md` file does not update the parent directory's metadata, so
+dropping per-file stat from under the lock would weaken external-write race protection (ADR-0008).
+These are single-run warm-dcache synthetic measurements on this VM, not a hard real-time bound.
+
+```sh
+mise exec -- cargo build --release -p logseq-graph --example shadow_publish
+target/release/examples/shadow_publish 10000 --work-dir /tmp/shadow-bench-10k
+target/release/examples/shadow_publish 1000000 --work-dir /tmp/shadow-bench-1m
+```
 
 ## Structural costs
 

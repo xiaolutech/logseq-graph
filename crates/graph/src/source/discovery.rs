@@ -19,6 +19,9 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::thread;
 
 use crate::domain::{page_name_key, JournalDate, PageKind};
 
@@ -136,6 +139,213 @@ impl PageFile {
     pub fn read_text(&self) -> Result<String, SourceError> {
         file::read_text(&self.path)
     }
+}
+
+const PARALLEL_STAT_THRESHOLD: usize = 4_096;
+const MAX_STAT_WORKERS: usize = 8;
+
+/// Check whether the Markdown page and journal files under `root` differ from an observed set.
+///
+/// Unlike [`discover`], this performs no page-name decoding, journal-date parsing, Unicode case
+/// folding, sorting, or duplicate-name map construction, and exits immediately on the first added,
+/// removed, or modified file. For large graphs (`>= 4,096` observed files), stat checks on the
+/// observed paths run in parallel across scoped worker threads while the calling thread scans the
+/// page and journal directories for newly added files.
+pub(crate) fn has_changes<F>(
+    root: &Path,
+    observed: &[(PathBuf, FileMetadata)],
+    lookup: F,
+) -> Result<bool, SourceError>
+where
+    F: Fn(&Path) -> Option<FileMetadata> + Sync,
+{
+    if observed.len() < PARALLEL_STAT_THRESHOLD {
+        return has_changes_serial(root, observed.len(), &lookup);
+    }
+    has_changes_parallel(root, observed, &lookup)
+}
+
+fn has_changes_serial<F>(
+    root: &Path,
+    expected_count: usize,
+    lookup: &F,
+) -> Result<bool, SourceError>
+where
+    F: Fn(&Path) -> Option<FileMetadata>,
+{
+    let mut matched = 0usize;
+    let mut relative = PathBuf::new();
+    let mut full_path = PathBuf::new();
+    for directory in [PAGES_DIR, JOURNALS_DIR] {
+        let dir = root.join(directory);
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(source) => return Err(SourceError::Io { path: dir, source }),
+        };
+        full_path.clear();
+        full_path.push(&dir);
+        for entry in entries {
+            let entry = entry.map_err(|source| SourceError::Io {
+                path: dir.clone(),
+                source,
+            })?;
+            let file_name = entry.file_name();
+            if file_name.as_encoded_bytes().first() == Some(&b'.') {
+                continue;
+            }
+            if !has_markdown_extension(&file_name) {
+                continue;
+            }
+            full_path.push(&file_name);
+            let stat = file::stat(&full_path)?;
+            full_path.pop();
+            if !stat.is_file() {
+                continue;
+            }
+            relative.clear();
+            relative.push(directory);
+            relative.push(&file_name);
+            if lookup(&relative) != Some(file::record(&stat)) {
+                return Ok(true);
+            }
+            matched += 1;
+        }
+    }
+    Ok(matched != expected_count)
+}
+
+fn has_changes_parallel<F>(
+    root: &Path,
+    observed: &[(PathBuf, FileMetadata)],
+    lookup: &F,
+) -> Result<bool, SourceError>
+where
+    F: Fn(&Path) -> Option<FileMetadata> + Sync,
+{
+    let workers = thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .clamp(1, MAX_STAT_WORKERS);
+    let chunk_size = observed.len().div_ceil(workers);
+    let changed = AtomicBool::new(false);
+    let first_error: Mutex<Option<SourceError>> = Mutex::new(None);
+    let record_error = |error: SourceError| {
+        let mut slot = first_error
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if slot.is_none() {
+            *slot = Some(error);
+        }
+        changed.store(true, Ordering::Relaxed);
+    };
+
+    thread::scope(|scope| {
+        for chunk in observed.chunks(chunk_size) {
+            let changed = &changed;
+            let record_error = &record_error;
+            scope.spawn(move || {
+                let mut full_path = PathBuf::with_capacity(root.as_os_str().len() + 64);
+                for (index, (relative, expected)) in chunk.iter().enumerate() {
+                    if index & 63 == 0 && changed.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    full_path.clear();
+                    full_path.push(root);
+                    full_path.push(relative);
+                    match fs::metadata(&full_path) {
+                        Ok(stat) => {
+                            if !stat.is_file() || file::record(&stat) != *expected {
+                                changed.store(true, Ordering::Relaxed);
+                                return;
+                            }
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                            changed.store(true, Ordering::Relaxed);
+                            return;
+                        }
+                        Err(source) => {
+                            record_error(SourceError::Io {
+                                path: full_path.clone(),
+                                source,
+                            });
+                            return;
+                        }
+                    }
+                }
+            });
+        }
+
+        let mut relative = PathBuf::new();
+        let mut full_path = PathBuf::new();
+        let mut scanned = 0usize;
+        'dirs: for directory in [PAGES_DIR, JOURNALS_DIR] {
+            if changed.load(Ordering::Relaxed) {
+                break;
+            }
+            let dir = root.join(directory);
+            let entries = match fs::read_dir(&dir) {
+                Ok(entries) => entries,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                Err(source) => {
+                    record_error(SourceError::Io { path: dir, source });
+                    break;
+                }
+            };
+            full_path.clear();
+            full_path.push(&dir);
+            for entry in entries {
+                if scanned & 63 == 0 && changed.load(Ordering::Relaxed) {
+                    break 'dirs;
+                }
+                scanned += 1;
+                let entry = match entry {
+                    Ok(entry) => entry,
+                    Err(source) => {
+                        record_error(SourceError::Io {
+                            path: dir.clone(),
+                            source,
+                        });
+                        break 'dirs;
+                    }
+                };
+                let file_name = entry.file_name();
+                if file_name.as_encoded_bytes().first() == Some(&b'.') {
+                    continue;
+                }
+                if !has_markdown_extension(&file_name) {
+                    continue;
+                }
+                relative.clear();
+                relative.push(directory);
+                relative.push(&file_name);
+                if lookup(&relative).is_some() {
+                    continue;
+                }
+                full_path.push(&file_name);
+                let stat = match file::stat(&full_path) {
+                    Ok(stat) => stat,
+                    Err(error) => {
+                        record_error(error);
+                        break 'dirs;
+                    }
+                };
+                full_path.pop();
+                if stat.is_file() {
+                    changed.store(true, Ordering::Relaxed);
+                    break 'dirs;
+                }
+            }
+        }
+    });
+
+    if let Some(error) = first_error
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    {
+        return Err(error);
+    }
+    Ok(changed.load(Ordering::Relaxed))
 }
 
 /// List every Markdown page and journal under the graph root.
@@ -444,5 +654,87 @@ mod tests {
                 "extension check disagrees with the stem filter for {name}"
             );
         }
+    }
+
+    #[test]
+    fn has_changes_serial_and_parallel_detect_all_external_mutations() {
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let root = std::env::temp_dir().join(format!(
+            "graph-has-changes-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        fs::create_dir_all(root.join(PAGES_DIR)).expect("pages");
+        fs::create_dir_all(root.join(JOURNALS_DIR)).expect("journals");
+        fs::write(root.join("pages/alpha.md"), "- one\n").expect("alpha");
+        fs::write(root.join("pages/beta.md"), "- two\n").expect("beta");
+        fs::write(root.join("journals/2026_01_01.md"), "- day\n").expect("journal");
+        // Ignored entries: hidden file, non-markdown file, and a directory named *.md.
+        fs::write(root.join("pages/.hidden.md"), "- hidden\n").expect("hidden");
+        fs::write(root.join("pages/notes.txt"), "text\n").expect("txt");
+        fs::create_dir_all(root.join("pages/folder.md")).expect("dir");
+
+        let config = GraphConfig::load(&root).expect("config");
+        let snapshot = |dir: &Path| {
+            let files = discover(dir, &config).expect("discover");
+            let map: HashMap<PathBuf, FileMetadata> = files
+                .iter()
+                .map(|file| (file.relative_path().to_owned(), file.metadata()))
+                .collect();
+            let entries: Vec<(PathBuf, FileMetadata)> =
+                map.iter().map(|(p, m)| (p.clone(), *m)).collect();
+            (map, entries)
+        };
+        let check_both = |dir: &Path,
+                          map: &HashMap<PathBuf, FileMetadata>,
+                          entries: &[(PathBuf, FileMetadata)]| {
+            let lookup = |rel: &Path| map.get(rel).copied();
+            let serial = has_changes_serial(dir, entries.len(), &lookup).expect("serial");
+            let parallel = has_changes_parallel(dir, entries, &lookup).expect("parallel");
+            assert_eq!(serial, parallel, "serial and parallel must agree");
+            serial
+        };
+
+        let (map, entries) = snapshot(&root);
+        assert!(!check_both(&root, &map, &entries), "unchanged graph");
+
+        // In-place overwrite (O_TRUNC) of an existing page.
+        fs::write(root.join("pages/alpha.md"), "- one\n- rewritten in place\n").expect("rewrite");
+        assert!(check_both(&root, &map, &entries), "in-place rewrite");
+
+        let (map, entries) = snapshot(&root);
+        assert!(!check_both(&root, &map, &entries));
+
+        // External addition of a new page.
+        fs::write(root.join("pages/added.md"), "- added\n").expect("add");
+        assert!(check_both(&root, &map, &entries), "external add");
+
+        let (map, entries) = snapshot(&root);
+        assert!(!check_both(&root, &map, &entries));
+
+        // External deletion of an existing page.
+        fs::remove_file(root.join("pages/added.md")).expect("delete");
+        assert!(check_both(&root, &map, &entries), "external delete");
+
+        let (map, entries) = snapshot(&root);
+        assert!(!check_both(&root, &map, &entries));
+
+        // External rename of a page.
+        fs::rename(root.join("pages/beta.md"), root.join("pages/gamma.md")).expect("rename");
+        assert!(check_both(&root, &map, &entries), "external rename");
+
+        let (map, entries) = snapshot(&root);
+        assert!(!check_both(&root, &map, &entries));
+
+        // Existing page replaced with a directory of the same name.
+        fs::remove_file(root.join("pages/gamma.md")).expect("remove gamma");
+        fs::create_dir_all(root.join("pages/gamma.md")).expect("dir gamma");
+        assert!(check_both(&root, &map, &entries), "file replaced by dir");
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

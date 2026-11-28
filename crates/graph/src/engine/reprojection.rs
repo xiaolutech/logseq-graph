@@ -27,12 +27,6 @@ struct ShadowDelta {
     removed: Vec<std::path::PathBuf>,
 }
 
-impl ShadowDelta {
-    fn is_empty(&self) -> bool {
-        self.changed.is_empty() && self.removed.is_empty()
-    }
-}
-
 #[derive(Debug)]
 struct PreparedFile {
     file: PageFile,
@@ -233,6 +227,10 @@ impl Graph {
             .iter()
             .map(|p| (p.file.relative_path().to_owned(), p.baseline))
             .collect();
+        let mut observed_entries: Vec<_> = observed
+            .iter()
+            .map(|(path, baseline)| (path.clone(), baseline.metadata()))
+            .collect();
         let mut touched = HashSet::new();
         while *remaining > 0 {
             *remaining -= 1;
@@ -244,7 +242,7 @@ impl Graph {
             if GraphSource::open(self.source.root())?.signature() != prepared.source.signature() {
                 return Ok(false);
             }
-            let delta = Self::shadow_delta(&prepared.source, &observed)?;
+            let delta = Self::shadow_delta(&prepared.source, &observed, &observed_entries)?;
             #[cfg(test)]
             self.pause_shadow_catchup(*remaining, CatchupStage::Applying);
             let mut updates = Vec::with_capacity(delta.changed.len());
@@ -269,6 +267,10 @@ impl Graph {
                     touched.insert(update.path.clone());
                     observed.insert(update.path, update.baseline);
                 }
+                observed_entries = observed
+                    .iter()
+                    .map(|(path, baseline)| (path.clone(), baseline.metadata()))
+                    .collect();
             }
             for path in &touched {
                 shadow.database()?.preserve_identities(&self.index, path)?;
@@ -286,12 +288,14 @@ impl Graph {
             self.refresh_index()?;
             let latest = self.index.metadata()?;
             if latest.instance_id() != live.instance_id() || latest.revision() != live.revision() {
+                drop(operation);
+                drop(lock);
                 continue;
             }
             if GraphSource::open(self.source.root())?.signature() != prepared.source.signature() {
                 return Ok(false);
             }
-            if !Self::shadow_delta(&prepared.source, &observed)?.is_empty() {
+            if Self::has_shadow_delta(&prepared.source, &observed, &observed_entries)? {
                 drop(operation);
                 drop(lock);
                 continue;
@@ -319,10 +323,27 @@ impl Graph {
         }
     }
 
+    fn has_shadow_delta(
+        source: &GraphSource,
+        observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
+    ) -> Result<bool, EngineError> {
+        Ok(source.has_changes(observed_entries, |relative| {
+            observed.get(relative).map(FileBaseline::metadata)
+        })?)
+    }
+
     fn shadow_delta(
         source: &GraphSource,
         observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
     ) -> Result<ShadowDelta, EngineError> {
+        if !Self::has_shadow_delta(source, observed, observed_entries)? {
+            return Ok(ShadowDelta {
+                changed: Vec::new(),
+                removed: Vec::new(),
+            });
+        }
         let files = source.discover()?;
         let present: HashSet<_> = files.iter().map(|p| p.relative_path().to_owned()).collect();
         let removed: Vec<_> = observed
