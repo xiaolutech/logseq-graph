@@ -39,9 +39,35 @@ database.
 
 ## What is compared
 
-One row per page: the page's graph-relative path, the name it answers to, how many content blocks it
-holds, and a digest over those blocks' texts. `crates/graph/tests/corpus_parity.rs` recomputes the
-same three facts from this repository and compares.
+Two pinned public fixtures are compared against the same upstream parser
+(`logseq/og` at `6e7afa8eb040686ff057156ee877193b581dd369`, entry
+`logseq.graph-parser.cli/parse-graph`):
+
+1. **`fixtures/corpus/docs-v0.9.2.json`** (`logseq/docs` at tag `v0.9.2`, 274 Markdown pages,
+   5,189 content blocks; digests and counts only because `logseq/docs` is AGPL-3.0). Runs when
+   `LOGSEQ_GRAPH_CORPUS` points at a `v0.9.2` checkout.
+2. **`fixtures/corpus/public-graph/` + `fixtures/corpus/public-graph.json`** (a small MIT-licensed
+   file-graph committed in this repository: 13 Markdown files covering Unicode, duplicate blocks,
+   empty boundaries, deep nesting, bare/multi-word tags, orphan refs, paths/aliases, and no-file
+   entities). Runs unconditionally in `cargo test`.
+
+Each page row carries its graph-relative path, official page name, content-block count, the legacy
+order-independent `digest`, and six ordered digests:
+
+| Field | What it hashes (FNV-1a 64-bit over UTF-8) |
+| --- | --- |
+| `digest` (legacy) | Wrapping sum mod \(2^{64}\) of per-block `fnv1a64(normalized(text))` (order-independent; preserved for existing corpus tests) |
+| `structure_digest` | Preorder rows `"{preorder}\t{depth}\t{parent_or_dash}\t{sibling_index}\n"` |
+| `tree_digest` | Preorder rows `"{preorder}\t{depth}\t{parent_or_dash}\t{sibling_index}\t{hex64(fnv1a64(normalized(text)))}\n"` |
+| `refs_digest` | Preorder rows `"{preorder}\t{ref1}\x1f{ref2}...\n"` for blocks with one or more `:block/refs` page names (compared against `page_refs ∪ tags` here) |
+| `block_refs_digest` | Preorder rows `"{preorder}\t{uuid1}\x1f{uuid2}...\n"` for blocks with one or more `:block/refs` block UUIDs (compared against `block_refs` here) |
+| `aliases_digest` | `\n`-joined sorted unique `:block/alias` `:block/name` values on the page entity |
+| `page_tags_digest` | `\n`-joined sorted unique `:block/tags` `:block/name` values on the page entity |
+
+`ordered_digests_reject_reordering_and_reparenting_that_the_sum_digest_misses` in
+`crates/graph/tests/corpus_parity.rs` proves with synthetic counterexamples (swapped siblings,
+reparented duplicate blocks with identical text, flattened nesting, and shifted refs) that the
+ordered digests fail where the legacy sum digest passes.
 
 Three normalization rules make the two sides comparable. Each is a stated invariant, not a widened
 threshold:
@@ -50,7 +76,7 @@ threshold:
 | --- | --- |
 | A leading Markdown heading marker (`#{1,6} `) is removed from every block's text | this repository keeps a block's marker beside its text (ADR-0012), so a heading's text is `Usage` here and `## Usage` there. Answer shape, not corpus content. |
 | A page's pre-block is not a content block | the official projection keeps a page's preamble in a pre-block entity; this repository keeps it in the page document (ADR-0013). The pre-block is exactly the entity with no counterpart here. |
-| The page digest is order-independent: the wrapping sum of per-block FNV-1a hashes | the official sibling order is a derived `:block/left` linked list, and on this corpus it does not reconstruct into a preorder (measured: two blocks of `pages/Changelog.md` name the same left neighbour). Pinning order against it would pin noise. Preorder is pinned by this crate's own tests instead. |
+| Official preorder is reconstructed by grouping blocks on `:block/parent` and walking `:block/left` within each sibling group | a parent's first child and its next sibling both set `:block/left` to that parent, so grouping by `:block/left` globally looks ambiguous; grouping by `:block/parent` first makes every sibling chain unique and reconstructs all 274 pages of `docs-v0.9.2` and all 12 official pages of `public-graph` with zero errors. |
 
 The digest itself is FNV-1a 64-bit, the hash this repository already uses for content fingerprints,
 implemented twice: in `scripts/corpus_parity.cljs` (BigInt) and in the test (wrapping `u64`). Both
@@ -59,10 +85,70 @@ assert the published vectors, which is what makes the two comparable rather than
 ## Pinned differences
 
 Nothing is filtered: a page that differs today is listed with the rule that decides it, and a page
-that starts differing fails the test with both digests. Measured on the pinned corpus: 274 pages on
-both sides, 5,189 content blocks as the official parser counts them.
+that starts or stops differing fails the test. Measured on `logseq/docs@v0.9.2`: 274 pages on both
+sides, 5,189 content blocks.
 
-No page-name, normalized-block-text, or content-block-count differences remain in this corpus.
+| Check | `docs-v0.9.2` (274 pages) | `public-graph` (13 files / 12 official pages) |
+| --- | --- | --- |
+| File paths & page names | 274 / 274 match | 1 path diff (`pages/Empty File.md`), 2 name diffs (`pages/Namespace___Child.md`, `pages/Ärger.md`) |
+| Content-block counts & legacy `digest` | 274 / 274 match | 12 / 12 match |
+| Ordered `structure_digest` & `tree_digest` | 274 / 274 match | 12 / 12 match verbatim node-for-node |
+| Page `aliases_digest` & `page_tags_digest` | 274 / 274 match | 12 / 12 match |
+| Per-block `refs_digest` (`page_refs ∪ tags`) | 224 / 274 match; 50 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #5) |
+| Per-block `block_refs_digest` (`block_refs`) | 268 / 274 match; 6 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #4) |
+| Derived no-file page entities | Non-comparable (see below) | 22 / 23 match; 2 pinned (`namespace` only here, embed UUID only there) |
+
+### Recorded reference and entity differences (not changed in E1; inputs for P1 and R1)
+
+- **Task markers and priorities in `:block/refs`** (`docs-v0.9.2`): `logseq/og` adds leading task
+  markers (`todo`, `done`, `now`, `later`, `canceled`) and priorities (`a`, `b`, `c`) as page refs
+  in `:block/refs`; `logseq-graph` projects them into `blocks.task_marker` and `blocks.priority`.
+- **Non-builtin block property keys in `:block/refs`** (`docs-v0.9.2`, input for P1): `logseq/og`
+  adds non-builtin block property keys (`description`, `author`, `price`, `type`, `card-repeats`,
+  ...) to `:block/refs`; `logseq-graph` stores them in `block_properties`.
+- **Block embeds `{{embed ((uuid))}}`** (`docs-v0.9.2` and `public-graph`, input for R1):
+  `logseq/og` records the embedded UUID as a `:block/name` page ref in `:block/refs` and creates a
+  no-file page entity named with that UUID; `logseq-graph` does not emit a page ref or no-file page
+  for it.
+- **Query and cards macros (`{{query ...}}`, `{{cards ...}}`)** (`docs-v0.9.2`): `logseq-graph`
+  extracts `[[...]]` inside query/cards macro arguments as `page_refs`; `logseq/og` does not.
+- **Callout/quote regions (`#+BEGIN_NOTE`, `#+BEGIN_IMPORTANT`, `#+BEGIN_TIP`, `#+BEGIN_QUOTE`)**
+  (`docs-v0.9.2`): `logseq/og` extracts `[[page]]` and `((uuid))` inside these regions;
+  `logseq-graph` treats all `#+BEGIN_*` regions as opaque.
+- **Markdown labeled block links `[label](((uuid)))`** (`docs-v0.9.2` 6 pages and `public-graph`
+  `pages/Orphan Refs.md` #4): `logseq/og` extracts the UUID into `:block/refs`; `logseq-graph` does
+  not extract `((uuid))` from a Markdown link target.
+- **Trailing whitespace inside `[[...]]`** (`docs-v0.9.2`, e.g. `[[Clark Cui ]]`): `logseq/og`
+  preserves trailing spaces in `:block/name`; `logseq-graph` trims whitespace around link targets.
+- **0-byte empty file** (`public-graph` `pages/Empty File.md`): `logseq/og` omits a 0-byte Markdown
+  file from page entities; `logseq-graph` projects it as a 0-block page.
+- **Default `___` filename decoding without `logseq/config.edn`** (`public-graph`
+  `pages/Namespace___Child.md`): `logseq-graph` decodes `___` to `/` (`Namespace/Child`, creating
+  no-file parent `namespace`), while `logseq/og` keeps `Namespace___Child` literally unless
+  `:file/name-format :triple-lowbar` is configured.
+- **Unicode first-seen `:block/original-name` casing** (`public-graph` `pages/Ärger.md`):
+  `logseq/og` parses `pages/Unicode.md` first, where `[[ärger]]` seeds `:block/original-name` as
+  `"ärger"`; `logseq-graph` preserves the file's own spelling `"Ärger"`.
+
+### Explicitly non-comparable items
+
+- **Per-block `:block/path-refs`**: `logseq/og` computes `:block/path-refs` (the page entity plus
+  ancestor blocks' refs plus the block's own refs). `public-graph.json` captures `path_refs` for
+  every block as an official reference, but `logseq-graph` does not project a `path_refs` table or
+  read API yet, so `path_refs` is not asserted against `logseq-graph`.
+- **Global derived no-file entity set on `docs-v0.9.2`**: `logseq/og` produces 512 no-file page
+  entities across all 303 files it reads (including 20 `.org` files, 3 root `.md` files, 1
+  whiteboard `.edn`, config files, and 16 built-in seeded pages), so that global set cannot be
+  compared directly against `logseq-graph`'s 274-file Markdown projection. No-file entity parity is
+  instead verified on the pure-Markdown `public-graph` fixture after separating the 16 built-in
+  seeded pages.
+- **`logseq/og`'s 16 built-in seeded no-file pages**: `a`, `b`, `c`, `canceled`, `cancelled`,
+  `card`, `contents`, `doing`, `done`, `favorites`, `in-progress`, `later`, `now`, `todo`, `wait`,
+  `waiting` are always created by `logseq/og` regardless of graph contents and are excluded from
+  derived-entity comparison.
+
+No page-name, normalized-block-text, content-block-count, ordered-tree, page-alias, or page-tag
+differences remain in `docs-v0.9.2`.
 
 Two classes were defects here and are fixed:
 
@@ -234,11 +320,15 @@ sides claim. The rest, named so the exclusion is not silent:
 
 ```text
 scripts/capture_corpus_parity.sh [--graph <corpus-root>] [--output <path>] [--with-texts]
+scripts/capture_corpus_parity.sh --public-fixture [--output <path>]
 ```
 
-The script clones both repositories at the revisions named above into a temporary directory, installs
-the parser's node dependencies, parses the corpus, and writes `fixtures/corpus/docs-v0.9.2.json`
-(40 KB). Both checkouts are removed on exit and neither is modified.
+The default mode clones `logseq/og` (`6e7afa8eb040686ff057156ee877193b581dd369`) and `logseq/docs`
+(`v0.9.2`) into a temporary directory, installs the parser's node dependencies, parses the corpus,
+and writes `fixtures/corpus/docs-v0.9.2.json` (digests and counts only). `--public-fixture` parses
+`fixtures/corpus/public-graph/` with the same pinned parser and writes
+`fixtures/corpus/public-graph.json` (digests plus explicit ordered block trees, refs, `path_refs`,
+and `no_file_pages`). Temporary checkouts are removed on exit and never modified.
 
 This is an oracle, not a gate. It needs node, npm, a JDK and babashka — the parser's `nbb` program
 resolves its Clojure dependencies through the Clojure CLI, which needs a JVM — and none of those are
@@ -246,23 +336,27 @@ installed by this repository's gates, whose tools are pinned in `mise.toml`. On 
 them, run it as:
 
 ```text
-mise exec babashka@<version> java@<version> -- bash scripts/capture_corpus_parity.sh
+mise exec node@22 babashka@latest -- bash scripts/capture_corpus_parity.sh [--graph <docs-v0.9.2-checkout>]
+mise exec node@22 babashka@latest -- bash scripts/capture_corpus_parity.sh --public-fixture
 ```
 
-The test that reads the fixture needs none of this:
+The test that reads both fixtures needs none of this:
 
 ```text
 LOGSEQ_GRAPH_CORPUS=/path/to/docs-v0.9.2 cargo test -p logseq-graph --test corpus_parity
 ```
 
-With the variable unset every test prints `SKIP=` and passes. A variable that names something other
+With `LOGSEQ_GRAPH_CORPUS` unset, the `docs-v0.9.2` tests print `SKIP=` and pass while the
+counterexample and `public-graph` tests still run in full. A variable that names something other
 than a directory fails instead of skipping.
 
 ## Licence
 
-`logseq/docs` and `logseq/og` are AGPL-3.0 and this repository is MIT. The fixture therefore holds
-digests and counts — this repository's own computation over a public corpus — and never a copy of the
-corpus text.
+`logseq/docs` and `logseq/og` are AGPL-3.0 and this repository is MIT. `fixtures/corpus/docs-v0.9.2.json`
+therefore holds digests and counts — this repository's own computation over a public corpus — and
+never a copy of the `logseq/docs` text. `fixtures/corpus/public-graph/` is authored directly for
+this repository under MIT, so `fixtures/corpus/public-graph.json` may store its block trees and
+references verbatim.
 
 To see *what* differs on a page, re-run the capture with `--with-texts` and an output path outside
 the tree. The script refuses a path inside the repository, because that output does hold corpus text:

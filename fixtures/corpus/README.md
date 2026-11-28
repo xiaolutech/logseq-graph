@@ -1,19 +1,27 @@
 # Corpus fixtures
 
-What the official Logseq graph parser answered for one pinned public corpus, captured so
-`crates/graph/tests/corpus_parity.rs` can compare this repository's projection against it.
+What the official Logseq graph parser (`logseq/og` at commit
+`6e7afa8eb040686ff057156ee877193b581dd369`, running `logseq.graph-parser.cli/parse-graph`)
+answered for two pinned public graphs, captured so `crates/graph/tests/corpus_parity.rs` can
+compare this repository's projection against it.
 
-| Fixture | Captured from |
-| --- | --- |
-| `docs-v0.9.2.json` | `logseq/docs` at tag `v0.9.2`, parsed by `logseq/og` at commit `6e7afa8e` running `logseq.graph-parser.cli/parse-graph` |
+| Fixture | Captured from | Contents |
+| --- | --- | --- |
+| `docs-v0.9.2.json` | `logseq/docs` at tag `v0.9.2` (274 Markdown pages, 5,189 content blocks) | Digests and counts only (AGPL-3.0 corpus boundary) |
+| `public-graph/` + `public-graph.json` | MIT-licensed public fixture in this repository (13 Markdown files, 12 official page entities, 47 content blocks) | Digests plus explicit ordered block trees, refs, `path_refs`, and `no_file_pages` |
 
-One row per page: graph-relative path, the name the official parser answers, the number of content
-blocks, and a digest over those blocks' texts. The `source` member records both revisions, the entry
-point, the digest definition, and the two normalization rules.
+Each page row carries the legacy order-independent `digest` alongside six ordered digests:
+`structure_digest`, `tree_digest`, `refs_digest`, `block_refs_digest`, `aliases_digest`, and
+`page_tags_digest`. The `source` member records both revisions, the entry point, digest
+definitions, normalization rules, and explicitly non-comparable items (`block_path_refs`,
+`builtin_seeded_pages`, and on `docs-v0.9.2` the global `derived_no_file_entities` set).
 
-The fixture holds digests, not texts, because the corpus is AGPL-3.0 and this repository is MIT:
-what is committed here is this repository's own computation over a public corpus. To see what a
-pinned page actually differs on, run the capture into a scratch file outside the tree.
+Re-capturing:
 
-`scripts/capture_corpus_parity.sh` reproduces the file byte for byte from the two revisions above.
-`docs/corpus-parity.md` states what is compared, which differences are pinned, and why.
+```text
+scripts/capture_corpus_parity.sh [--graph <docs-v0.9.2-checkout>]
+scripts/capture_corpus_parity.sh --public-fixture
+```
+
+`docs/corpus-parity.md` states what is compared, which differences are pinned, and what remains
+non-comparable.

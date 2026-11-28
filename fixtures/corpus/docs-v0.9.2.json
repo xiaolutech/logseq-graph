@@ -1,1661 +1,3318 @@
 {
   "source": {
+    "non_comparable": [
+      "derived_no_file_entities: logseq/og parses 20 .org files, 3 root .md files, 1 whiteboard .edn, config, and 16 built-in seeded pages alongside the 274 Markdown pages",
+      "block_path_refs: logseq-graph does not project :block/path-refs"
+    ],
+    "ordered_digests": {
+      "structure_digest": "fnv1a64 over preorder, depth, parent, sibling_index rows",
+      "tree_digest": "fnv1a64 over preorder, depth, parent, sibling_index, text_hash rows",
+      "refs_digest": "fnv1a64 over preorder and sorted unique :block/refs page names",
+      "block_refs_digest": "fnv1a64 over preorder and sorted unique :block/refs block UUIDs",
+      "aliases_digest": "fnv1a64 over newline-joined sorted unique :block/alias names",
+      "page_tags_digest": "fnv1a64 over newline-joined sorted unique :block/tags names"
+    },
+    "digest": "fnv1a64-64 sum over each content block's normalized text",
     "parser_repository": "https://github.com/logseq/og",
+    "corpus_tag": "v0.9.2",
     "parser_commit": "6e7afa8eb040686ff057156ee877193b581dd369",
     "parser_entry": "logseq.graph-parser.cli/parse-graph",
     "corpus_repository": "https://github.com/logseq/docs",
-    "corpus_tag": "v0.9.2",
     "graph_files_read": 303,
-    "digest": "fnv1a64-64 sum over each content block's normalized text",
     "normalization": [
       "a leading Markdown heading marker (1-6 #, then one space) is removed from each block text",
-      "a page's pre-block and the page entity itself are not content blocks"
+      "a page's pre-block and the page entity itself are not content blocks",
+      "block preorder is reconstructed per page by grouping on :block/parent and walking :block/left"
     ]
   },
   "pages": [
     {
       "path": "journals/2020_09_14.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 14th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_19.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 19th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_20.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 20th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_21.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 21st, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_22.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 22nd, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_23.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 23rd, 2020",
+      "tree_digest": "8a384bf2fed27b8d",
+      "digest": "be6768e7604e90b1",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "be6768e7604e90b1"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_24.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 24th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_25.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 25th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_28.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 28th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_09_29.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Sep 29th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 1st, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_02.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 2nd, 2020",
+      "tree_digest": "0be0d11eaf3bf130",
+      "digest": "6bfaaeabd1f98e2b",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 3,
-      "digest": "6bfaaeabd1f98e2b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c6c4025dcf45fdf1"
     },
     {
       "path": "journals/2020_10_03.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 3rd, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_05.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 5th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_06.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 6th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_07.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 7th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_09.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 9th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_10.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 10th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_11.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 11th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_12.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 12th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_16.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 16th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_22.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 22nd, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_23.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 23rd, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_24.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 24th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_26.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 26th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_10_28.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Oct 28th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_06.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 6th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_07.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 7th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_11.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 11th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_13.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 13th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_17.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 17th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_18.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 18th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_26.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 26th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_11_29.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Nov 29th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_12_05.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Dec 5th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_12_07.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Dec 7th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_12_16.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Dec 16th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2020_12_29.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Dec 29th, 2020",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_12.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 12th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_13.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 13th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_15.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 15th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_16.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 16th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_18.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 18th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_19.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 19th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_23.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 23rd, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_24.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 24th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_27.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 27th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_28.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 28th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_29.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 29th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_30.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 30th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_01_31.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jan 31st, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 1st, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_02.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 2nd, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_05.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 5th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_06.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 6th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_07.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 7th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_14.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 14th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_15.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 15th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_16.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 16th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_17.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 17th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_20.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 20th, 2021",
+      "tree_digest": "43115864bfb03087",
+      "digest": "a66328f00e8737e6",
+      "refs_digest": "5a29bdbade7a7490",
       "blocks": 1,
-      "digest": "a66328f00e8737e6"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_26.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 26th, 2021",
+      "tree_digest": "c7075e26bde0c34e",
+      "digest": "bbc2f943538305ab",
+      "refs_digest": "2ca9d9c154e741f8",
       "blocks": 1,
-      "digest": "bbc2f943538305ab"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_02_27.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feb 27th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 1st, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_02.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 2nd, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_08.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 8th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_15.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 15th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_26.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 26th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_03_27.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Mar 27th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_04_01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Apr 1st, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_04_02.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Apr 2nd, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_04_19.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Apr 19th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_04_30.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Apr 30th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_07_14.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jul 14th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "journals/2021_07_19.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Jul 19th, 2021",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Academic.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Academic",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Advanced Queries.md",
+      "block_refs_digest": "cff6fd05bc41bd66",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Advanced Queries",
+      "tree_digest": "cbcb561582c0e357",
+      "digest": "66eb26a5f0e119ba",
+      "refs_digest": "cd133bd560314fb1",
       "blocks": 112,
-      "digest": "66eb26a5f0e119ba"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "5fd3adda38925955"
     },
     {
       "path": "pages/Advanced commands.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Advanced commands",
+      "tree_digest": "ebd9e3c57d0cd68f",
+      "digest": "c3abc8d80ec2bd0f",
+      "refs_digest": "067491392c03b1c6",
       "blocks": 18,
-      "digest": "c3abc8d80ec2bd0f"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d43aa8c1cca2d3f2"
     },
     {
       "path": "pages/Aliases and external links.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Aliases and external links",
+      "tree_digest": "a0775265b5481eb4",
+      "digest": "7eb8c205f943d51a",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 5,
-      "digest": "7eb8c205f943d51a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d27b183bcee62acd"
     },
     {
       "path": "pages/All Platforms.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "All Platforms",
+      "tree_digest": "dcb037472acbe0f8",
+      "digest": "2de12eed74adc7f0",
+      "refs_digest": "8e22b949ecf161be",
       "blocks": 6,
-      "digest": "2de12eed74adc7f0"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "4e34567a777d77f8"
     },
     {
       "path": "pages/All pages.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "All pages",
+      "tree_digest": "260b530e1225b0ed",
+      "digest": "15b17a3bbc6b3a11",
+      "refs_digest": "9542fd718aa4caec",
       "blocks": 9,
-      "digest": "15b17a3bbc6b3a11"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9032ecbf37581989"
     },
     {
       "path": "pages/Android.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Android",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Assets alias.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Assets alias",
+      "tree_digest": "183f7625875b8c60",
+      "digest": "2b593ad69788a197",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 15,
-      "digest": "2b593ad69788a197"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "127c0c38ad34240a"
     },
     {
       "path": "pages/Basic settings.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Basic settings",
+      "tree_digest": "b5be322bc718f051",
+      "digest": "91aac45f155aace5",
+      "refs_digest": "6478e040f685f1ed",
       "blocks": 11,
-      "digest": "91aac45f155aace5"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "07507e5b8c7e2eeb"
     },
     {
       "path": "pages/Block Reference.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "7532d10f3b992400",
       "name": "Block Reference",
+      "tree_digest": "3635ea90973b425a",
+      "digest": "5824fac17a12cee3",
+      "refs_digest": "31ad9d3de9b56dbd",
       "blocks": 8,
-      "digest": "5824fac17a12cee3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "591b988270105347"
     },
     {
       "path": "pages/Built-in Properties.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Built-in Properties",
+      "tree_digest": "4fe194f93478b544",
+      "digest": "5b6be2bcfb731881",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 21,
-      "digest": "5b6be2bcfb731881"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "378b70e417119b85"
     },
     {
       "path": "pages/Calculator.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Calculator",
+      "tree_digest": "6b532b29fa88c24e",
+      "digest": "367d0d1d8e52f34d",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 35,
-      "digest": "367d0d1d8e52f34d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a1f03e7139ef6326"
     },
     {
       "path": "pages/Changelog.md",
+      "block_refs_digest": "2fd49e56e8f9f648",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Changelog",
+      "tree_digest": "e38e98a92b0fe498",
+      "digest": "a5465ca0d85be069",
+      "refs_digest": "d258571afabf8859",
       "blocks": 1863,
-      "digest": "a5465ca0d85be069"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "f0ba4bf428981281"
     },
     {
       "path": "pages/Changelog_07_09.md",
+      "block_refs_digest": "0928e8faf3f15042",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Changelog_07_09",
+      "tree_digest": "2de0cd28185fdcdf",
+      "digest": "fe49e3649be8a1f4",
+      "refs_digest": "99638ab6d54c9b2f",
       "blocks": 554,
-      "digest": "fe49e3649be8a1f4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b8cb39dc7ff18707"
     },
     {
       "path": "pages/Class.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Class",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/ClojureScript Eval in a Block.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "ClojureScript Eval in a Block",
+      "tree_digest": "872f7f725a47b973",
+      "digest": "cf61bb0d854edcc7",
+      "refs_digest": "c912f01a8dad440f",
       "blocks": 11,
-      "digest": "cf61bb0d854edcc7"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a83c64f791109999"
     },
     {
       "path": "pages/Cloze.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Cloze",
+      "tree_digest": "f75c1c084b64c903",
+      "digest": "83528e8738e813a2",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 11,
-      "digest": "83528e8738e813a2"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b7045f1df7ebff31"
     },
     {
       "path": "pages/Command.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Command",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Commands.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Commands",
+      "tree_digest": "c9b46de3cde41f97",
+      "digest": "13bdf2f6b3e667a0",
+      "refs_digest": "168a8ff13187beda",
       "blocks": 5,
-      "digest": "13bdf2f6b3e667a0"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/Community.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Community",
+      "tree_digest": "61da5adfbb1b02c6",
+      "digest": "38195478808d4358",
+      "refs_digest": "168d424408961008",
       "blocks": 3,
-      "digest": "38195478808d4358"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "7ebb4db4f193e9c0"
     },
     {
       "path": "pages/Community___Query Learning Sprint (Summer 2022).md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Community/Query Learning Sprint (Summer 2022)",
+      "tree_digest": "b401f6f874e90676",
+      "digest": "fb3bfa2806c14a6a",
+      "refs_digest": "567923bc0bf9de10",
       "blocks": 62,
-      "digest": "fb3bfa2806c14a6a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3ac94c3312eeadf1"
     },
     {
       "path": "pages/Copy and Paste.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Copy and Paste",
+      "tree_digest": "c2f4e7c06a21afb2",
+      "digest": "2a02637f72c99df4",
+      "refs_digest": "7db581424b1f1c98",
       "blocks": 13,
-      "digest": "2a02637f72c99df4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "5ac88b762ab73656"
     },
     {
       "path": "pages/Custom theme.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Custom theme",
+      "tree_digest": "b2cf58212164a170",
+      "digest": "6352d9c6d22a1d12",
+      "refs_digest": "2a7f4a3d079a68ae",
       "blocks": 22,
-      "digest": "6352d9c6d22a1d12"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "46c8f8327f859a95"
     },
     {
       "path": "pages/Desktop.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Desktop",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Document syntax.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Document syntax",
+      "tree_digest": "e1e36c01713317c4",
+      "digest": "17b183db4e09cd6c",
+      "refs_digest": "2678ba0b3c6e5999",
       "blocks": 1,
-      "digest": "17b183db4e09cd6c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Draw.md",
+      "block_refs_digest": "b4fa4ae3dcb6b3ba",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Draw",
+      "tree_digest": "fabbe2f438044839",
+      "digest": "f7a2fe0f6bf39724",
+      "refs_digest": "6510c8d8865ac0c0",
       "blocks": 5,
-      "digest": "f7a2fe0f6bf39724"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/Embed Media - Audio, Photos, Videos.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Embed Media - Audio, Photos, Videos",
+      "tree_digest": "274c6dc2b76ff1b3",
+      "digest": "750131afb2de751e",
+      "refs_digest": "ad2ca1e5a43796d7",
       "blocks": 98,
-      "digest": "750131afb2de751e"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b15c1b033246fdda"
     },
     {
       "path": "pages/Export.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Export",
+      "tree_digest": "cc76960768e2ff50",
+      "digest": "ed4ec95d0474f21a",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "ed4ec95d0474f21a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Feature.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Feature",
+      "tree_digest": "027b7e6498c453ff",
+      "digest": "42c10110f55229da",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 11,
-      "digest": "42c10110f55229da"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "4e553022fd5eb578"
     },
     {
       "path": "pages/FeatureTag.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "FeatureTag",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Features.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Features",
+      "tree_digest": "f20b92151be57799",
+      "digest": "46ae9b76dc4e142a",
+      "refs_digest": "669396b8d0662677",
       "blocks": 14,
-      "digest": "46ae9b76dc4e142a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a2bc267e5bd6665e"
     },
     {
       "path": "pages/Filename format.md",
+      "block_refs_digest": "32df9f4e68348a25",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Filename format",
+      "tree_digest": "18f0aa22180f4163",
+      "digest": "54b342910320c134",
+      "refs_digest": "1838e0da6d535ab1",
       "blocks": 77,
-      "digest": "54b342910320c134"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "0ce17c67ad66c44e"
     },
     {
       "path": "pages/Find in page.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Find in page",
+      "tree_digest": "c6a50ebde9193029",
+      "digest": "cd28e87655b30dfa",
+      "refs_digest": "a0593327e476e005",
       "blocks": 5,
-      "digest": "cd28e87655b30dfa"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/Flashcards.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Flashcards",
+      "tree_digest": "efa10f48fcb29c64",
+      "digest": "3512a0d53849ca2e",
+      "refs_digest": "be63329b48733ba0",
       "blocks": 26,
-      "digest": "3512a0d53849ca2e"
+      "page_tags_digest": "be00515dd9fb693a",
+      "structure_digest": "4fef56fbacefe84e"
     },
     {
       "path": "pages/Getting started with the Journals page.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Getting started with the Journals page",
+      "tree_digest": "de55cc7fd6d92655",
+      "digest": "8b44e8e0fdfe90e1",
+      "refs_digest": "4ef2fb925fe2d21b",
       "blocks": 7,
-      "digest": "8b44e8e0fdfe90e1"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "8f95fc299dc80799"
     },
     {
       "path": "pages/Git Auto-Commit.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Git Auto-Commit",
+      "tree_digest": "8f06bcaf57a6becc",
+      "digest": "ec4a2cfa1473e78e",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 8,
-      "digest": "ec4a2cfa1473e78e"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "1dd6d793b1a56ced"
     },
     {
       "path": "pages/Global config.edn.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Global config.edn",
+      "tree_digest": "febe86bd42e286e0",
+      "digest": "ec0f5fffca1a0af9",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 13,
-      "digest": "ec0f5fffca1a0af9"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "aee3f6762777d420"
     },
     {
       "path": "pages/Global configuration.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Global configuration",
+      "tree_digest": "796dc2c0af7a285f",
+      "digest": "0fdd8283833d98e3",
+      "refs_digest": "9dc50c8468022563",
       "blocks": 6,
-      "digest": "0fdd8283833d98e3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9f87ed7159e20971"
     },
     {
       "path": "pages/Glossary.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Glossary",
+      "tree_digest": "e7abf117170fc990",
+      "digest": "7b8ce8312a36742a",
+      "refs_digest": "eeefa3a65b0afe12",
       "blocks": 26,
-      "digest": "7b8ce8312a36742a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "e992bc2ae0c60c59"
     },
     {
       "path": "pages/Headings.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Headings",
+      "tree_digest": "284d0042c2165bc9",
+      "digest": "526cd3806fb956eb",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 12,
-      "digest": "526cd3806fb956eb"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "8ceef997fc8ec8d2"
     },
     {
       "path": "pages/Hiccup.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Hiccup",
+      "tree_digest": "d88f9ff1d583fc8a",
+      "digest": "5e077d3bb2b1f18d",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 5,
-      "digest": "5e077d3bb2b1f18d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "85470c4e37d0dba2"
     },
     {
       "path": "pages/How to create a Logseq graph using existing Markdown files.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to create a Logseq graph using existing Markdown files",
+      "tree_digest": "eaf24710a7dacce2",
+      "digest": "b5e05faf9e80bda0",
+      "refs_digest": "5d24a16f1febfe8a",
       "blocks": 9,
-      "digest": "b5e05faf9e80bda0"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "20ee3b73744580d9"
     },
     {
       "path": "pages/How to create a new graph.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to create a new graph",
+      "tree_digest": "c0185758b92cd241",
+      "digest": "127c3c3b490aa9a1",
+      "refs_digest": "22c6917d92f0f6b1",
       "blocks": 12,
-      "digest": "127c3c3b490aa9a1"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "8c8c92f27e33ae0a"
     },
     {
       "path": "pages/How to create pages in Logseq.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to create pages in Logseq",
+      "tree_digest": "79ddd8afc5a96772",
+      "digest": "e3f887a423a9041f",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 21,
-      "digest": "e3f887a423a9041f"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "581cb613ba2731ec"
     },
     {
       "path": "pages/How to filter linked references.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to filter linked references",
+      "tree_digest": "b058ddf35fa189c3",
+      "digest": "b312dabe9ad34bb3",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 10,
-      "digest": "b312dabe9ad34bb3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "4061b11e3989e9d8"
     },
     {
       "path": "pages/How to sync your Logseq graph across devices.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to sync your Logseq graph across devices",
+      "tree_digest": "7c2d0728ad4761f5",
+      "digest": "d4d97bb25e1d1c6e",
+      "refs_digest": "9cd51745c077b1c0",
       "blocks": 3,
-      "digest": "d4d97bb25e1d1c6e"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c6c4025dcf45fdf1"
     },
     {
       "path": "pages/How to work with the right-hand sidebar.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to work with the right-hand sidebar",
+      "tree_digest": "756580eb609391f3",
+      "digest": "95a0ec5d6f1695e3",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 8,
-      "digest": "95a0ec5d6f1695e3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3931898b26c981f0"
     },
     {
       "path": "pages/Import.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Import",
+      "tree_digest": "8a88351e827f793e",
+      "digest": "eca2469b13abf31e",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "eca2469b13abf31e"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Journals page.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Journals page",
+      "tree_digest": "4b7019819b7bd4a4",
+      "digest": "aac26cf140598c44",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "aac26cf140598c44"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Keyboard shortcuts.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Keyboard shortcuts",
+      "tree_digest": "bdd533077d5db6cb",
+      "digest": "794a4b305b1dc816",
+      "refs_digest": "df3e990d9a2898b0",
       "blocks": 25,
-      "digest": "794a4b305b1dc816"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "719f4554cb5f5af7"
     },
     {
       "path": "pages/Knowledge Graph.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "98a6d96022de68f8",
       "name": "Knowledge Graph",
+      "tree_digest": "90e64a3eafbdf8f3",
+      "digest": "ab580c2b47c13296",
+      "refs_digest": "72e061006ec08fd6",
       "blocks": 9,
-      "digest": "ab580c2b47c13296"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c184b756adc93960"
     },
     {
       "path": "pages/Learn Datalog Today.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Learn Datalog Today",
+      "tree_digest": "b1994444dc577ec2",
+      "digest": "64bd7f3a1a7e31ae",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 15,
-      "digest": "64bd7f3a1a7e31ae"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "638502911727f095"
     },
     {
       "path": "pages/Left sidebar.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Left sidebar",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Linked References.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Linked References",
+      "tree_digest": "3798ee298f0ce9ad",
+      "digest": "a40afc73ab231092",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "a40afc73ab231092"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Local Http server.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Local Http server",
+      "tree_digest": "3b113df869cd4b13",
+      "digest": "e0f4335f52f4b168",
+      "refs_digest": "db11c8401c0c904d",
       "blocks": 29,
-      "digest": "e0f4335f52f4b168"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "bba2307f23a0c598"
     },
     {
       "path": "pages/Logseq Protocol.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Logseq Protocol",
+      "tree_digest": "5aab93a359190608",
+      "digest": "3ca192669913be4d",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 24,
-      "digest": "3ca192669913be4d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "234d5a82cd45e9e1"
     },
     {
       "path": "pages/Logseq Sync.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Logseq Sync",
+      "tree_digest": "5c436a7f93d42aa0",
+      "digest": "c19841485f6b6503",
+      "refs_digest": "531ea9c704fca4b8",
       "blocks": 28,
-      "digest": "c19841485f6b6503"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "024f73beffd7919a"
     },
     {
       "path": "pages/Logseq file and folder naming rules.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Logseq file and folder naming rules",
+      "tree_digest": "f849812833414da0",
+      "digest": "48c5373190fe6f96",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 5,
-      "digest": "48c5373190fe6f96"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d27b183bcee62acd"
     },
     {
       "path": "pages/Macros.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Macros",
+      "tree_digest": "f62e73034383c94e",
+      "digest": "1a0358008402daaf",
+      "refs_digest": "f6bf11d7f91718e9",
       "blocks": 15,
-      "digest": "1a0358008402daaf"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3b4e40c7a4c6b8a1"
     },
     {
       "path": "pages/Markdown.md",
+      "block_refs_digest": "fcf2dace5a69d611",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Markdown",
+      "tree_digest": "fad7f4529d1fd909",
+      "digest": "7069ee3515f559af",
+      "refs_digest": "4b69ae722a6f7c7b",
       "blocks": 53,
-      "digest": "7069ee3515f559af"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "6fae21a93fca3988"
     },
     {
       "path": "pages/Marketplace demo.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Marketplace demo",
+      "tree_digest": "71a1c36fcd1f4d1c",
+      "digest": "fb957385c8258171",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "fb957385c8258171"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Marketplace.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Marketplace",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Migrate to Logseq Beta.md",
+      "block_refs_digest": "d4613ec4eae35f5f",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Migrate to Logseq Beta",
+      "tree_digest": "1887d9ce6c6f2e03",
+      "digest": "247341914b1468e4",
+      "refs_digest": "3bf1914d0cf9d9cd",
       "blocks": 17,
-      "digest": "247341914b1468e4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "7b01d12d1df8e995"
     },
     {
       "path": "pages/Namespaces.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Namespaces",
+      "tree_digest": "2b356c01b4835d1b",
+      "digest": "a569055d2c16bbaa",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "a569055d2c16bbaa"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/New to Logseq%3F.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "New to Logseq?",
+      "tree_digest": "c3219a89800c907b",
+      "digest": "a671c3f7671ebbca",
+      "refs_digest": "5f18d8aa40db1f8e",
       "blocks": 1,
-      "digest": "a671c3f7671ebbca"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/OneStutteringMind.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "OneStutteringMind",
+      "tree_digest": "716168acc4127c72",
+      "digest": "342f475cbb33fdad",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "342f475cbb33fdad"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "488e6ae1fec6e7d9"
     },
     {
       "path": "pages/PDF highlights.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "PDF highlights",
+      "tree_digest": "5a35815bf41e2987",
+      "digest": "542a34d8474c88c6",
+      "refs_digest": "f44052e3a726769a",
       "blocks": 19,
-      "digest": "542a34d8474c88c6"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "8b2287f7925c2266"
     },
     {
       "path": "pages/Page and block embeds.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Page and block embeds",
+      "tree_digest": "a81606af80ab713c",
+      "digest": "f0d943498b025fb8",
+      "refs_digest": "b6ef170bb2fc2dc4",
       "blocks": 2,
-      "digest": "f0d943498b025fb8"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "488e6ae1fec6e7d9"
     },
     {
       "path": "pages/Page and block references.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Page and block references",
+      "tree_digest": "5dcab094f3d745fe",
+      "digest": "04fa6ac58be4bdd5",
+      "refs_digest": "ceed5449796bb312",
       "blocks": 13,
-      "digest": "04fa6ac58be4bdd5"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33d6f2e626144ac5"
     },
     {
       "path": "pages/Page graph.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Page graph",
+      "tree_digest": "1ed8cdce1326694b",
+      "digest": "90394150f89b3bdb",
+      "refs_digest": "88c70c354d8d12f3",
       "blocks": 4,
-      "digest": "90394150f89b3bdb"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "500f2a479e08a76a"
     },
     {
       "path": "pages/Platform.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Platform",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Plugins 01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Plugins 01",
+      "tree_digest": "361a1f9095ca4ec5",
+      "digest": "eb28f1cba4a4a1b4",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 24,
-      "digest": "eb28f1cba4a4a1b4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "89623404387b733e"
     },
     {
       "path": "pages/Plugins 02 - Build a mind map plugin.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Plugins 02 - Build a mind map plugin",
+      "tree_digest": "62ff6d3dabb33160",
+      "digest": "e8d1073ac6c7fafd",
+      "refs_digest": "63ddfa1a5cb85975",
       "blocks": 35,
-      "digest": "e8d1073ac6c7fafd"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "aa365a856fa013bc"
     },
     {
       "path": "pages/Plugins 101.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Plugins 101",
+      "tree_digest": "e59842d6c3f70245",
+      "digest": "0e2bb43f747d0eb8",
+      "refs_digest": "49d756e2da014ee0",
       "blocks": 8,
-      "digest": "0e2bb43f747d0eb8"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "476233b84a288b81"
     },
     {
       "path": "pages/Plugins.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Plugins",
+      "tree_digest": "85af83461d751237",
+      "digest": "b531b5998e257613",
+      "refs_digest": "36264c1c86a57451",
       "blocks": 10,
-      "digest": "b531b5998e257613"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9fc461073bed9b83"
     },
     {
       "path": "pages/Properties.md",
+      "block_refs_digest": "096197d53e3d8e44",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Properties",
+      "tree_digest": "cf0f656851929ade",
+      "digest": "4cc9956fe874359e",
+      "refs_digest": "3ad38214d313ce68",
       "blocks": 35,
-      "digest": "4cc9956fe874359e"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "924ca84aac719086"
     },
     {
       "path": "pages/Property.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Property",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Publish Web.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Publish Web",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Publishing (Desktop App Only).md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Publishing (Desktop App Only)",
+      "tree_digest": "bfbaf52e6a655ec8",
+      "digest": "a4b32ebe583c7915",
+      "refs_digest": "9de5829a1e3ce913",
       "blocks": 14,
-      "digest": "a4b32ebe583c7915"
+      "page_tags_digest": "6dc7ee5cb29ae7a0",
+      "structure_digest": "75cf4ceff2674dcd"
     },
     {
       "path": "pages/Publishing.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Publishing",
+      "tree_digest": "7f29cecbffe5b3b6",
+      "digest": "132b3cad64a6c754",
+      "refs_digest": "e5d4f4d97a100d0f",
       "blocks": 25,
-      "digest": "132b3cad64a6c754"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3a705c1072b550b6"
     },
     {
       "path": "pages/Queries.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Queries",
+      "tree_digest": "195fc4e0197dc072",
+      "digest": "33e72d1ee8df855b",
+      "refs_digest": "fe0c3a6c478b5025",
       "blocks": 28,
-      "digest": "33e72d1ee8df855b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d76627d5b015ae1e"
     },
     {
       "path": "pages/Query Builder.md",
+      "block_refs_digest": "49852cf2ba45c02f",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Query Builder",
+      "tree_digest": "f8d378723e92576d",
+      "digest": "6e8a71162c84b104",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 11,
-      "digest": "6e8a71162c84b104"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "13cc16006d34cf04"
     },
     {
       "path": "pages/Query table.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Query table",
+      "tree_digest": "49b9d784df02f646",
+      "digest": "88f6291107bbb225",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 4,
-      "digest": "88f6291107bbb225"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c0c997c3a9939556"
     },
     {
       "path": "pages/Query table___function.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Query table/function",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Query.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Query",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Refactoring_of_logseq.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "The Refactoring Of Logseq",
+      "tree_digest": "7defbf0cf57b907b",
+      "digest": "f2ef74cb6571bd8f",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 9,
-      "digest": "f2ef74cb6571bd8f"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d7f92e407d3688db"
     },
     {
       "path": "pages/Right sidebar.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Right sidebar",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Search.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Search",
+      "tree_digest": "7a5da95402d252d7",
+      "digest": "13ddcfd86f97304c",
+      "refs_digest": "ca44d03a90d94a05",
       "blocks": 12,
-      "digest": "13ddcfd86f97304c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a9f47289db377f0c"
     },
     {
       "path": "pages/Settings.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Settings",
+      "tree_digest": "9212e5405b7fbf66",
+      "digest": "e781c604cd8fc973",
+      "refs_digest": "392b87f45d1f6442",
       "blocks": 6,
-      "digest": "e781c604cd8fc973"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "0c075c86f7422618"
     },
     {
       "path": "pages/Spaced Repetition.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Spaced Repetition",
+      "tree_digest": "1304d3217da22da4",
+      "digest": "fa5acf78b9fcc259",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "fa5acf78b9fcc259"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/Start here.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Start here",
+      "tree_digest": "d50355e633232b2c",
+      "digest": "662aea5201c74fe7",
+      "refs_digest": "550ae07c867c45ef",
       "blocks": 33,
-      "digest": "662aea5201c74fe7"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "64baefc810246958"
     },
     {
       "path": "pages/Tags.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Tags",
+      "tree_digest": "aafd098a8db492b1",
+      "digest": "e8a26e7b152d2fab",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "e8a26e7b152d2fab"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Tasks.md",
+      "block_refs_digest": "237cdaefbbc7d6ae",
+      "aliases_digest": "a440677d069bdaaa",
       "name": "Tasks",
+      "tree_digest": "62a694b79ebbb49f",
+      "digest": "49410082e35bd861",
+      "refs_digest": "c187be207dfeeda6",
       "blocks": 26,
-      "digest": "49410082e35bd861"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b9b617902b402425"
     },
     {
       "path": "pages/Templates___Docs.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Templates/Docs",
+      "tree_digest": "b0f13bc23398cb60",
+      "digest": "36e068df8dceec95",
+      "refs_digest": "aea37dbe18c0606c",
       "blocks": 19,
-      "digest": "36e068df8dceec95"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b3780e6ad63e16b9"
     },
     {
       "path": "pages/The basics of block references.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "The basics of block references",
+      "tree_digest": "b5c6aa5d41387de0",
+      "digest": "671022c6dc4c9f6a",
+      "refs_digest": "3dc08139627b3a49",
       "blocks": 38,
-      "digest": "671022c6dc4c9f6a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "0247f45f88d2ac48"
     },
     {
       "path": "pages/The difference between block embeds and block references.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "The difference between block embeds and block references",
+      "tree_digest": "a74bea348f1adffe",
+      "digest": "3be16f656d26cd25",
+      "refs_digest": "c9577c670ea85560",
       "blocks": 6,
-      "digest": "3be16f656d26cd25"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "bef6989901f57d72"
     },
     {
       "path": "pages/The difference between block embeds and page embeds.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "The difference between block embeds and page embeds",
+      "tree_digest": "ab0a6190f21fa927",
+      "digest": "2bd9e70a3b0277b4",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 16,
-      "digest": "2bd9e70a3b0277b4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "8ff02a464f018099"
     },
     {
       "path": "pages/Tweet___This 1 Tiny Time Managem...___.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Tweet/This 1 Tiny Time Managem...",
+      "tree_digest": "5bed67ab4472ad18",
+      "digest": "2a507a8cf72af7e6",
+      "refs_digest": "1d293afaf2e02917",
       "blocks": 14,
-      "digest": "2a507a8cf72af7e6"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "2aab51ec830fb8d7"
     },
     {
       "path": "pages/UI Element.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "UI Element",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Unlinked References.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Unlinked References",
+      "tree_digest": "f45d75bf7049ce0c",
+      "digest": "bc62a3ca543e3304",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "bc62a3ca543e3304"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/User configuration.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "User configuration",
+      "tree_digest": "7accfa377bdd0292",
+      "digest": "fe4e6bcf14bb0dee",
+      "refs_digest": "15530dfd087a1afb",
       "blocks": 8,
-      "digest": "fe4e6bcf14bb0dee"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a53f1b1033151bdf"
     },
     {
       "path": "pages/WIP How to work with the left-hand sidebar.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "WIP How to work with the left-hand sidebar",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/WIP Supercharge search with queries.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "WIP Supercharge search with queries",
+      "tree_digest": "44b0e9ef722d5d2d",
+      "digest": "6ecebeae8d602706",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 16,
-      "digest": "6ecebeae8d602706"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "2cb6b4064c50ca6f"
     },
     {
       "path": "pages/Web.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Web",
+      "tree_digest": "c523ea55100e16a0",
+      "digest": "fc672b4187cc8c49",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "fc672b4187cc8c49"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/What is indentation and why does it matter%3F.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "What is indentation and why does it matter?",
+      "tree_digest": "935c4148efd9048f",
+      "digest": "3ee2154a819bfb83",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 15,
-      "digest": "3ee2154a819bfb83"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3236b25e3ed5e0fe"
     },
     {
       "path": "pages/Whiteboard.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "89ef7641ac957157",
       "name": "Whiteboard",
+      "tree_digest": "dc871cd143e83705",
+      "digest": "3a9eb5cbc51b9f25",
+      "refs_digest": "618649747f9714f8",
       "blocks": 48,
-      "digest": "3a9eb5cbc51b9f25"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "529a8086161d1b1e"
     },
     {
       "path": "pages/Whiteboard___Action Bar.md",
+      "block_refs_digest": "981343367c5ee07a",
+      "aliases_digest": "4bb41257b6d1cb59",
       "name": "Whiteboard/Action Bar",
+      "tree_digest": "320581eb1cf535c7",
+      "digest": "28ef2efbe9801fc8",
+      "refs_digest": "294ea0bdec90a0ab",
       "blocks": 25,
-      "digest": "28ef2efbe9801fc8"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "703a3ad648a43a48"
     },
     {
       "path": "pages/Whiteboard___Canvas.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "b79548aa8a35c611",
       "name": "Whiteboard/Canvas",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Context Menu.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "ca626065e2fd036b",
       "name": "Whiteboard/Context Menu",
+      "tree_digest": "de92b30e2483ca95",
+      "digest": "b20965a2e820dcf7",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "b20965a2e820dcf7"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/Whiteboard___Dashboard.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "2285148e38babf5a",
       "name": "Whiteboard/Dashboard",
+      "tree_digest": "9e0ef207d4200112",
+      "digest": "f5acc388a7825f8a",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "f5acc388a7825f8a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "488e6ae1fec6e7d9"
     },
     {
       "path": "pages/Whiteboard___Embed.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "ac6dec632bd891dc",
       "name": "Whiteboard/Embed",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Object.md",
+      "block_refs_digest": "6c8d0689e4ab5c74",
+      "aliases_digest": "0cfd206c3dfd18e2",
       "name": "Whiteboard/Object",
+      "tree_digest": "3f94f1b175b29dac",
+      "digest": "66660e8899bd28ad",
+      "refs_digest": "772ff459ecd526f9",
       "blocks": 73,
-      "digest": "66660e8899bd28ad"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "1964f5912ad470f6"
     },
     {
       "path": "pages/Whiteboard___Object___Image.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "2ab612888528489a",
       "name": "Whiteboard/Object/Image",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Object___Tweet.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "0711afa4f809f9aa",
       "name": "Whiteboard/Object/Tweet",
+      "tree_digest": "56309c12b4bb9fb9",
+      "digest": "dc0b4668355dd40c",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 3,
-      "digest": "dc0b4668355dd40c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "2f3d9305db7ed5e3"
     },
     {
       "path": "pages/Whiteboard___Object___Youtube.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "d89d168d7f7e1777",
       "name": "Whiteboard/Object/Youtube",
+      "tree_digest": "cdf263fc8ea0a4e0",
+      "digest": "43b58d184047be16",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "43b58d184047be16"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/Whiteboard___Object___iFrame.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cd817337396f4881",
       "name": "Whiteboard/Object/iFrame",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Property___Links.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "ba3a6ad0056c48f3",
       "name": "Whiteboard/Property/Links",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Quick Add.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "72fe89eaa72df22f",
       "name": "Whiteboard/Quick Add",
+      "tree_digest": "7b747c4fd31c0a1b",
+      "digest": "088aeef2b1445a84",
+      "refs_digest": "e040ce730c7fdf59",
       "blocks": 10,
-      "digest": "088aeef2b1445a84"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "39dd3664efa41af6"
     },
     {
       "path": "pages/Whiteboard___Tool.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "160cc4dfbd4b2daf",
       "name": "Whiteboard/Tool",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Tool___Connector.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "303b269441091b70",
       "name": "Whiteboard/Tool/Connector",
+      "tree_digest": "93565c59a8db788f",
+      "digest": "d0e6651b7f63bba7",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "d0e6651b7f63bba7"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Eraser.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "c96f05eff6ed71e5",
       "name": "Whiteboard/Tool/Eraser",
+      "tree_digest": "9d277c41082af2bd",
+      "digest": "f482af0dfc326b71",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "f482af0dfc326b71"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Highlight.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "4c5803d8a5526c67",
       "name": "Whiteboard/Tool/Highlight",
+      "tree_digest": "a308328e299f2887",
+      "digest": "dfa718f6870dcdfd",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "dfa718f6870dcdfd"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Move.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "0d0f17a2c3f687b4",
       "name": "Whiteboard/Tool/Move",
+      "tree_digest": "76bb64f5d587342b",
+      "digest": "9505918dd9a43803",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "9505918dd9a43803"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Pencil.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "a5b5e22ef839eba4",
       "name": "Whiteboard/Tool/Pencil",
+      "tree_digest": "521bbe3fefde0d92",
+      "digest": "dec37492f7867c33",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "dec37492f7867c33"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Portal.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "4afcab8086b2c32e",
       "name": "Whiteboard/Tool/Portal",
+      "tree_digest": "4defee1138231535",
+      "digest": "d3964e44e751cc0b",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 8,
-      "digest": "d3964e44e751cc0b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "ffa3a36ee91baa05"
     },
     {
       "path": "pages/Whiteboard___Tool___Select.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "bd76100bd58c9c0d",
       "name": "Whiteboard/Tool/Select",
+      "tree_digest": "8c6b8e53769d7fc7",
+      "digest": "57c6f23f20285767",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "57c6f23f20285767"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Shape.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "7a7f749f7209ef9e",
       "name": "Whiteboard/Tool/Shape",
+      "tree_digest": "e08afb1317e84bd9",
+      "digest": "d1e86b46a559344b",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "d1e86b46a559344b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Tool___Shape___Circle.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "2c5c798f62d3d8c9",
       "name": "Whiteboard/Tool/Shape/Circle",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Tool___Shape___Rectangle.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "415a25ceaec6b874",
       "name": "Whiteboard/Tool/Shape/Rectangle",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Tool___Shape___Triangle.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "dc74456562ae7805",
       "name": "Whiteboard/Tool/Shape/Triangle",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/Whiteboard___Tool___Text.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "fa04f4ef1995407e",
       "name": "Whiteboard/Tool/Text",
+      "tree_digest": "61a0c4bfcd59bdc2",
+      "digest": "26679f7b3fd19738",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "26679f7b3fd19738"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Whiteboard___Toolbar.md",
+      "block_refs_digest": "0c3b56a311d7b1be",
+      "aliases_digest": "ff3fdcbf08f04cf8",
       "name": "Whiteboard/Toolbar",
+      "tree_digest": "7d125a9738d3faab",
+      "digest": "4375858def76dbfe",
+      "refs_digest": "0c3b56a311d7b1be",
       "blocks": 1,
-      "digest": "4375858def76dbfe"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Why linking matters.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Why linking matters",
+      "tree_digest": "03a293610fb55e30",
+      "digest": "ab3245cdce52a627",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 7,
-      "digest": "ab3245cdce52a627"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a7efffc7b269d89c"
     },
     {
       "path": "pages/Youtube timestamp.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Youtube timestamp",
+      "tree_digest": "aafd098a8db492b1",
+      "digest": "e8a26e7b152d2fab",
+      "refs_digest": "32edb028063a4044",
       "blocks": 1,
-      "digest": "e8a26e7b152d2fab"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/Zotero.md",
+      "block_refs_digest": "85f8fdff54e92309",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Zotero",
+      "tree_digest": "069468cefb686f81",
+      "digest": "157b751ce3f3d634",
+      "refs_digest": "612f19e5c8f979a3",
       "blocks": 21,
-      "digest": "157b751ce3f3d634"
+      "page_tags_digest": "be00515dd9fb693a",
+      "structure_digest": "21dc76d1cdf3cebc"
     },
     {
       "path": "pages/bensu.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "686f40ad6ac17472",
       "name": "bensu",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/block_embed.md",
+      "block_refs_digest": "c4b84032cfc98f39",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Block embed",
+      "tree_digest": "dbc7c1ac6783db1a",
+      "digest": "345a24db671730c8",
+      "refs_digest": "c4b84032cfc98f39",
       "blocks": 5,
-      "digest": "345a24db671730c8"
+      "page_tags_digest": "0b0e48b4160dca6e",
+      "structure_digest": "cb3bfaa3d92bf0ef"
     },
     {
       "path": "pages/canary changelog.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Canary Changelog",
+      "tree_digest": "0d2332a87c223e7a",
+      "digest": "885f4b4d94e99475",
+      "refs_digest": "25fbd884f70d75cf",
       "blocks": 12,
-      "digest": "885f4b4d94e99475"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b850bcb88db4e390"
     },
     {
       "path": "pages/changelog_06.md",
+      "block_refs_digest": "94ad86ac8b560f16",
+      "aliases_digest": "cbf29ce484222325",
       "name": "changelog_06",
+      "tree_digest": "dba5a2bddfe7fbd4",
+      "digest": "881a3f1cab097f06",
+      "refs_digest": "413aaaef882ab413",
       "blocks": 582,
-      "digest": "881a3f1cab097f06"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51108fdb18ecf4a2"
     },
     {
       "path": "pages/config edn file.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "config.edn",
+      "tree_digest": "b0a75fce749f1703",
+      "digest": "d69080630b369bde",
+      "refs_digest": "9f0a5ccd098ebc2c",
       "blocks": 20,
-      "digest": "d69080630b369bde"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a43c85d35ce8d471"
     },
     {
       "path": "pages/contents.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "contents",
+      "tree_digest": "0d6ad1a496a269e1",
+      "digest": "2ca0f2db3824a3b1",
+      "refs_digest": "f6936c8657d58e51",
       "blocks": 68,
-      "digest": "2ca0f2db3824a3b1"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "03171ab5bf098e15"
     },
     {
       "path": "pages/custom.css.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "custom.css",
+      "tree_digest": "3f53f2d406bb85b6",
+      "digest": "bcff24b10abbfd60",
+      "refs_digest": "48d7cfab93012bf7",
       "blocks": 5,
-      "digest": "bcff24b10abbfd60"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/custom.js.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "custom.js",
+      "tree_digest": "bdd548ee4752dc55",
+      "digest": "5ad49bf31d3d176c",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 4,
-      "digest": "5ad49bf31d3d176c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "500f2a479e08a76a"
     },
     {
       "path": "pages/description.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "description",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/desktop app.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Desktop app",
+      "tree_digest": "fd322521b901d84e",
+      "digest": "ef6f04afaa293530",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 9,
-      "digest": "ef6f04afaa293530"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "471d223fcbc2e521"
     },
     {
       "path": "pages/devon.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "99734a4bd71c83fb",
       "name": "devon",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/docs.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "docs",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/examples.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "examples",
+      "tree_digest": "e3cd703163d96351",
+      "digest": "ab75ba6fa48b9fb4",
+      "refs_digest": "90d168a242d3b4b8",
       "blocks": 7,
-      "digest": "ab75ba6fa48b9fb4"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "22118a613801363b"
     },
     {
       "path": "pages/export.css.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "export.css",
+      "tree_digest": "422bd9de934bd511",
+      "digest": "8263b1d9a4b0ed39",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 3,
-      "digest": "8263b1d9a4b0ed39"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "2f3d9305db7ed5e3"
     },
     {
       "path": "pages/favorites.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "favorites",
+      "tree_digest": "35123e88837ef1f0",
+      "digest": "cbf29ce484222325",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "cbf29ce484222325"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/how_to_take_notes.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "How to Take Notes",
+      "tree_digest": "327a54fd249466e4",
+      "digest": "a6420ff05998c52c",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 4,
-      "digest": "a6420ff05998c52c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c096b46e76d57499"
     },
     {
       "path": "pages/iOS.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "iOS",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/initial-version.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "initial-version",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/llcc.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "7541492b7d31bbec",
       "name": "llcc",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/one year in logseq.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "One year in Logseq",
+      "tree_digest": "86dd71cffc1f2804",
+      "digest": "8c52366dd85e1136",
+      "refs_digest": "4494595d66456406",
       "blocks": 47,
-      "digest": "8c52366dd85e1136"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "568748ea539a5313"
     },
     {
       "path": "pages/page_embed.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Page embed",
+      "tree_digest": "1213fdff4cb902c6",
+      "digest": "722ef5da264e2bd4",
+      "refs_digest": "55f484ac882f071c",
       "blocks": 4,
-      "digest": "722ef5da264e2bd4"
+      "page_tags_digest": "0b0e48b4160dca6e",
+      "structure_digest": "29576cbd4da2b117"
     },
     {
       "path": "pages/pengx17.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "b736240da95a7ee0",
       "name": "pengx17",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/platforms.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "platforms",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/plugins.edn.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "plugins.edn",
+      "tree_digest": "1786166552843740",
+      "digest": "0ad0d309aa7392c3",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 13,
-      "digest": "0ad0d309aa7392c3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a53a97de766d7e25"
     },
     {
       "path": "pages/setting___enable journals.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/enable journals",
+      "tree_digest": "dcd147e569a6ebd5",
+      "digest": "d320f855fa565cb5",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "d320f855fa565cb5"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "488e6ae1fec6e7d9"
     },
     {
       "path": "pages/setting___enable logical outdenting.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/enable logical outdenting",
+      "tree_digest": "4b7695d16b111993",
+      "digest": "49072479db19ba1b",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 4,
-      "digest": "49072479db19ba1b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c096b46e76d57499"
     },
     {
       "path": "pages/setting___enable timetracking.md",
+      "block_refs_digest": "dfc440c328da7b17",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/enable timetracking",
+      "tree_digest": "fd7cd780659d19b1",
+      "digest": "ad43a7b136830686",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "ad43a7b136830686"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/setting___enable tooltip.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/enable tooltip",
+      "tree_digest": "18ea8b2f824a02ee",
+      "digest": "ff9f1e8d1aacc15b",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 1,
-      "digest": "ff9f1e8d1aacc15b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "33dceefae47e6121"
     },
     {
       "path": "pages/setting___language.md",
+      "block_refs_digest": "c263061f55f6ec5c",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/language",
+      "tree_digest": "2e8d36ab3e13f48e",
+      "digest": "fc76547df593f910",
+      "refs_digest": "255e5f5b3fc18e1b",
       "blocks": 15,
-      "digest": "fc76547df593f910"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "41476f02918e6020"
     },
     {
       "path": "pages/setting___preferred file format.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/preferred file format",
+      "tree_digest": "4f0a5cf2a10be355",
+      "digest": "67adac0cc0428274",
+      "refs_digest": "d466131e00b07cc1",
       "blocks": 6,
-      "digest": "67adac0cc0428274"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "edba4c358464a155"
     },
     {
       "path": "pages/setting___preferred journal format.md",
+      "block_refs_digest": "6ea6d7abcee9985b",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/preferred journal format",
+      "tree_digest": "ba7e9a197efae239",
+      "digest": "c98b9fed512dcae9",
+      "refs_digest": "344a631936050649",
       "blocks": 4,
-      "digest": "c98b9fed512dcae9"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "2681024827f147a1"
     },
     {
       "path": "pages/setting___preferred workflow.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/preferred workflow",
+      "tree_digest": "8e365d3fb7f337e0",
+      "digest": "7049c6b4156c1d19",
+      "refs_digest": "52581ab43e55bbf9",
       "blocks": 4,
-      "digest": "7049c6b4156c1d19"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c096b46e76d57499"
     },
     {
       "path": "pages/setting___send usage data and diagnostics to logseq.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/send usage data and diagnostics to logseq",
+      "tree_digest": "011462ffb48cf029",
+      "digest": "e45aaa3ee0a262d1",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 3,
-      "digest": "e45aaa3ee0a262d1"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "c6c4025dcf45fdf1"
     },
     {
       "path": "pages/setting___show brackets.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/show brackets",
+      "tree_digest": "abe33a901596f4ab",
+      "digest": "9a3a1d897061560a",
+      "refs_digest": "d6664556cb58e3cd",
       "blocks": 6,
-      "digest": "9a3a1d897061560a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "a7926cd546da4566"
     },
     {
       "path": "pages/setting___theme modes.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "setting/theme modes",
+      "tree_digest": "714962323b3b5157",
+      "digest": "98e126bf745a4d62",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 6,
-      "digest": "98e126bf745a4d62"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "605725a1b0c81628"
     },
     {
       "path": "pages/slide.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "4034da42805f5a19",
       "name": "slide",
+      "tree_digest": "d9311a643d4abf8c",
+      "digest": "a89d86486f9602ac",
+      "refs_digest": "af863846628eb32d",
       "blocks": 10,
-      "digest": "a89d86486f9602ac"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "b748e8499a151bbe"
     },
     {
       "path": "pages/templates.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "templates",
+      "tree_digest": "35d7e56c83045698",
+      "digest": "2071663c66111b24",
+      "refs_digest": "9958edef999bb58d",
       "blocks": 37,
-      "digest": "2071663c66111b24"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "ef22ed693b40b871"
     },
     {
       "path": "pages/term.page title.md",
+      "block_refs_digest": "0c433d7b58ccf7dc",
+      "aliases_digest": "cbf29ce484222325",
       "name": "custom page title",
+      "tree_digest": "6ab7cd745d257ab1",
+      "digest": "66c5e55466aaefe6",
+      "refs_digest": "96cecf86dfbf7248",
       "blocks": 11,
-      "digest": "66c5e55466aaefe6"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "1fceebc2acb5f290"
     },
     {
       "path": "pages/term___alias.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "23368b5e3ffb420e",
       "name": "term/alias",
+      "tree_digest": "b7b5630bc47fd70b",
+      "digest": "bfe2b6012538b9a5",
+      "refs_digest": "32edb028063a4044",
       "blocks": 5,
-      "digest": "bfe2b6012538b9a5"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "e16e655a377ad060"
     },
     {
       "path": "pages/term___backlink.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/backlink",
+      "tree_digest": "8cd4f5605b00d8bd",
+      "digest": "9eae8aad32b8eee2",
+      "refs_digest": "10384e1f01d1bf22",
       "blocks": 9,
-      "digest": "9eae8aad32b8eee2"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3b6e9ba22c3917f3"
     },
     {
       "path": "pages/term___block reference with label.md",
+      "block_refs_digest": "30fa1aee7ba5c4a7",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/block reference with label",
+      "tree_digest": "e8b17331ab1480f1",
+      "digest": "23e8d6ed182d6b91",
+      "refs_digest": "7568af702dbf1b15",
       "blocks": 8,
-      "digest": "23e8d6ed182d6b91"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3244bdf2beadd9de"
     },
     {
       "path": "pages/term___block rendering.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/block rendering",
+      "tree_digest": "91d04d567f46f7ad",
+      "digest": "16a444e1aacda850",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 5,
-      "digest": "16a444e1aacda850"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/term___block title.md",
+      "block_refs_digest": "0a06286dafbacf0f",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/block title",
+      "tree_digest": "1fd83bed0093d8de",
+      "digest": "7defcfd890975128",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 7,
-      "digest": "7defcfd890975128"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3060ba1517d5002e"
     },
     {
       "path": "pages/term___block.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "91df16adc3e0410e",
       "name": "term/block",
+      "tree_digest": "21edc0ca83612d6d",
+      "digest": "a84b970beccc6830",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 5,
-      "digest": "a84b970beccc6830"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "51b700e1a1a27ba5"
     },
     {
       "path": "pages/term___bullet.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/bullet",
+      "tree_digest": "cc86f7c36a641635",
+      "digest": "bca4714d03892f6f",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 7,
-      "digest": "bca4714d03892f6f"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d088d8ab04ebd499"
     },
     {
       "path": "pages/term___editing mode.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/editing mode",
+      "tree_digest": "8f37119a1404843f",
+      "digest": "8920156579016413",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 9,
-      "digest": "8920156579016413"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "7f69f363408f2299"
     },
     {
       "path": "pages/term___embedded block.md",
+      "block_refs_digest": "972f8050a8d9f62b",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/embedded block",
+      "tree_digest": "87903894f2893a28",
+      "digest": "e661f369049d7bbb",
+      "refs_digest": "972f8050a8d9f62b",
       "blocks": 7,
-      "digest": "e661f369049d7bbb"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3060ba1517d5002e"
     },
     {
       "path": "pages/term___embedded page.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/embedded page",
+      "tree_digest": "8b631e732564af54",
+      "digest": "46dba29dadfed92c",
+      "refs_digest": "dd0df89ec4e24365",
       "blocks": 7,
-      "digest": "46dba29dadfed92c"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3060ba1517d5002e"
     },
     {
       "path": "pages/term___file link.md",
+      "block_refs_digest": "a2ab63c0e643e621",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/file link",
+      "tree_digest": "a5a66bde00706f13",
+      "digest": "1f6c359dfe7e3c51",
+      "refs_digest": "a2ab63c0e643e621",
       "blocks": 6,
-      "digest": "1f6c359dfe7e3c51"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9932c5a95f8182b8"
     },
     {
       "path": "pages/term___graph.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "32ec982977fe5287",
       "name": "term/graph",
+      "tree_digest": "151df14eb6ffd91f",
+      "digest": "87b3c5942b91943d",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 4,
-      "digest": "87b3c5942b91943d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "500f2a479e08a76a"
     },
     {
       "path": "pages/term___internal line break.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/internal line break",
+      "tree_digest": "b66d0b452c769495",
+      "digest": "81d88b113625a5d3",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 6,
-      "digest": "81d88b113625a5d3"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "f66ae447c679f972"
     },
     {
       "path": "pages/term___network of connected ideas.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/network of connected ideas",
+      "tree_digest": "bd410a6d24304bd0",
+      "digest": "fab81b8e16eaac11",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "fab81b8e16eaac11"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/term___page reference with label.md",
+      "block_refs_digest": "0a21c79b9e14124d",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/page reference with label",
+      "tree_digest": "334753bc04c644c9",
+      "digest": "0fd36626ceedba9b",
+      "refs_digest": "12f804155deb7ae7",
       "blocks": 7,
-      "digest": "0fd36626ceedba9b"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d088d8ab04ebd499"
     },
     {
       "path": "pages/term___page reference.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "fc91e290064e2317",
       "name": "term/page reference",
+      "tree_digest": "af452a571080c0ee",
+      "digest": "22ec03e8485da53f",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 2,
-      "digest": "22ec03e8485da53f"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "9aa983efd5bfee14"
     },
     {
       "path": "pages/term___page title.md",
+      "block_refs_digest": "c8a8cf1a2ea4d9d2",
+      "aliases_digest": "da31296c0c1b6029",
       "name": "term/page title",
+      "tree_digest": "5f4f5015509c2669",
+      "digest": "d0b9c810ed39b95a",
+      "refs_digest": "3806d2a44b2c34db",
       "blocks": 10,
-      "digest": "d0b9c810ed39b95a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "ace897cd4d7ed27d"
     },
     {
       "path": "pages/term___page.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "984383c95e7dc1b4",
       "name": "term/page",
+      "tree_digest": "75b5babb2e6c9c50",
+      "digest": "b363fc971ef18e7a",
+      "refs_digest": "874a1cc9b5c085b2",
       "blocks": 6,
-      "digest": "b363fc971ef18e7a"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "3e18c1d019674ad9"
     },
     {
       "path": "pages/term___web link.md",
+      "block_refs_digest": "9d999e44e316c80c",
+      "aliases_digest": "cbf29ce484222325",
       "name": "term/web link",
+      "tree_digest": "597cdfb409baa405",
+      "digest": "4337f90ed4e93d2d",
+      "refs_digest": "9d999e44e316c80c",
       "blocks": 7,
-      "digest": "4337f90ed4e93d2d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "0cc5a48e0134470c"
     },
     {
       "path": "pages/testimonials.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Testimonials",
+      "tree_digest": "c6b9eb86b590bed6",
+      "digest": "16402c6ca3f88c06",
+      "refs_digest": "21bdc9cbc2adebda",
       "blocks": 4,
-      "digest": "16402c6ca3f88c06"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d2502b3c8224f5dd"
     },
     {
       "path": "pages/theme.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "theme",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/tips_and_tricks.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "Tips and Tricks",
+      "tree_digest": "6902713109cd55aa",
+      "digest": "02118e4c17d9d6e8",
+      "refs_digest": "f3656b3527d2479c",
       "blocks": 4,
-      "digest": "02118e4c17d9d6e8"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "500f2a479e08a76a"
     },
     {
       "path": "pages/tutorial.md",
+      "block_refs_digest": "6d64aca1799bf2bb",
+      "aliases_digest": "cbf29ce484222325",
       "name": "tutorial",
+      "tree_digest": "c0e6efded8f5aa98",
+      "digest": "1d83afcbd4dc966d",
+      "refs_digest": "a1212b1c53b43e17",
       "blocks": 27,
-      "digest": "1d83afcbd4dc966d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "7ba35b816b6c0fc8"
     },
     {
       "path": "pages/type.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "type",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/url.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "url",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "refs_digest": "cbf29ce484222325",
       "blocks": 0,
-      "digest": "0000000000000000"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "cbf29ce484222325"
     },
     {
       "path": "pages/videos.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "aliases_digest": "cbf29ce484222325",
       "name": "videos",
+      "tree_digest": "907354852888d5e0",
+      "digest": "914db6c454a80e6d",
+      "refs_digest": "fad3c65c0c7b9056",
       "blocks": 4,
-      "digest": "914db6c454a80e6d"
+      "page_tags_digest": "cbf29ce484222325",
+      "structure_digest": "d2502b3c8224f5dd"
     }
   ]
 }

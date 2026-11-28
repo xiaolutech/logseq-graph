@@ -1,0 +1,3 @@
+- Self reference [[äRGER]] and backlink to [[Unicode]]
+- Umlaut heading
+  - ## Über die Brücke

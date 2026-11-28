@@ -1,0 +1,1 @@
+- namespace file referencing [[Area/Sub/Leaf]] and [[Spaced Alias]]

@@ -1,0 +1,942 @@
+{
+  "source": {
+    "non_comparable": [
+      "block_path_refs: logseq-graph does not project :block/path-refs",
+      "builtin_seeded_pages: logseq/og seeds 16 built-in no-file pages regardless of graph contents"
+    ],
+    "corpus_kind": "public-fixture",
+    "ordered_digests": {
+      "structure_digest": "fnv1a64 over preorder, depth, parent, sibling_index rows",
+      "tree_digest": "fnv1a64 over preorder, depth, parent, sibling_index, text_hash rows",
+      "refs_digest": "fnv1a64 over preorder and sorted unique :block/refs page names",
+      "block_refs_digest": "fnv1a64 over preorder and sorted unique :block/refs block UUIDs",
+      "aliases_digest": "fnv1a64 over newline-joined sorted unique :block/alias names",
+      "page_tags_digest": "fnv1a64 over newline-joined sorted unique :block/tags names"
+    },
+    "digest": "fnv1a64-64 sum over each content block's normalized text",
+    "parser_repository": "https://github.com/logseq/og",
+    "corpus_path": "fixtures/corpus/public-graph",
+    "parser_commit": "6e7afa8eb040686ff057156ee877193b581dd369",
+    "parser_entry": "logseq.graph-parser.cli/parse-graph",
+    "graph_files_read": 13,
+    "normalization": [
+      "a leading Markdown heading marker (1-6 #, then one space) is removed from each block text",
+      "a page's pre-block and the page entity itself are not content blocks",
+      "block preorder is reconstructed per page by grouping on :block/parent and walking :block/left"
+    ]
+  },
+  "pages": [
+    {
+      "path": "journals/2023_05_01.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "journal entry for [[Area/Sub/Leaf]] #alpha",
+          "refs": [
+            "alpha",
+            "area",
+            "area/sub",
+            "area/sub/leaf"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "alpha",
+            "area",
+            "area/sub",
+            "area/sub/leaf",
+            "may 1st, 2023"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 0,
+          "text": "nested journal note referencing [[No Such Page]]",
+          "refs": [
+            "no such page"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "alpha",
+            "area",
+            "area/sub",
+            "area/sub/leaf",
+            "may 1st, 2023",
+            "no such page"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "May 1st, 2023",
+      "tree_digest": "d460a9a787f9d1af",
+      "digest": "11e78b2fcaf595f7",
+      "page_tags": [],
+      "refs_digest": "57f27f5c70c3e334",
+      "blocks": 2,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "9aa983efd5bfee14",
+      "namespace": null
+    },
+    {
+      "path": "pages/Duplicates.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "same text",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 0,
+          "text": "same text",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 2,
+          "parent": 1,
+          "sibling_index": 0,
+          "text": "unique leaf a",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 1,
+          "text": "same text",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 4,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "same text",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 5,
+          "depth": 1,
+          "parent": 4,
+          "sibling_index": 0,
+          "text": "unique leaf b",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        },
+        {
+          "preorder": 6,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 2,
+          "text": "distinct tail",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "duplicates"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Duplicates",
+      "tree_digest": "16c7d5f69dd69db6",
+      "digest": "10794bd94e691c6e",
+      "page_tags": [],
+      "refs_digest": "cbf29ce484222325",
+      "blocks": 7,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "a303c0cb3191fd9e",
+      "namespace": null
+    },
+    {
+      "path": "pages/Empty Boundaries.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "first",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "second\n",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 2,
+          "text": "  bare continuation\nsecond line",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 3,
+          "text": "\nspace after dash",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        },
+        {
+          "preorder": 4,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 4,
+          "text": "interior blank\nline one\n\nline two",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        },
+        {
+          "preorder": 5,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 5,
+          "text": "final",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "empty boundaries"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Empty Boundaries",
+      "tree_digest": "7ad80de1f6c08bd0",
+      "digest": "df30ec2359e6661f",
+      "page_tags": [],
+      "refs_digest": "cbf29ce484222325",
+      "blocks": 6,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "741b22a1788e6279",
+      "namespace": null
+    },
+    {
+      "path": "pages/Namespace___Child.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "namespace file referencing [[Area/Sub/Leaf]] and [[Spaced Alias]]",
+          "refs": [
+            "area",
+            "area/sub",
+            "area/sub/leaf",
+            "spaced alias"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "area",
+            "area/sub",
+            "area/sub/leaf",
+            "namespace___child",
+            "spaced alias"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Namespace___Child",
+      "tree_digest": "df223d373b799e16",
+      "digest": "7880374c598fcf72",
+      "page_tags": [],
+      "refs_digest": "5b00d12854daa595",
+      "blocks": 1,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "33dceefae47e6121",
+      "namespace": null
+    },
+    {
+      "path": "pages/Nesting.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "root one",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 0,
+          "text": "child 1.1",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 2,
+          "parent": 1,
+          "sibling_index": 0,
+          "text": "grandchild 1.1.1",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 3,
+          "parent": 2,
+          "sibling_index": 0,
+          "text": "great-grandchild 1.1.1.1",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 4,
+          "depth": 2,
+          "parent": 1,
+          "sibling_index": 1,
+          "text": "grandchild 1.1.2",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 5,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 1,
+          "text": "heading child 1.2",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 6,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "root two",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 7,
+          "depth": 1,
+          "parent": 6,
+          "sibling_index": 0,
+          "text": "child 2.1",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        },
+        {
+          "preorder": 8,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 2,
+          "text": "root three",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "nesting"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Nesting",
+      "tree_digest": "a46db757ab988903",
+      "digest": "1a7d014554de050a",
+      "page_tags": [],
+      "refs_digest": "cbf29ce484222325",
+      "blocks": 9,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "e65e21c6643289fc",
+      "namespace": null
+    },
+    {
+      "path": "pages/Orphan Refs.md",
+      "block_refs_digest": "48302f4381b104e9",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "target block with durable id\nid:: 22222222-2222-2222-2222-222222222222",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "orphan refs"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "unresolved page [[No Such Page]] and [[Orphan/Child]]",
+          "refs": [
+            "no such page",
+            "orphan",
+            "orphan/child"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "no such page",
+            "orphan",
+            "orphan refs",
+            "orphan/child"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 2,
+          "text": "unresolved block ((11111111-1111-1111-1111-111111111111))",
+          "refs": [],
+          "block_refs": [
+            "11111111-1111-1111-1111-111111111111"
+          ],
+          "path_refs": [
+            "orphan refs"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 3,
+          "text": "resolved block ((22222222-2222-2222-2222-222222222222))",
+          "refs": [],
+          "block_refs": [
+            "22222222-2222-2222-2222-222222222222"
+          ],
+          "path_refs": [
+            "orphan refs"
+          ]
+        },
+        {
+          "preorder": 4,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 4,
+          "text": "labeled block [jump](((22222222-2222-2222-2222-222222222222)))",
+          "refs": [],
+          "block_refs": [
+            "22222222-2222-2222-2222-222222222222"
+          ],
+          "path_refs": [
+            "orphan refs"
+          ]
+        },
+        {
+          "preorder": 5,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 5,
+          "text": "embedded block {{embed ((22222222-2222-2222-2222-222222222222))}}",
+          "refs": [
+            "22222222-2222-2222-2222-222222222222"
+          ],
+          "block_refs": [
+            "22222222-2222-2222-2222-222222222222"
+          ],
+          "path_refs": [
+            "22222222-2222-2222-2222-222222222222",
+            "orphan refs"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Orphan Refs",
+      "tree_digest": "9b7a285406b3afdb",
+      "digest": "7c02c9360206ca38",
+      "page_tags": [],
+      "refs_digest": "a82ebd809f611263",
+      "blocks": 6,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "741b22a1788e6279",
+      "namespace": null
+    },
+    {
+      "path": "pages/PathAlias.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "parent referencing [[Target]]",
+          "refs": [
+            "target"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "area/sub/leaf",
+            "target"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 0,
+          "text": "child inheriting path ref and referencing [[ShortName]]",
+          "refs": [
+            "shortname"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "area/sub/leaf",
+            "shortname",
+            "target"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 2,
+          "parent": 1,
+          "sibling_index": 0,
+          "text": "grandchild with #path-leaf",
+          "refs": [
+            "path-leaf"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "area/sub/leaf",
+            "path-leaf",
+            "shortname",
+            "target"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "sibling without parent ref",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "area/sub/leaf"
+          ]
+        }
+      ],
+      "aliases_digest": "5d410ffc632cdd8a",
+      "name": "Area/Sub/Leaf",
+      "tree_digest": "8b5ef8c5e6ea769c",
+      "digest": "e2dfadcef228228c",
+      "page_tags": [],
+      "refs_digest": "5863f3b5f29abe8d",
+      "blocks": 4,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [
+        "shortname",
+        "spaced alias"
+      ],
+      "structure_digest": "67ee1e41b90fc3fe",
+      "namespace": "area/sub"
+    },
+    {
+      "path": "pages/Preamble Only.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Preamble Only",
+      "tree_digest": "cbf29ce484222325",
+      "digest": "0000000000000000",
+      "page_tags": [
+        "boundary-tag"
+      ],
+      "refs_digest": "cbf29ce484222325",
+      "blocks": 0,
+      "page_tags_digest": "14ff3830ca219ffe",
+      "aliases": [],
+      "structure_digest": "cbf29ce484222325",
+      "namespace": null
+    },
+    {
+      "path": "pages/Tags.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "bare #alpha and #beta-1",
+          "refs": [
+            "alpha",
+            "beta-1"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "alpha",
+            "beta-1",
+            "tags"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "multi-word #[[multi word tag]] and #[[nested/tag]]",
+          "refs": [
+            "multi word tag",
+            "nested",
+            "nested/tag"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "multi word tag",
+            "nested",
+            "nested/tag",
+            "tags"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 2,
+          "text": "masked [label #not-a-tag](https://example.com) and `#code-tag`",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "tags"
+          ]
+        },
+        {
+          "preorder": 3,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 3,
+          "text": "fenced code\n```text\n#fenced-tag [[not-a-ref]]\n```",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "tags"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "Tags",
+      "tree_digest": "b12c1ab2ae386c95",
+      "digest": "7d25823fcbe69f5f",
+      "page_tags": [
+        "comma, tag",
+        "hash-prop-tag",
+        "plain-tag"
+      ],
+      "refs_digest": "eb5c5906316dacbd",
+      "blocks": 4,
+      "page_tags_digest": "1289286ae197831a",
+      "aliases": [],
+      "structure_digest": "d2502b3c8224f5dd",
+      "namespace": null
+    },
+    {
+      "path": "pages/Unicode.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "Unicode block referencing [[ärger]] and [[中文页面]]",
+          "refs": [
+            "ärger",
+            "中文页面"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "unicode",
+            "ärger",
+            "中文页面"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 1,
+          "parent": 0,
+          "sibling_index": 0,
+          "text": "Nested child with #日本語 and #[[中文 标签]]",
+          "refs": [
+            "中文 标签",
+            "日本語"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "unicode",
+            "ärger",
+            "中文 标签",
+            "中文页面",
+            "日本語"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "Café naïve résumé — em dash and CJK 混合文本",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "unicode"
+          ]
+        }
+      ],
+      "aliases_digest": "656db1de8c26ff52",
+      "name": "Unicode",
+      "tree_digest": "26aef60bc839f71a",
+      "digest": "78aae3cf28901dd5",
+      "page_tags": [],
+      "refs_digest": "90a31c06087bfea1",
+      "blocks": 3,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [
+        "ärger alias",
+        "别名"
+      ],
+      "structure_digest": "86ea6d0d2ea5dc6b",
+      "namespace": null
+    },
+    {
+      "path": "pages/Ärger.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "Self reference [[äRGER]] and backlink to [[Unicode]]",
+          "refs": [
+            "unicode",
+            "ärger"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "unicode",
+            "ärger"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "Umlaut heading",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "ärger"
+          ]
+        },
+        {
+          "preorder": 2,
+          "depth": 1,
+          "parent": 1,
+          "sibling_index": 0,
+          "text": "Über die Brücke",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "ärger"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "ärger",
+      "tree_digest": "cc15797caaf8573a",
+      "digest": "053f6fc06827d01b",
+      "page_tags": [],
+      "refs_digest": "8b683a028808f0c5",
+      "blocks": 3,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "c2eb856345150a42",
+      "namespace": null
+    },
+    {
+      "path": "pages/中文页面.md",
+      "block_refs_digest": "cbf29ce484222325",
+      "block_tree": [
+        {
+          "preorder": 0,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 0,
+          "text": "这是一个中文页面，引用 [[Unicode]] 和 [[别名]]",
+          "refs": [
+            "unicode",
+            "别名"
+          ],
+          "block_refs": [],
+          "path_refs": [
+            "unicode",
+            "中文页面",
+            "别名"
+          ]
+        },
+        {
+          "preorder": 1,
+          "depth": 0,
+          "parent": null,
+          "sibling_index": 1,
+          "text": "第二个顶层块",
+          "refs": [],
+          "block_refs": [],
+          "path_refs": [
+            "中文页面"
+          ]
+        }
+      ],
+      "aliases_digest": "cbf29ce484222325",
+      "name": "中文页面",
+      "tree_digest": "9c8d169ed406eade",
+      "digest": "edd143c36e7b12c4",
+      "page_tags": [],
+      "refs_digest": "1dc1b91013625556",
+      "blocks": 2,
+      "page_tags_digest": "cbf29ce484222325",
+      "aliases": [],
+      "structure_digest": "488e6ae1fec6e7d9",
+      "namespace": null
+    }
+  ],
+  "no_file_pages": {
+    "builtin_seeded": [
+      "a",
+      "b",
+      "c",
+      "canceled",
+      "cancelled",
+      "card",
+      "contents",
+      "doing",
+      "done",
+      "favorites",
+      "in-progress",
+      "later",
+      "now",
+      "todo",
+      "wait",
+      "waiting"
+    ],
+    "derived": [
+      "22222222-2222-2222-2222-222222222222",
+      "alpha",
+      "area",
+      "area/sub",
+      "beta-1",
+      "boundary-tag",
+      "comma, tag",
+      "hash-prop-tag",
+      "multi word tag",
+      "nested",
+      "nested/tag",
+      "no such page",
+      "orphan",
+      "orphan/child",
+      "path-leaf",
+      "plain-tag",
+      "shortname",
+      "spaced alias",
+      "target",
+      "ärger alias",
+      "中文 标签",
+      "别名",
+      "日本語"
+    ]
+  }
+}
