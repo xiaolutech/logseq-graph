@@ -4,6 +4,7 @@ use std::fs;
 use std::sync::Arc;
 use std::time::Duration;
 
+use logseq_graph::domain::{JournalDate, QueryContext, QueryOutcome};
 use logseq_graph::engine::{Graph, OpenOptions, ScanState, WriteState};
 use logseq_graph::index::Index;
 
@@ -55,6 +56,56 @@ fn offline_configuration_changes_reproject_even_when_startup_scan_is_disabled() 
         NEW_NAME
     );
     assert_consistent(&graph, &mut opened);
+}
+
+#[test]
+fn changing_property_rules_invalidates_the_persisted_projection() {
+    let graph = TempGraph::new("property-config-generation");
+    graph.write("pages/probe.md", "- a\n  type:: book\n");
+    let revision = graph.open().metadata().expect("metadata").meta().revision();
+    graph.write_config("{:property-pages/enabled? false}");
+    let mut reopened = Graph::open(graph.options().with_startup_scan(false)).expect("reopen");
+    assert!(
+        reopened
+            .metadata()
+            .expect("reprojected metadata")
+            .meta()
+            .revision()
+            > revision
+    );
+}
+
+#[test]
+fn removing_a_comma_key_discards_stored_property_members_and_backlinks() {
+    let graph = TempGraph::new("comma-rule-generation");
+    graph.write(
+        "pages/probe.md",
+        "authors:: Alice, Bob\n\n- a\n  authors:: Alice, Bob\n",
+    );
+    graph.write_config("{:property/separated-by-commas #{:authors}}");
+    let context = QueryContext::new(JournalDate::new(2026, 8, 13).expect("date"), 10);
+    let assert_matches = |opened: &mut Graph, count: usize| {
+        for query in [
+            "(property authors Bob)",
+            "(page-property authors Bob)",
+            "(and (page probe) (page-ref Bob))",
+        ] {
+            let result = opened.query(query, &context).expect("query").into_value();
+            let length = match result.outcome() {
+                QueryOutcome::Blocks(blocks) => blocks.len(),
+                QueryOutcome::Pages(pages) => pages.len(),
+            };
+            assert_eq!(length, count, "{query}");
+        }
+        assert_eq!(
+            opened.backlinks("Bob").expect("backlinks").value().len(),
+            count
+        );
+    };
+    assert_matches(&mut graph.open(), 1);
+    graph.write_config("{}");
+    let mut reopened = Graph::open(graph.options().with_startup_scan(false)).expect("reopen");
+    assert_matches(&mut reopened, 0);
 }
 
 #[test]

@@ -11,12 +11,32 @@
 
 /// The property lines one block states, in written order.
 ///
-/// Each element is the key and the value as written, like
-/// [`PageProperty::key`](super::PageProperty::key) and
-/// [`PageProperty::value`](super::PageProperty::value) for a page's lines. A repeated key appears
-/// as many times as it was written; deciding that the last line under a key wins is the caller's
-/// rule, not this type's.
-pub type BlockProperties = Vec<(String, String)>;
+/// Repeated keys appear as often as they were written; applying last-one-wins is up to the caller.
+pub type BlockProperties = Vec<BlockProperty>;
+
+/// One block property line, preserving both the written and the interpreted value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockProperty {
+    /// Key as written.
+    pub key: String,
+    /// Value as written, without surrounding whitespace.
+    pub raw_value: String,
+    /// Interpreted value.
+    pub value: PropertyValue,
+}
+
+/// A property's interpreted value, independent of the references it contributes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PropertyValue {
+    /// Literal text, including any enclosing quotes.
+    Text(String),
+    /// Lowercase `true` or `false`.
+    Boolean(bool),
+    /// A nonnegative JavaScript safe integer.
+    Number(i64),
+    /// Distinct page names in interpretation order.
+    Refs(Vec<String>),
+}
 
 /// The blocks at the sibling positions immediately before and after one block.
 ///

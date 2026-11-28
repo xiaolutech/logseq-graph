@@ -431,7 +431,7 @@ impl Graph {
         // rest.
         let metadata = self
             .index
-            .replace_pages_with_baselines(&pages)
+            .replace_pages_with_rules(&pages, self.source.property_rules())
             .map_err(|cause| MoveCommitError::Index {
                 page: destination_file.name().to_owned(),
                 path: destination_file.path().to_owned(),

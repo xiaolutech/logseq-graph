@@ -646,11 +646,21 @@ fn relations_sandbox() -> Sandbox {
          \t  Due_Date:: 2026-12-01\n\
          \t  heading:: 2\n\
          \t  reviewed:: true\n\
+         \t  count:: 0042\n\
+         \t  big:: 9007199254740992\n\
+         \t  empty::\n\
+         \t  quoted:: \"[[Literal]]\"\n\
+         \t  ignored:: [[Also Literal]]\n\
+         \t  tags:: zeta, [[Alpha]], ZETA\n\
+         \t  authors:: Zoe, Alice\n\
+         \t  related:: [[Old]]\n\
+         \t  Related:: [[New]] #last\n\
          \t  tag:: one\n\
          \t  tag:: two\n\
          \t- second without properties\n\
          - other root\n",
     );
+    sandbox.write("logseq/config.edn", "{:property/separated-by-commas #{:authors} :ignored-page-references-keywords #{\"ignored\"}}");
     sandbox.write(
         "pages/dup.md",
         "- one\n  id:: 55555555-5555-4555-8555-555555555555\n\
@@ -759,7 +769,7 @@ fn pages_tree_from_namespace_states_the_official_nested_entities() {
 #[test]
 fn block_properties_state_the_official_map_and_null() {
     let sandbox = relations_sandbox();
-    let server = Server::start(&sandbox.graph_root(), "shape-properties");
+    let server = Server::start_without_watcher(&sandbox.graph_root(), "shape-properties");
     for (file, method) in [
         (
             "get_block_properties.json",
@@ -784,6 +794,14 @@ fn block_properties_state_the_official_map_and_null() {
             "dueDate": "2026-12-01",
             "heading": 2,
             "reviewed": true,
+            "count": 42,
+            "big": "9007199254740992",
+            "empty": "",
+            "quoted": "\"[[Literal]]\"",
+            "ignored": "[[Also Literal]]",
+            "tags": ["zeta", "Alpha"],
+            "authors": ["Zoe", "Alice"],
+            "related": ["New", "last"],
             "tag": "two",
         }),
         "keys fold and camel-case, values parse, a repeated key keeps its last line"
@@ -792,6 +810,11 @@ fn block_properties_state_the_official_map_and_null() {
         ("due-date", json!("2026-12-01")),
         ("heading", json!(2)),
         ("tag", json!("two")),
+        ("tags", json!(["zeta", "Alpha"])),
+        ("authors", json!(["Zoe", "Alice"])),
+        ("related", json!(["New", "last"])),
+        ("reviewed", json!(true)),
+        ("empty", json!("")),
         ("dueDate", Value::Null),
         ("Due_Date", Value::Null),
         ("absent", Value::Null),

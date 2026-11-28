@@ -1,4 +1,4 @@
-//! Graph configuration: the keys that affect Markdown page discovery, and the `:favorites` list.
+//! Graph configuration for Markdown page discovery, property interpretation, and sidebar data.
 //!
 //! Logseq keeps graph configuration in `logseq/config.edn`, an EDN map. This crate does not take
 //! an EDN dependency: the module reads only the top-level keys it can honor, and it skips
@@ -6,9 +6,11 @@
 //! would silently disagree with Logseq.
 //!
 //! Honoured keys: `:file/name-format`, `:journal/file-name-format`, `:journal/page-title-format`,
-//! `:preferred-format`, `:text-formats` (empty only), and `:favorites`.
+//! `:preferred-format`, `:text-formats` (empty only), `:favorites`, `:default-home` (page only),
+//! `:property-pages/enabled?`, `:property-pages/excludelist`, `:ignored-page-references-keywords`,
+//! and `:property/separated-by-commas`.
 //!
-//! `:favorites` is the one honoured key discovery never consults. It lists the page names a person
+//! `:favorites` is sidebar data, not a discovery rule. It lists the page names a person
 //! pinned in Logseq's sidebar, so it is a graph fact a reader displays rather than a rule that
 //! decides which file is which page. It is read here because it lives in this map and this scanner
 //! already reads it; the list is exposed exactly as written, in written order. A name whose page no
@@ -29,6 +31,10 @@
 //! template writes `:markdown`, so refusing the keyword shape would refuse a default graph;
 //! Markdown is the only format this crate parses, so any other value is still an error.
 //!
+//! Property pages are enabled by default. The exclusions accept strings and keywords. In a
+//! comma-key collection only keywords match; in the ignored-key set only strings match, and they
+//! stop value interpretation without suppressing explicit references from the value.
+//!
 //! Deliberately ignored keys that could otherwise change interpretation:
 //!
 //! - `:hidden` lists paths under the graph root. Discovery never scans the graph root, only
@@ -41,7 +47,10 @@
 //!   key does not change a discovered name.
 //! - Every other key is presentation, feature flag, or content configuration.
 
+use std::collections::BTreeSet;
 use std::path::Path;
+
+use crate::document::PropertyRules;
 
 use super::error::SourceError;
 use super::file;
@@ -62,7 +71,7 @@ mod name_format;
 use edn::{Reader, Value};
 pub(crate) use name_format::{NameDecodeError, NameEncodeError, NameFormat};
 
-/// The configuration this build honors when discovering pages.
+/// The configuration this build honors.
 ///
 /// A graph without `logseq/config.edn` gets Logseq's defaults, which is also what an empty file or
 /// a file that starts with a byte order mark means. Directories and hidden entries follow fixed
@@ -75,6 +84,7 @@ pub(crate) struct GraphConfig {
     journal_page_title_format: JournalPageTitleFormat,
     favorites: Vec<String>,
     home: Option<String>,
+    property_rules: PropertyRules,
 }
 
 impl Default for GraphConfig {
@@ -105,6 +115,7 @@ impl Default for GraphConfig {
             .expect("the default journal page title format is supported"),
             favorites: Vec::new(),
             home: None,
+            property_rules: PropertyRules::default(),
         }
     }
 }
@@ -112,20 +123,27 @@ impl Default for GraphConfig {
 impl GraphConfig {
     pub(crate) fn signature(&self) -> String {
         let mut signature = match self.name_format {
-            NameFormat::TripleLowbar => String::from("v1;triple-lowbar;"),
+            NameFormat::TripleLowbar => String::from("v2;triple-lowbar;"),
         };
-        for value in [
-            self.journal_file_name_format.pattern(),
-            self.journal_page_title_format.pattern(),
-        ]
-        .into_iter()
-        .chain(self.favorites.iter().map(String::as_str))
-        {
-            signature.push_str(&value.len().to_string());
-            signature.push(':');
-            signature.push_str(value);
+        signature_field(&mut signature, self.journal_file_name_format.pattern());
+        signature_field(&mut signature, self.journal_page_title_format.pattern());
+        let rules = self.property_rules();
+        signature.push(if rules.key_pages { '1' } else { '0' });
+        for keys in [&rules.excluded_keys, &rules.literal_keys, &rules.comma_keys] {
+            signature_field(&mut signature, &keys.len().to_string());
+            for key in keys {
+                signature_field(&mut signature, key);
+            }
+        }
+        for name in &self.favorites {
+            signature_field(&mut signature, name);
         }
         signature
+    }
+
+    /// Rules for interpreting property values and their references.
+    pub(crate) fn property_rules(&self) -> &PropertyRules {
+        &self.property_rules
     }
 
     /// How page names are encoded in file names.
@@ -309,6 +327,27 @@ impl GraphConfig {
             ("favorites", _) => {
                 return Err(invalid(path, ":favorites must be a vector of strings"));
             }
+            ("property-pages/enabled?", Value::Boolean(enabled)) => {
+                self.property_rules.key_pages = enabled;
+            }
+            ("property-pages/enabled?", Value::Nil) => {
+                self.property_rules.key_pages = true;
+            }
+            ("property-pages/enabled?", _) => {
+                return Err(invalid(
+                    path,
+                    ":property-pages/enabled? must be a boolean or nil",
+                ));
+            }
+            ("property-pages/excludelist", value) => {
+                self.property_rules.excluded_keys = read_property_keys(key, value, path)?;
+            }
+            ("ignored-page-references-keywords", value) => {
+                self.property_rules.literal_keys = read_property_keys(key, value, path)?;
+            }
+            ("property/separated-by-commas", value) => {
+                self.property_rules.comma_keys = read_property_keys(key, value, path)?;
+            }
             ("default-home", Value::Collection { source, .. }) => {
                 let mut reader = Reader::new(&source);
                 if reader.peek() == Some(b'{') {
@@ -335,6 +374,49 @@ impl GraphConfig {
         }
         Ok(())
     }
+}
+
+fn signature_field(signature: &mut String, value: &str) {
+    signature.push_str(&value.len().to_string());
+    signature.push(':');
+    signature.push_str(value);
+}
+
+fn read_property_keys(
+    key: &str,
+    value: Value,
+    path: &Path,
+) -> Result<BTreeSet<String>, SourceError> {
+    let set_only = key == "ignored-page-references-keywords";
+    let values = match value {
+        Value::Nil => return Ok(BTreeSet::new()),
+        Value::Collection { source, .. } => edn::property_keys(&source, set_only)
+            .map_err(|detail| invalid(path, &format!(":{key} {detail}")))?,
+        _ => {
+            return Err(invalid(
+                path,
+                &format!(":{key} must be a collection or nil"),
+            ))
+        }
+    };
+    // text.cljs:141–147, 171–174 matches keywords for commas and strings for literals.
+    // block.cljs:134–145 applies EDN name to each exclusion.
+    Ok(values
+        .into_iter()
+        .filter_map(|value| match (key, value) {
+            ("property-pages/excludelist", Value::Keyword(name)) => Some(
+                name.rsplit_once('/')
+                    .map_or(name.as_str(), |(_, name)| name)
+                    .to_owned(),
+            ),
+            (
+                "property-pages/excludelist" | "ignored-page-references-keywords",
+                Value::Text(name),
+            )
+            | ("property/separated-by-commas", Value::Keyword(name)) => Some(name),
+            _ => None,
+        })
+        .collect())
 }
 
 /// Whether a `:preferred-format` name selects the grammar this crate parses.
@@ -403,6 +485,10 @@ mod tests {
             r#"{:journal/file-name-format "yyyy-MM-dd"}"#,
             r#"{:journal/page-title-format "yyyy-MM-dd"}"#,
             r#"{:favorites ["中文"]}"#,
+            "{:property-pages/enabled? false}",
+            "{:property-pages/excludelist #{:type}}",
+            r#"{:ignored-page-references-keywords #{"author"}}"#,
+            "{:property/separated-by-commas #{:authors}}",
         ] {
             assert_ne!(defaults, parse(text).expect("changed config").signature());
         }
@@ -414,6 +500,60 @@ mod tests {
                 .expect("favorites")
                 .signature(),
         );
+    }
+
+    #[test]
+    fn property_rules_use_edn_types_and_unordered_keys() {
+        let first = parse(
+            r#"{:property-pages/enabled? nil
+                :property-pages/excludelist [:ns/type "related"]
+                :ignored-page-references-keywords #{:author "title"}
+                :property/separated-by-commas (:authors "ignored")}"#,
+        )
+        .expect("property config");
+        let equivalent = parse(
+            r#"{:property-pages/enabled? true
+                :property-pages/excludelist #{"related" :type}
+                :ignored-page-references-keywords #{"title"}
+                :property/separated-by-commas #{:authors}}"#,
+        )
+        .expect("equivalent config");
+        let rules = first.property_rules();
+        assert!(rules.key_pages);
+        assert_eq!(
+            rules.excluded_keys,
+            ["related".into(), "type".into()].into()
+        );
+        assert_eq!(rules.literal_keys, ["title".into()].into());
+        assert_eq!(rules.comma_keys, ["authors".into()].into());
+        assert_eq!(first.signature(), equivalent.signature());
+        assert_eq!(
+            GraphConfig::default().signature(),
+            parse(
+                r#"{:property-pages/enabled? nil :property-pages/excludelist #{}
+                      :ignored-page-references-keywords #{:author}
+                      :property/separated-by-commas ["authors"]}"#
+            )
+            .expect("defaults and ignored entries")
+            .signature(),
+        );
+    }
+
+    #[test]
+    fn unsupported_property_configuration_shapes_are_rejected() {
+        for (key, value) in [
+            ("property-pages/enabled?", ":false"),
+            ("property-pages/excludelist", "{:type true}"),
+            ("property-pages/excludelist", "#{42}"),
+            ("ignored-page-references-keywords", r#"["author"]"#),
+            ("property/separated-by-commas", ":authors"),
+            ("property/separated-by-commas", "[[:authors]]"),
+        ] {
+            let error = parse(&format!("{{:{key} {value}}}")).expect_err("unsupported shape");
+            assert!(
+                matches!(error, SourceError::InvalidConfig { detail, .. } if detail.contains(key))
+            );
+        }
     }
 
     #[test]

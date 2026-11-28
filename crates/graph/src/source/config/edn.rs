@@ -13,7 +13,9 @@ pub(super) enum Value {
         empty: bool,
         strings: Option<Vec<String>>,
     },
-    /// A number, symbol, or boolean, which is skipped unread.
+    Boolean(bool),
+    Nil,
+    /// A number or symbol, which is skipped unread.
     Other,
 }
 
@@ -94,7 +96,12 @@ impl<'a> Reader<'a> {
                 if self.pos == start {
                     return Err("expected a value".to_owned());
                 }
-                Ok(Value::Other)
+                Ok(match &self.text[start..self.pos] {
+                    "true" => Value::Boolean(true),
+                    "false" => Value::Boolean(false),
+                    "nil" => Value::Nil,
+                    _ => Value::Other,
+                })
             }
         }
     }
@@ -272,6 +279,35 @@ impl<'a> Reader<'a> {
     }
 }
 
+/// Read the elements of an already balanced set, vector, or list.
+pub(super) fn property_keys(source: &str, set_only: bool) -> Result<Vec<Value>, String> {
+    let (items, closer) = if let Some(items) = source.strip_prefix("#{") {
+        (items, b'}')
+    } else if !set_only && source.starts_with('[') {
+        (&source[1..], b']')
+    } else if !set_only && source.starts_with('(') {
+        (&source[1..], b')')
+    } else {
+        return Err(if set_only {
+            "must be a set of strings or keywords".to_owned()
+        } else {
+            "must be a set, vector, or list of strings or keywords".to_owned()
+        });
+    };
+    let mut reader = Reader::new(items);
+    let mut keys = Vec::new();
+    loop {
+        reader.skip_trivia();
+        if reader.peek() == Some(closer) {
+            return Ok(keys);
+        }
+        match reader.read_value()? {
+            value @ (Value::Keyword(_) | Value::Text(_)) => keys.push(value),
+            _ => return Err("must contain only strings or keywords".to_owned()),
+        }
+    }
+}
+
 fn is_delimiter(byte: u8) -> bool {
     matches!(
         byte,
@@ -299,16 +335,23 @@ mod tests {
     }
 
     #[test]
-    fn logseq_default_sets_are_skipped() {
-        // Both keys are in Logseq's own `config.edn` template, so a default graph writes them.
-        for text in [
-            "{:block-hidden-properties #{:lt-id}}",
-            "{:property-pages/excludelist #{:type :tags :last}}",
-            "{:property/separated-by-commas #{:authors :type}}",
-        ] {
-            let config = parse(text).unwrap_or_else(|error| panic!("{text}: {error}"));
-            assert_eq!(config, GraphConfig::default(), "{text}");
-        }
+    fn logseq_template_sets_are_read_or_skipped_by_key() {
+        assert_eq!(
+            parse("{:block-hidden-properties #{:lt-id}}",).expect("ignored set"),
+            GraphConfig::default(),
+        );
+        let excluded = parse("{:property-pages/excludelist #{:type :tags :last}}")
+            .expect("property-page exclusions");
+        assert_eq!(
+            excluded.property_rules().excluded_keys,
+            ["type".into(), "tags".into(), "last".into()].into()
+        );
+        let commas = parse("{:property/separated-by-commas #{:authors :type}}")
+            .expect("comma-separated properties");
+        assert_eq!(
+            commas.property_rules().comma_keys,
+            ["authors".into(), "type".into()].into()
+        );
     }
 
     #[test]

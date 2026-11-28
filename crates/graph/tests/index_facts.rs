@@ -26,6 +26,106 @@ fn open() -> Index {
     Index::open_in_memory().expect("open index")
 }
 
+#[test]
+fn property_lines_round_trip_and_only_official_refs_link_back() {
+    let graph = support::TempGraph::new("projected-property-lines");
+    let source = concat!(
+        "preamble:: page\n\n",
+        "- type:: book\n",
+        "  k:: [[Old]]\n  K:: [[New]]\n",
+        "  empty::\n  done:: true\n  n:: 42\n",
+        "  quoted:: \"[[No Ref]]\"\n  ignored:: [[Literal]]\n",
+        "  tags:: one, [[Two]]\n  authors:: Alice, Bob\n",
+        "  related:: prose #tg\n  #content\n",
+        "  ```\n  fenced:: [[Hidden]]\n  ```\n",
+    );
+    graph.write("pages/probe.md", source);
+    graph.write("pages/type.md", "- target\n");
+    graph.write_config(
+        "{:ignored-page-references-keywords #{\"ignored\"} :property/separated-by-commas #{:authors}}",
+    );
+    let mut opened = graph.open();
+    let reread =
+        std::fs::read_to_string(graph.graph_root().join("pages/probe.md")).expect("source");
+    assert_eq!(reread, source);
+    let facts = PageFacts::extract(&parse(&reread));
+    let raw = |properties: &[logseq_graph::document::Property]| {
+        properties
+            .iter()
+            .map(|p| (p.line(), p.key().to_owned(), p.value().to_owned()))
+            .collect::<Vec<_>>()
+    };
+    let expected = |rows: &[(usize, &str, &str)]| {
+        rows.iter()
+            .map(|(line, key, value)| (*line, (*key).to_owned(), (*value).to_owned()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        raw(facts.properties()),
+        expected(&[(0, "preamble", "page")])
+    );
+    assert_eq!(
+        raw(facts.blocks()[0].properties()),
+        expected(&[
+            (2, "type", "book"),
+            (3, "k", "[[Old]]"),
+            (4, "K", "[[New]]"),
+            (5, "empty", ""),
+            (6, "done", "true"),
+            (7, "n", "42"),
+            (8, "quoted", "\"[[No Ref]]\""),
+            (9, "ignored", "[[Literal]]"),
+            (10, "tags", "one, [[Two]]"),
+            (11, "authors", "Alice, Bob"),
+            (12, "related", "prose #tg"),
+        ])
+    );
+    let pages = opened.pages().expect("pages");
+    let matching: Vec<_> = pages
+        .value()
+        .iter()
+        .filter(|p| p.name() == "type")
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert!(matching[0].has_file());
+    for target in [
+        "type", "k", "Old", "New", "empty", "n", "quoted", "ignored", "Literal", "one", "Two",
+        "authors", "Alice", "Bob", "related", "tg", "content",
+    ] {
+        let backlinks = opened.backlinks(target).expect("backlinks");
+        assert_eq!(backlinks.value().len(), 1, "{target}");
+        let backlink = &backlinks.value()[0];
+        assert_eq!(
+            (backlink.page(), backlink.preorder()),
+            ("probe", 0),
+            "{target}"
+        );
+        assert!(!backlink.pre_block(), "{target}");
+    }
+    let preamble = opened.backlinks("preamble").expect("preamble backlink");
+    assert!(preamble.value()[0].pre_block());
+    assert_eq!(
+        opened
+            .tags()
+            .expect("tags")
+            .value()
+            .iter()
+            .map(|tag| tag.name())
+            .collect::<Vec<_>>(),
+        ["content"],
+    );
+    for target in ["book", "done", "true", "42", "No Ref", "fenced", "Hidden"] {
+        assert!(
+            opened
+                .backlinks(target)
+                .expect("backlinks")
+                .value()
+                .is_empty(),
+            "{target}"
+        );
+    }
+}
+
 /// `(preorder, depth, sibling_index, marker)` of every block of a parsed document, in preorder.
 fn expected_shape(blocks: &[Block]) -> Vec<(u32, u32, u32, BlockMarker)> {
     fn visit(blocks: &[Block], depth: u32, out: &mut Vec<(u32, u32, u32, BlockMarker)>) {

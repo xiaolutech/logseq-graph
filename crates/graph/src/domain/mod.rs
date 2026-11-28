@@ -35,13 +35,15 @@ pub use block::{
     EphemeralIdError,
 };
 pub use block_view::BlockView;
-pub use facts::{Backlink, BlockProperties, BlockSiblings, PageProperty, TagUsage};
+pub use facts::{
+    Backlink, BlockProperties, BlockProperty, BlockSiblings, PageProperty, PropertyValue, TagUsage,
+};
 pub use favorite::Favorite;
 pub use graph::GraphMetadata;
 pub use journal_date::JournalDate;
 pub use kind::PageKind;
 pub use move_intent::{MoveAnchorKind, MoveBlockAddress, MoveIntent};
-pub use name::{list_value_items, list_value_matches, page_name_key};
+pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use query::{

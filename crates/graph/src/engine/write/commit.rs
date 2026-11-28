@@ -114,12 +114,13 @@ impl Graph {
                 self.remove_file_rows(Some(file.name()), &previous)?;
             }
         }
-        let replacement = self.index.replace_page_with_baseline(
+        let replacement = self.index.replace_page_with_rules(
             fresh.relative_path(),
             fresh.fallback_name(),
             fresh.journal_date(),
             &fresh_document,
             baseline,
+            self.source.property_rules(),
         );
         #[cfg(test)]
         if injected_index_failure {

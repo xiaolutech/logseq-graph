@@ -240,13 +240,18 @@ fn errors_and_panics_return_the_only_lease_and_defaults_can_scan() {
         || pool.read(|_| panic!("callback panic"))
     ))
     .is_err());
+    let pages = pool
+        .read(|reader| reader.default_reads().pages())
+        .expect("reused");
+    assert_eq!(pages.value().len(), 3);
     assert_eq!(
-        pool.read(|reader| reader.default_reads().pages())
-            .expect("reused")
-            .value()
-            .len(),
+        pages.value().iter().filter(|page| page.has_file()).count(),
         2
     );
+    assert!(pages
+        .value()
+        .iter()
+        .any(|page| page.name() == "kind" && !page.has_file()));
 }
 
 #[test]

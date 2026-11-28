@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use super::{baseline, query, schema, FileBaseline, Index, IndexError};
 use crate::domain::{
-    Backlink, BlockSiblings, BlockView, GraphMetadata, PageCandidate, PageMetadata, PageProperty,
-    PageSummary, PageTree, SearchHit, TagUsage,
+    Backlink, BlockProperties, BlockSiblings, BlockView, GraphMetadata, PageCandidate,
+    PageMetadata, PageProperty, PageSummary, PageTree, SearchHit, TagUsage,
 };
 use rusqlite::OptionalExtension;
 
@@ -222,7 +222,7 @@ impl Index {
         &self,
         page: &str,
         preorder: u32,
-    ) -> Result<Option<Vec<(String, String)>>, IndexError> {
+    ) -> Result<Option<BlockProperties>, IndexError> {
         query::block_properties(&self.conn, page, preorder)
     }
 

@@ -1,4 +1,92 @@
+use std::collections::BTreeSet;
+
+use super::links::{extract_links, property_list_targets, push_unique};
 use super::{PageDocument, VisibleLines};
+use crate::domain::PropertyValue;
+
+// logseq/og property.cljs:46–103 (editable, hidden, and typed built-ins).
+const LINKABLE_BUILT_INS: &[&str] = &["alias", "aliases", "tags"];
+const UNTYPED_NON_LINKABLE_BUILT_INS: &[&str] = &[
+    "title",
+    "icon",
+    "template",
+    "filters",
+    "macro",
+    "filetags",
+    "logseq.color",
+    "logseq.table.version",
+    "logseq.table.compact",
+    "logseq.table.headers",
+    "logseq.table.hover",
+    "logseq.table.borders",
+    "logseq.table.stripes",
+    "logseq.table.max-width",
+    "id",
+    "custom-id",
+    "background-color",
+    "background_color",
+    "query-properties",
+    "query-sort-by",
+    "ls-type",
+    "hl-type",
+    "hl-color",
+    "logseq.macro-name",
+    "logseq.macro-arguments",
+    "logseq.order-list-type",
+    "logseq.tldraw.page",
+    "logseq.tldraw.shape",
+];
+const TYPED_NON_LINKABLE_BUILT_INS: &[&str] = &[
+    "template-including-parent",
+    "public",
+    "exclude-from-graph-view",
+    "logseq.query/nlp-date",
+    "heading",
+    "collapsed",
+    "created-at",
+    "created_at",
+    "updated-at",
+    "last-modified-at",
+    "last_modified_at",
+    "query-table",
+    "query-sort-desc",
+    "hl-page",
+    "hl-stamp",
+    "todo",
+    "doing",
+    "now",
+    "later",
+    "done",
+];
+
+/// Graph settings for interpreting property values and page references.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyRules {
+    pub(crate) key_pages: bool,
+    pub(crate) excluded_keys: BTreeSet<String>,
+    pub(crate) literal_keys: BTreeSet<String>,
+    pub(crate) comma_keys: BTreeSet<String>,
+}
+
+impl Default for PropertyRules {
+    fn default() -> Self {
+        Self {
+            key_pages: true,
+            excluded_keys: BTreeSet::new(),
+            literal_keys: BTreeSet::new(),
+            comma_keys: BTreeSet::new(),
+        }
+    }
+}
+
+/// A typed value and its outgoing page references.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PropertyFacts {
+    /// The value of the property.
+    pub value: PropertyValue,
+    /// Distinct value targets as written, then the normalized key if it names a page.
+    pub refs: Vec<String>,
+}
 
 /// Property key that carries a block's durable identity (ADR-0005).
 ///
@@ -60,6 +148,68 @@ impl Property {
     /// Value as written, without surrounding whitespace and with no newline in it.
     pub fn value(&self) -> &str {
         &self.value
+    }
+
+    /// Interpret this line without altering its value, position, or ownership.
+    pub fn interpret(&self, rules: &PropertyRules) -> PropertyFacts {
+        let key = self.normalized_key();
+        let raw = self.value();
+        let untyped = UNTYPED_NON_LINKABLE_BUILT_INS.contains(&key);
+        let non_linkable = untyped || TYPED_NON_LINKABLE_BUILT_INS.contains(&key);
+        let linkable = LINKABLE_BUILT_INS.contains(&key);
+        let quoted = raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"');
+        let literal = untyped || quoted || rules.literal_keys.contains(key);
+        let mut refs = if quoted || (literal && non_linkable) {
+            Vec::new()
+        } else if !literal && (linkable || rules.comma_keys.contains(key)) {
+            property_list_targets(raw)
+        } else {
+            let links = extract_links(raw);
+            let mut refs = links.page_refs;
+            for tag in links.tags {
+                push_unique(&mut refs, &tag);
+            }
+            refs
+        };
+        let value = if literal {
+            PropertyValue::Text(raw.to_owned())
+        } else if refs.is_empty() {
+            scalar_value(raw)
+        } else {
+            PropertyValue::Refs(refs.clone())
+        };
+        // block.cljs:134–184: ignored custom keys still scan raw refs; built-in keys
+        // never create key pages, but a parsed collection still contributes its value refs.
+        let key_page = key.split_once('/').map_or(key, |(_, name)| name);
+        if rules.key_pages
+            && !UNTYPED_NON_LINKABLE_BUILT_INS.contains(&key_page)
+            && !TYPED_NON_LINKABLE_BUILT_INS.contains(&key_page)
+            && key_page != "nlp-date"
+            && !LINKABLE_BUILT_INS.contains(&key_page)
+            && !rules.excluded_keys.contains(key_page)
+        {
+            push_unique(&mut refs, key_page);
+        }
+        PropertyFacts { value, refs }
+    }
+}
+
+fn scalar_value(raw: &str) -> PropertyValue {
+    // text.cljs:87–98 uses parse-long only for ASCII digits; ClojureScript rejects unsafe integers.
+    const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
+    match raw {
+        "true" => PropertyValue::Boolean(true),
+        "false" => PropertyValue::Boolean(false),
+        _ => {
+            if raw.bytes().all(|byte| byte.is_ascii_digit()) {
+                if let Ok(number) = raw.parse::<i64>() {
+                    if number <= MAX_SAFE_INTEGER {
+                        return PropertyValue::Number(number);
+                    }
+                }
+            }
+            PropertyValue::Text(raw.to_owned())
+        }
     }
 }
 /// Property lines among `lines`, in source order, with each property carrying the absolute line
@@ -175,7 +325,272 @@ mod tests {
     use super::*;
     use crate::document::{parse, PageFacts};
     fn facts(source: &str) -> PageFacts {
-        PageFacts::extract(&parse(source))
+        let document = parse(source);
+        assert_eq!(document.to_source(), source);
+        PageFacts::extract(&document)
+    }
+
+    type Expected<'a> = (usize, &'a str, &'a str, PropertyValue, &'a [&'a str]);
+
+    fn assert_interpreted(
+        properties: &[Property],
+        rules: &PropertyRules,
+        expected: &[Expected<'_>],
+    ) {
+        assert_eq!(properties.len(), expected.len());
+        for (property, (line, key, raw, value, refs)) in properties.iter().zip(expected) {
+            assert_eq!(
+                (property.line(), property.key(), property.value()),
+                (*line, *key, *raw)
+            );
+            let typed = property.interpret(rules);
+            assert_eq!(&typed.value, value, "{key}");
+            assert_eq!(typed.refs, *refs, "{key}");
+        }
+    }
+
+    fn text(value: &str) -> PropertyValue {
+        PropertyValue::Text(value.into())
+    }
+
+    fn targets(values: &[&str]) -> PropertyValue {
+        PropertyValue::Refs(values.iter().map(|value| (*value).into()).collect())
+    }
+
+    #[test]
+    fn official_first_dash_and_preamble_ownership() {
+        let rules = PropertyRules::default();
+        let dash = facts("- title:: X\n  alias:: Y\n  custom:: [[R]]\n- b\n");
+        assert!(dash.properties().is_empty());
+        assert_interpreted(
+            dash.blocks()[0].properties(),
+            &rules,
+            &[
+                (0, "title", "X", text("X"), &[]),
+                (1, "alias", "Y", targets(&["Y"]), &["Y"]),
+                (2, "custom", "[[R]]", targets(&["R"]), &["R", "custom"]),
+            ],
+        );
+        assert!(dash.blocks()[0].editable_text().is_empty());
+        assert!(dash.blocks()[1].properties().is_empty());
+        let preamble = facts("title:: X\ncustom:: [[R]]\ntype:: book\n\n- b\n");
+        assert_interpreted(
+            preamble.properties(),
+            &rules,
+            &[
+                (0, "title", "X", text("X"), &[]),
+                (1, "custom", "[[R]]", targets(&["R"]), &["R", "custom"]),
+                (2, "type", "book", text("book"), &["type"]),
+            ],
+        );
+        assert!(preamble.blocks()[0].properties().is_empty());
+        let separated = facts("author:: first\n\ntitle:: Later\n\n- b\n");
+        assert_interpreted(
+            separated.properties(),
+            &rules,
+            &[(0, "author", "first", text("first"), &["author"])],
+        );
+        assert!(separated.property("title").is_none());
+    }
+
+    #[test]
+    fn official_repeated_and_empty_properties() {
+        let rules = PropertyRules::default();
+        let repeated = facts("- a\n  k:: one\n  K:: two\n");
+        let block = &repeated.blocks()[0];
+        assert_interpreted(
+            block.properties(),
+            &rules,
+            &[
+                (1, "k", "one", text("one"), &["k"]),
+                (2, "K", "two", text("two"), &["k"]),
+            ],
+        );
+        assert_eq!(block.property("k").expect("last property").line(), 2);
+        let empty = facts("- a\n  empty::\n");
+        assert_interpreted(
+            empty.blocks()[0].properties(),
+            &rules,
+            &[(1, "empty", "", text(""), &["empty"])],
+        );
+    }
+
+    #[test]
+    fn official_types_use_exact_booleans_and_safe_nonnegative_integers() {
+        let typed = facts(concat!(
+            "- a\n  done:: true\n  up:: TRUE\n  n:: 42\n  f:: 3.5\n",
+            "  neg:: -2\n  big:: 12345678901234567890\n  ver:: 1.2.3\n",
+            "  public:: false\n  safe:: 9007199254740991\n  unsafe:: 9007199254740992\n",
+        ));
+        assert_interpreted(
+            typed.blocks()[0].properties(),
+            &PropertyRules::default(),
+            &[
+                (1, "done", "true", PropertyValue::Boolean(true), &[]),
+                (2, "up", "TRUE", text("TRUE"), &["up"]),
+                (3, "n", "42", PropertyValue::Number(42), &["n"]),
+                (4, "f", "3.5", text("3.5"), &["f"]),
+                (5, "neg", "-2", text("-2"), &["neg"]),
+                (
+                    6,
+                    "big",
+                    "12345678901234567890",
+                    text("12345678901234567890"),
+                    &["big"],
+                ),
+                (7, "ver", "1.2.3", text("1.2.3"), &["ver"]),
+                (8, "public", "false", PropertyValue::Boolean(false), &[]),
+                (
+                    9,
+                    "safe",
+                    "9007199254740991",
+                    PropertyValue::Number(9_007_199_254_740_991),
+                    &["safe"],
+                ),
+                (
+                    10,
+                    "unsafe",
+                    "9007199254740992",
+                    text("9007199254740992"),
+                    &["unsafe"],
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn official_quoted_and_configured_literal_properties_have_different_refs() {
+        let quoted = facts(concat!(
+            "- a\n  d:: \"[[Q]]\"\n  p:: \"plain\"\n",
+            "  filters:: {\"x\" true}\n  title:: [[T]]\n  author:: [[A]]\n",
+        ));
+        let block = &quoted.blocks()[0];
+        assert_interpreted(
+            block.properties(),
+            &PropertyRules::default(),
+            &[
+                (1, "d", r#""[[Q]]""#, text(r#""[[Q]]""#), &["d"]),
+                (2, "p", r#""plain""#, text(r#""plain""#), &["p"]),
+                (3, "filters", r#"{"x" true}"#, text(r#"{"x" true}"#), &[]),
+                (4, "title", "[[T]]", text("[[T]]"), &[]),
+                (5, "author", "[[A]]", targets(&["A"]), &["A", "author"]),
+            ],
+        );
+        let literal = PropertyRules {
+            literal_keys: ["author".into()].into(),
+            ..PropertyRules::default()
+        };
+        assert_interpreted(
+            &block.properties()[4..],
+            &literal,
+            &[(5, "author", "[[A]]", text("[[A]]"), &["A", "author"])],
+        );
+        assert!(block.content_links().page_refs().is_empty());
+    }
+
+    #[test]
+    fn official_comma_lists_split_only_linkable_built_ins_and_configured_keys() {
+        let comma = facts(concat!(
+            "- a\n  tags:: t1, [[T 2]]\n  alias:: al1, al2\n",
+            "  authors:: x, y\n  k:: m, n\n  mixed:: [[R1]], plain\n",
+        ));
+        let properties = comma.blocks()[0].properties();
+        assert_interpreted(
+            properties,
+            &PropertyRules::default(),
+            &[
+                (
+                    1,
+                    "tags",
+                    "t1, [[T 2]]",
+                    targets(&["t1", "T 2"]),
+                    &["t1", "T 2"],
+                ),
+                (
+                    2,
+                    "alias",
+                    "al1, al2",
+                    targets(&["al1", "al2"]),
+                    &["al1", "al2"],
+                ),
+                (3, "authors", "x, y", text("x, y"), &["authors"]),
+                (4, "k", "m, n", text("m, n"), &["k"]),
+                (
+                    5,
+                    "mixed",
+                    "[[R1]], plain",
+                    targets(&["R1"]),
+                    &["R1", "mixed"],
+                ),
+            ],
+        );
+        let custom = PropertyRules {
+            comma_keys: ["authors".into()].into(),
+            ..PropertyRules::default()
+        };
+        assert_interpreted(
+            &properties[2..3],
+            &custom,
+            &[(
+                3,
+                "authors",
+                "x, y",
+                targets(&["x", "y"]),
+                &["x", "y", "authors"],
+            )],
+        );
+    }
+
+    #[test]
+    fn official_fenced_and_inline_code_are_opaque_to_property_refs() {
+        let fenced = facts("- a\n  ```\n  k:: [[Fenced]]\n  ```\n  c:: `[[Inline]]`\n");
+        let block = &fenced.blocks()[0];
+        assert_interpreted(
+            block.properties(),
+            &PropertyRules::default(),
+            &[(4, "c", "`[[Inline]]`", text("`[[Inline]]`"), &["c"])],
+        );
+        assert!(block.content_links().page_refs().is_empty());
+
+        let linked = facts("- [[body]] #visible\n  related:: [[property]] #hidden\n");
+        let content = linked.blocks()[0].content_links();
+        assert_eq!(content.page_refs(), ["body"]);
+        assert_eq!(content.tags(), ["visible"]);
+    }
+
+    #[test]
+    fn official_property_page_settings_affect_key_refs_not_values() {
+        let source = "- a\n  type:: book\n  related:: prose [[Unfiled]] #tg\n";
+        let default = PropertyRules::default();
+        let disabled = PropertyRules {
+            key_pages: false,
+            ..default.clone()
+        };
+        let excluded = PropertyRules {
+            excluded_keys: ["type".into()].into(),
+            ..default.clone()
+        };
+        let page = facts(source);
+        for (rules, type_refs, related_refs) in [
+            (&default, &["type"][..], &["Unfiled", "tg", "related"][..]),
+            (&disabled, &[][..], &["Unfiled", "tg"][..]),
+            (&excluded, &[][..], &["Unfiled", "tg", "related"][..]),
+        ] {
+            assert_interpreted(
+                page.blocks()[0].properties(),
+                rules,
+                &[
+                    (1, "type", "book", text("book"), type_refs),
+                    (
+                        2,
+                        "related",
+                        "prose [[Unfiled]] #tg",
+                        targets(&["Unfiled", "tg"]),
+                        related_refs,
+                    ),
+                ],
+            );
+        }
     }
 
     fn keys(properties: &[Property]) -> Vec<String> {

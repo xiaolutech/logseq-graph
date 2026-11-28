@@ -7,7 +7,9 @@
 //! *answer* — `None` — rather than an error, because "the graph moved past this id" is a normal fact
 //! about ephemeral identity; a diverged index and an ambiguous durable id are refusals.
 
-use logseq_graph::domain::{BlockId, BlockIdentityKind, BlockMarker, BlockSelector, EphemeralId};
+use logseq_graph::domain::{
+    BlockId, BlockIdentityKind, BlockMarker, BlockSelector, EphemeralId, PropertyValue,
+};
 use logseq_graph::engine::{EngineError, Freshness};
 
 mod support;
@@ -176,14 +178,19 @@ fn block_properties_keep_written_order_and_repeated_keys() {
         .expect("query the middle block's properties");
     let properties = props_read.present().expect("the located block exists");
     assert_eq!(
-        properties,
-        &[
-            ("key".to_owned(), "value".to_owned()),
-            ("key".to_owned(), "again".to_owned()),
-            ("note".to_owned(), "kept".to_owned()),
-        ],
+        properties
+            .iter()
+            .map(|property| (property.key.as_str(), property.raw_value.as_str()))
+            .collect::<Vec<_>>(),
+        &[("key", "value"), ("key", "again"), ("note", "kept"),],
         "every line survives in written order; last-one-wins is the caller's rule"
     );
+    for property in properties {
+        assert_eq!(
+            property.value,
+            PropertyValue::Text(property.raw_value.clone())
+        );
+    }
 
     // A block without property lines answers with an empty list, which is a different answer from
     // a block that does not exist.

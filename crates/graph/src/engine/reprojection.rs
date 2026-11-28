@@ -117,7 +117,7 @@ impl Graph {
         self.progress.begin(files.len());
         let mut prepared = Vec::with_capacity(files.len());
         for file in files {
-            prepared.push(self.prepare_scan_file(file, mode, full)?);
+            prepared.push(self.prepare_scan_file(&source, file, mode, full)?);
             self.progress.advance();
         }
         Ok(PreparedScan {
@@ -129,6 +129,7 @@ impl Graph {
 
     fn prepare_scan_file(
         &self,
+        source: &GraphSource,
         file: PageFile,
         mode: ScanMode,
         full: bool,
@@ -147,7 +148,10 @@ impl Graph {
         let baseline = baseline_for(file.metadata(), &text);
         let projection =
             if full || stored.is_none_or(|b| b.content_hash() != baseline.content_hash()) {
-                Some(PreparedPage::project(&PageDocument::parse(&text))?)
+                Some(PreparedPage::project(
+                    &PageDocument::parse(&text),
+                    source.property_rules(),
+                )?)
             } else {
                 None
             };
@@ -247,7 +251,8 @@ impl Graph {
             self.pause_shadow_catchup(*remaining, CatchupStage::Applying);
             let mut updates = Vec::with_capacity(delta.changed.len());
             for file in delta.changed {
-                let file = self.prepare_scan_file(file, ScanMode::ReadEveryFile, true)?;
+                let file =
+                    self.prepare_scan_file(&prepared.source, file, ScanMode::ReadEveryFile, true)?;
                 updates.push(ScanPage {
                     path: file.file.relative_path().to_owned(),
                     name: file.file.name().to_owned(),
@@ -382,9 +387,12 @@ impl Graph {
         for path in self.index.file_baseline_paths()? {
             if !present.contains(&path) {
                 match prepared.source.page_at(&path)? {
-                    Some(file) => prepared
-                        .files
-                        .push(self.prepare_scan_file(file, mode, changed)?),
+                    Some(file) => prepared.files.push(self.prepare_scan_file(
+                        &prepared.source,
+                        file,
+                        mode,
+                        changed,
+                    )?),
                     None => removed.push(path),
                 }
             }
@@ -396,7 +404,7 @@ impl Graph {
                 continue;
             };
             if fresh.metadata() != file.file.metadata() {
-                file = self.prepare_scan_file(fresh, mode, changed)?;
+                file = self.prepare_scan_file(&prepared.source, fresh, mode, changed)?;
             }
             let stored = self.index.file_baseline(file.file.relative_path())?;
             if !changed

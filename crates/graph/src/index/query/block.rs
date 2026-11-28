@@ -2,7 +2,10 @@
 use super::page::PAGE_BLOCK_VIEWS;
 use super::page::{page_blocks, page_row};
 use super::row_selector;
-use crate::domain::{page_name_key, BlockId, BlockSiblings, BlockView, EphemeralId};
+use crate::domain::{
+    page_name_key, BlockId, BlockProperties, BlockProperty, BlockSiblings, BlockView, EphemeralId,
+    PropertyValue,
+};
 #[cfg(doc)]
 use crate::index::MAX_BLOCK_DEPTH;
 use crate::index::{
@@ -406,7 +409,7 @@ pub(in crate::index) fn block_properties(
     conn: &Connection,
     page: &str,
     preorder: u32,
-) -> Result<Option<Vec<(String, String)>>, IndexError> {
+) -> Result<Option<BlockProperties>, IndexError> {
     let Some(row) = conn
         .query_row(
             "SELECT id FROM pages WHERE name_key = ?1",
@@ -432,22 +435,53 @@ pub(in crate::index) fn block_properties(
     };
     let mut stmt = conn.prepare(BLOCK_PROPERTIES_BY_ID)?;
     let mut rows = stmt.query([row])?;
-    let mut out = Vec::new();
+    let mut out = BlockProperties::new();
+    let mut previous = None;
     while let Some(row) = rows.next()? {
-        out.push((row.get(0)?, row.get(1)?));
+        let ordinal = row.get::<_, i64>(0)?;
+        if previous != Some(ordinal) {
+            let key = row.get(1)?;
+            let raw_value: String = row.get(2)?;
+            let kind: String = row.get(3)?;
+            let value = match kind.as_str() {
+                "text" => PropertyValue::Text(raw_value.clone()),
+                "boolean" => PropertyValue::Boolean(row.get(4)?),
+                "number" => PropertyValue::Number(row.get(4)?),
+                "refs" => PropertyValue::Refs(Vec::new()),
+                _ => {
+                    return Err(IndexError::CorruptRow {
+                        column: "block_properties.kind",
+                        value: kind,
+                    })
+                }
+            };
+            out.push(BlockProperty {
+                key,
+                raw_value,
+                value,
+            });
+            previous = Some(ordinal);
+        }
+        if let Some(BlockProperty {
+            value: PropertyValue::Refs(members),
+            ..
+        }) = out.last_mut()
+        {
+            members.push(row.get(5)?);
+        }
     }
     Ok(Some(out))
 }
 
 /// Property lines of one located block, in written order.
 ///
-/// `block_id` is the engine-resolved key, and the `(block_id, ordinal)` primary key answers the
-/// filter and the order with one seek: the rows come back ordered without a sort.
+/// Both tables seek on the block id; the stored member ordinal preserves interpretation order.
 const BLOCK_PROPERTIES_BY_ID: &str = "\
-SELECT key, value
-  FROM block_properties
- WHERE block_id = ?1
- ORDER BY ordinal";
+SELECT p.ordinal, p.key, p.value, p.kind, p.scalar_integer, r.target_name
+  FROM block_properties AS p
+  LEFT JOIN block_property_refs AS r USING (block_id, ordinal)
+ WHERE p.block_id = ?1
+ ORDER BY p.ordinal, r.member_ordinal";
 
 /// The siblings on both sides of one block, or `None` when the page has no derived rows.
 ///

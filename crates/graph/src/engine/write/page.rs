@@ -233,12 +233,13 @@ impl Graph {
         // check found none, and SQLite's uniqueness constraints are what make that impossible to
         // commit; then this call's file is removed, because a page file no row points at would make
         // the next scan see two files for one page name and refuse the graph.
-        let committed = match self.index.replace_page_with_baseline(
+        let committed = match self.index.replace_page_with_rules(
             fresh.relative_path(),
             fresh.name(),
             fresh.journal_date(),
             &fresh_document,
             baseline,
+            self.source.property_rules(),
         ) {
             Ok(committed) => committed,
             Err(cause) if is_unique_violation(&cause) => {

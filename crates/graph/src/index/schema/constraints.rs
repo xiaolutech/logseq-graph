@@ -183,11 +183,47 @@ fn schema_columns_hold_only_derived_state() {
     // parsing it again.
     assert_eq!(
         columns(&conn, "page_properties"),
-        ["page_id", "ordinal", "key", "normalized_key", "value"]
+        [
+            "page_id",
+            "ordinal",
+            "key",
+            "normalized_key",
+            "value",
+            "kind",
+            "scalar_integer"
+        ]
     );
     assert_eq!(
         columns(&conn, "block_properties"),
-        ["block_id", "ordinal", "key", "normalized_key", "value"]
+        [
+            "block_id",
+            "ordinal",
+            "key",
+            "normalized_key",
+            "value",
+            "kind",
+            "scalar_integer"
+        ]
+    );
+    assert_eq!(
+        columns(&conn, "page_property_refs"),
+        [
+            "page_id",
+            "ordinal",
+            "member_ordinal",
+            "target_name",
+            "target_key"
+        ]
+    );
+    assert_eq!(
+        columns(&conn, "block_property_refs"),
+        [
+            "block_id",
+            "ordinal",
+            "member_ordinal",
+            "target_name",
+            "target_key"
+        ]
     );
     assert_eq!(
         columns(&conn, "page_refs"),
@@ -210,6 +246,8 @@ fn schema_columns_hold_only_derived_state() {
         "file_baseline",
         "page_properties",
         "block_properties",
+        "page_property_refs",
+        "block_property_refs",
         "page_refs",
         "block_refs",
         "tags",

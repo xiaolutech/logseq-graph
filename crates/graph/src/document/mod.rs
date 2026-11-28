@@ -11,10 +11,11 @@ mod line;
 mod parser;
 
 pub use edit::{BlockLocator, EditError, MoveTarget};
+pub(crate) use facts::normalized_property_key;
 pub(crate) use facts::RenameDocument;
 pub use facts::{
-    extract_block_refs, extract_page_refs, extract_tags, BlockFacts, PageFacts, Property,
+    extract_block_refs, extract_page_refs, extract_tags, BlockFacts, Links, PageFacts, Property,
+    PropertyFacts, PropertyRules, PropertyValue,
 };
-pub(crate) use facts::{normalized_property_key, property_list_targets};
 pub use line::{LineEnding, LineSpan, SourceLine};
 pub use parser::{parse, Block, PageDocument};

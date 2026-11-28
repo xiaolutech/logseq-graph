@@ -102,18 +102,39 @@ fn property_plain_targets(out: &mut Vec<String>, plain: &str) {
     }
 }
 
-/// Links found in one run of text.
-#[derive(Debug, Default)]
-pub(super) struct Links {
+/// Links found in one run of visible text.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Links {
     pub(super) page_refs: Vec<String>,
     pub(super) block_refs: Vec<String>,
     pub(super) tags: Vec<String>,
 }
 
+impl Links {
+    /// Distinct `[[page]]` references.
+    pub fn page_refs(&self) -> &[String] {
+        &self.page_refs
+    }
+
+    /// Distinct `((uuid))` references.
+    pub fn block_refs(&self) -> &[String] {
+        &self.block_refs
+    }
+
+    /// Distinct `#tag` references.
+    pub fn tags(&self) -> &[String] {
+        &self.tags
+    }
+}
+
 /// Extract every link kind from `text` in one pass over its visible lines.
 pub(super) fn extract_links(text: &str) -> Links {
+    extract_line_links(text.split('\n'))
+}
+
+pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Links {
     let mut links = Links::default();
-    for (_, line) in VisibleLines::new(text.split('\n').enumerate()) {
+    for (_, line) in VisibleLines::new(lines.enumerate()) {
         let visible = strip_inline_code(line);
         collect_page_refs(&visible, &mut links.page_refs);
         collect_block_refs(&visible, &mut links.block_refs);
@@ -383,7 +404,7 @@ pub(super) fn tag_end(text: &str) -> usize {
 /// [`page_name_key`](crate::domain::page_name_key), and the projection collapses refs and tags by
 /// that key. So `[[Ä]] [[ä]]` stays two entries here and one row there, which is the same row
 /// `[[Ä]] [[Ä]]` produces.
-fn push_unique(out: &mut Vec<String>, name: &str) {
+pub(super) fn push_unique(out: &mut Vec<String>, name: &str) {
     if !out
         .iter()
         .any(|existing| existing.eq_ignore_ascii_case(name))

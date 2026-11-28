@@ -26,6 +26,51 @@ fn fresh_schema_starts_at_revision_zero_with_an_instance_id() {
 }
 
 #[test]
+fn a_version_18_database_is_rebuilt_instead_of_reading_untyped_properties() {
+    use crate::index::{
+        test_support::{project, TempDir},
+        Index,
+    };
+
+    let dir = TempDir::new("untyped-properties");
+    let path = dir.file();
+    let mut index = Index::open_at(&path).expect("open index");
+    project(&mut index, "legacy", "k:: [[Old]]\n\n- a\n  k:: [[Old]]\n").expect("store old facts");
+    index
+        .conn
+        .execute_batch(
+            "DROP TABLE page_property_refs;
+         DROP TABLE block_property_refs;
+         ALTER TABLE page_properties DROP COLUMN scalar_integer;
+         ALTER TABLE block_properties DROP COLUMN scalar_integer;
+         ALTER TABLE page_properties DROP COLUMN kind;
+         ALTER TABLE block_properties DROP COLUMN kind;
+         UPDATE graph SET schema_version = 18, parser_version = 7;",
+        )
+        .expect("simulate a database before typed properties");
+    match init(&index.conn) {
+        Err(IndexError::Incompatible {
+            stored_schema: 18,
+            stored_parser: 7,
+        }) => (),
+        other => panic!("expected old facts to be refused, got {other:?}"),
+    }
+    drop(index);
+    let index = Index::open_at(&path).expect("rebuild incompatible index");
+    assert!(index
+        .page_metadata("legacy")
+        .expect("read rebuilt index")
+        .is_none());
+    assert!(columns(&index.conn, "block_properties").contains(&"kind".to_owned()));
+    assert_eq!(
+        read_metadata(&index.conn)
+            .expect("fresh metadata")
+            .revision(),
+        0
+    );
+}
+
+#[test]
 fn a_version_17_database_is_refused_instead_of_searched_without_the_cjk_index() {
     let conn = open();
     conn.execute_batch(

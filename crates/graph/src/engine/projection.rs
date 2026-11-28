@@ -126,12 +126,13 @@ impl Graph {
         // Exactly one parse per file: the fingerprint comes from the text, never from the document,
         // so the projection is the only consumer of the parsed page.
         let document = PageDocument::parse(&text);
-        self.index.replace_page_with_baseline(
+        self.index.replace_page_with_rules(
             file.relative_path(),
             file.name(),
             file.journal_date(),
             &document,
             recorded,
+            self.source.property_rules(),
         )?;
         Ok(Projection::Replaced)
     }

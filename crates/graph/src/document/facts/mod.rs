@@ -9,10 +9,8 @@
 //! parsing rather than a view handed to a caller. `index` projects them into rows; `domain` holds
 //! only what a query returns, together with revision metadata (ADR-0003).
 //!
-//! Extraction also stops where interpretation would start. Property values stay raw text: this
-//! layer does not type them, split comma-separated lists, follow `tags::` values to pages, or
-//! honour a quoted value that suppresses links. Those rules depend on `logseq/config.edn` and on
-//! Logseq compatibility, so they belong to the projection layer, which still has the raw value.
+//! Extraction keeps property values as raw text. A separate pure interpretation takes the graph's
+//! property rules and returns the typed value and references without changing the extracted line.
 //!
 //! Traversal is iterative, so document depth is bounded by memory rather than by the thread stack.
 
@@ -23,12 +21,13 @@ mod links;
 mod properties;
 mod rename;
 
+pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
-pub(crate) use links::property_list_targets;
-pub use links::{extract_block_refs, extract_page_refs, extract_tags};
+use links::property_list_targets;
+pub use links::{extract_block_refs, extract_page_refs, extract_tags, Links};
 pub(crate) use properties::normalized_property_key;
-pub use properties::Property;
 pub(super) use properties::ID_PROPERTY;
+pub use properties::{Property, PropertyFacts, PropertyRules};
 pub(crate) use rename::RenameDocument;
 
 use properties::{extract_page_properties, lookup};

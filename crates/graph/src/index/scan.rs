@@ -150,7 +150,8 @@ mod tests {
                 content_fingerprint(text),
             ),
             projection: Some(
-                ProjectedPage::project(&PageDocument::parse(text)).expect("projection"),
+                ProjectedPage::project(&PageDocument::parse(text), &Default::default())
+                    .expect("projection"),
             ),
         }
     }

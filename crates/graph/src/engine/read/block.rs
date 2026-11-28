@@ -47,8 +47,7 @@ impl Graph {
     ///
     /// Every property line is one element, so a repeated key appears as often as it was written and
     /// "the last one wins" stays the caller's decision, exactly as for
-    /// [`Graph::page_properties`]. The values are verbatim; what a `key:: value` line means is a
-    /// later layer's decision, not this read's.
+    /// [`Graph::page_properties`]. Each line includes the raw value and its stored interpretation.
     ///
     /// Resolution and the property rows read under one freshness policy, so the block the selector
     /// located and the rows returned describe one revision.
@@ -363,7 +362,7 @@ fn block_properties_with(
 /// say.
 enum PropertyLookup {
     /// The target named one block; these are its property lines in written order.
-    Found(Vec<(String, String)>),
+    Found(BlockProperties),
     /// The target named no block, which is a normal answer for both identity kinds.
     Missing,
     /// More than one block states the durable id the target names.

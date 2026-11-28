@@ -1,4 +1,4 @@
-use logseq_graph::domain::{page_name_key, BlockSelector, BlockView, EphemeralId};
+use logseq_graph::domain::{page_name_key, BlockSelector, BlockView, EphemeralId, PropertyValue};
 use logseq_graph::engine::EngineError;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -147,25 +147,8 @@ fn official_property_key(written: &str) -> Option<String> {
     })
 }
 
-/// The official parse of a verbatim value this projection keeps: `true`/`false` as booleans, an
-/// all-digit value as a number, anything else the trimmed string. `id` is one of the built-ins the
-/// official parser leaves unparsed.
-fn official_property_value(key: &str, verbatim: &str) -> Value {
-    let value = verbatim.trim();
-    match value {
-        _ if key == "id" => Value::String(value.to_owned()),
-        "true" => Value::Bool(true),
-        "false" => Value::Bool(false),
-        _ if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) => value
-            .parse::<u64>()
-            .map_or_else(|_| Value::String(value.to_owned()), Value::from),
-        _ => Value::String(value.to_owned()),
-    }
-}
-
 /// One block's properties keyed as the official `:block/properties` map: every line under its
-/// official key, a repeated key keeping its last line (the official map is built with `into {}`),
-/// and an `id::` line kept as the string it writes, as the official map keeps it.
+/// official key, with the last line winning on repeats.
 fn official_properties(
     served: &Served,
     call: &Call,
@@ -181,9 +164,14 @@ fn official_properties(
         return Ok(None);
     };
     let mut properties = Map::new();
-    for (written, verbatim) in rows {
-        if let Some(key) = official_property_key(&written) {
-            let value = official_property_value(&key, &verbatim);
+    for row in rows {
+        if let Some(key) = official_property_key(&row.key) {
+            let value = match row.value {
+                PropertyValue::Text(text) => Value::String(text),
+                PropertyValue::Boolean(boolean) => Value::Bool(boolean),
+                PropertyValue::Number(number) => Value::from(number),
+                PropertyValue::Refs(members) => Value::from(members),
+            };
             properties.insert(key, value);
         }
     }
@@ -212,10 +200,8 @@ fn camel_case(key: &str) -> String {
     out
 }
 
-/// The official `getBlockProperties`: the property map with camel-cased keys, `{}` for a block
-/// whose map is empty, and `null` for a uuid no block holds. The official map also holds parsed
-/// page refs as arrays of page names; this projection keeps values verbatim, so a ref value
-/// answers as its written text.
+/// The official `getBlockProperties`: the property map with camel-cased keys, or `null` for an
+/// empty map or unknown UUID. Reference sets are arrays of page names in stored member order.
 pub(in crate::http::rpc) fn get_block_properties(
     served: &Served,
     call: &Call,

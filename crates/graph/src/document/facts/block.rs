@@ -1,6 +1,6 @@
 use super::super::line::{LineSpan, SourceLine};
 use super::super::parser::{marker_content_start, trim_indent, Block, PageDocument};
-use super::links::extract_links;
+use super::links::{extract_line_links, extract_links, Links};
 use super::properties::{extract_properties, lookup};
 use super::{Property, ID_PROPERTY};
 use crate::domain::{BlockId, Priority, TaskMarker};
@@ -89,18 +89,27 @@ impl BlockFacts {
     /// editable text. Everything else matches [`BlockFacts::text`]: no trailing newline, blank lines
     /// kept, lines in source order.
     pub fn editable_text(&self) -> String {
+        self.content_lines().collect::<Vec<&str>>().join("\n")
+    }
+
+    /// References in the block's non-property lines only.
+    ///
+    /// Use [`Property::interpret`] separately for references contributed by property lines.
+    pub fn content_links(&self) -> Links {
+        extract_line_links(self.content_lines())
+    }
+
+    fn content_lines(&self) -> impl Iterator<Item = &str> {
+        let mut properties = self.properties.iter().peekable();
         self.text
             .split('\n')
             .enumerate()
-            .filter(|(offset, _)| {
-                !self
-                    .properties
-                    .iter()
-                    .any(|property| property.line() == self.text_start + offset)
+            .filter(move |(offset, _)| {
+                properties
+                    .next_if(|property| property.line() == self.text_start + offset)
+                    .is_none()
             })
             .map(|(_, line)| line)
-            .collect::<Vec<&str>>()
-            .join("\n")
     }
 
     /// Property lines found in [`BlockFacts::text`], in source order, duplicates included.

@@ -2,7 +2,6 @@ use std::collections::{BTreeMap, HashSet};
 
 use rusqlite::{params, Transaction};
 
-use crate::document::{extract_page_refs, extract_tags};
 use crate::domain::page_name_key;
 
 use super::projection::ProjectedPage;
@@ -46,7 +45,7 @@ pub(super) fn write_claims(
         }
     }
     let mut seen = HashSet::new();
-    for property in page.properties().iter().rev() {
+    for (property, facts) in page.properties().rev() {
         let key = property.normalized_key();
         if !seen.insert(key) {
             continue;
@@ -56,9 +55,9 @@ pub(super) fn write_claims(
             "tags" => "tag",
             _ => "ref",
         };
-        for target in property_targets(key, property.value()) {
-            if kind != "alias" || page_name_key(&target) != page_name_key(name) {
-                claim(&target, kind);
+        for target in &facts.refs {
+            if kind != "alias" || page_name_key(target) != page_name_key(name) {
+                claim(target, kind);
             }
         }
     }
@@ -72,37 +71,4 @@ pub(super) fn write_claims(
         }
     }
     Ok(())
-}
-
-fn property_targets(key: &str, value: &str) -> Vec<String> {
-    if value.starts_with('"') && value.ends_with('"') {
-        return Vec::new();
-    }
-    if matches!(
-        key,
-        "title"
-            | "icon"
-            | "template"
-            | "template-including-parent"
-            | "public"
-            | "filters"
-            | "exclude-from-graph-view"
-            | "id"
-            | "custom-id"
-            | "background-color"
-            | "heading"
-            | "collapsed"
-            | "created-at"
-            | "updated-at"
-            | "last-modified-at"
-    ) || key.starts_with("logseq.")
-    {
-        return Vec::new();
-    }
-    if matches!(key, "alias" | "aliases" | "tags") {
-        return crate::document::property_list_targets(value);
-    }
-    let mut targets = extract_page_refs(value);
-    targets.extend(extract_tags(value));
-    targets
 }

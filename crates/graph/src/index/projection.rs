@@ -6,7 +6,8 @@
 //! text, the task marker and priority that text leads with, the `id::` UUID a block states when that
 //! value is a UUID, and, for a block that states none, the random ephemeral id this layer mints
 //! (ADR-0012). The mint is here rather than in
-//! [`ProjectedPage::project`] because that projection is a pure function of one parse and stays one:
+//! [`ProjectedPage::project`] because that projection is a pure function of one parse and the
+//! graph's property rules:
 //! it is what makes the structure, the text, and the facts comparable across runs. The text is not a raw source
 //! line: the marker and the block's alignment indentation are
 //! removed and continuation lines are joined, so a file can rebuild it and the index stays derived
@@ -26,7 +27,10 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 
-use crate::document::{Block, BlockFacts, PageDocument, PageFacts, Property};
+use crate::document::{
+    Block, BlockFacts, PageDocument, PageFacts, Property, PropertyFacts, PropertyRules,
+    PropertyValue,
+};
 use crate::domain::{
     page_name_key, BlockId, BlockMarker, EphemeralId, GraphMetadata, JournalDate, Priority,
     TaskMarker,
@@ -73,14 +77,28 @@ pub(super) struct ProjectedLinks {
 }
 
 impl ProjectedLinks {
-    fn new(facts: &BlockFacts) -> Self {
+    fn new(facts: &BlockFacts, properties: &[PropertyFacts]) -> Self {
+        if properties.is_empty() {
+            return Self {
+                page_refs: keyed(facts.page_refs()),
+                tags: keyed(facts.tags()),
+            };
+        }
+        let content = facts.content_links();
+        // The typed map uses the last property line; the oracle collects block refs from all
+        // lines before building that map (logseq/og block.cljs:214–235).
         Self {
-            page_refs: keyed(facts.page_refs()),
-            tags: keyed(facts.tags()),
+            page_refs: keyed(
+                content
+                    .page_refs()
+                    .iter()
+                    .chain(properties.iter().flat_map(|p| &p.refs)),
+            ),
+            tags: keyed(content.tags()),
         }
     }
 
-    /// Page refs as `(name as written, page key)`, one per referenced page, in source order.
+    /// Page refs as `(name as written, page key)`, content refs before property refs.
     pub(super) fn page_refs(&self) -> &[(String, String)] {
         &self.page_refs
     }
@@ -92,8 +110,9 @@ impl ProjectedLinks {
 }
 
 /// Pair each name with its key, dropping a later spelling of a name already present.
-fn keyed(names: &[String]) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::with_capacity(names.len());
+fn keyed<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<(String, String)> {
+    let names = names.into_iter();
+    let mut out: Vec<(String, String)> = Vec::with_capacity(names.size_hint().0);
     for name in names {
         let key = page_name_key(name);
         if out.iter().any(|(_, existing)| *existing == key) {
@@ -110,6 +129,8 @@ pub(crate) struct ProjectedPage {
     blocks: Vec<ProjectedBlock>,
     facts: PageFacts,
     links: Vec<ProjectedLinks>,
+    page_properties: Vec<PropertyFacts>,
+    block_properties: Vec<Vec<PropertyFacts>>,
     title: Option<String>,
 }
 
@@ -117,7 +138,10 @@ impl ProjectedPage {
     /// Project every block of `document` into preorder rows, and extract the page's content facts.
     ///
     /// Fails with [`IndexError::TooDeep`] when the page nests deeper than the index supports.
-    pub(crate) fn project(document: &PageDocument) -> Result<Self, IndexError> {
+    pub(crate) fn project(
+        document: &PageDocument,
+        rules: &PropertyRules,
+    ) -> Result<Self, IndexError> {
         let facts = PageFacts::extract(document);
         let mut blocks = Vec::new();
         let mut pending: Vec<Pending<'_>> = Vec::new();
@@ -194,13 +218,32 @@ impl ProjectedPage {
 
         // Link rows are keyed here, once, so the write path stores what this layer decided instead of
         // comparing names again.
-        let links = facts.blocks().iter().map(ProjectedLinks::new).collect();
+        let interpret = |properties: &[Property]| -> Vec<PropertyFacts> {
+            properties
+                .iter()
+                .map(|property| property.interpret(rules))
+                .collect()
+        };
+        let page_properties = interpret(facts.properties());
+        let block_properties: Vec<_> = facts
+            .blocks()
+            .iter()
+            .map(|facts| interpret(facts.properties()))
+            .collect();
+        let links = facts
+            .blocks()
+            .iter()
+            .zip(&block_properties)
+            .map(|(facts, properties)| ProjectedLinks::new(facts, properties))
+            .collect();
 
         let title = PageFacts::title(facts.properties()).map(str::to_owned);
         Ok(Self {
             blocks,
             facts,
             links,
+            page_properties,
+            block_properties,
             title,
         })
     }
@@ -216,8 +259,10 @@ impl ProjectedPage {
     }
 
     /// Page properties from the page preamble, in source order.
-    pub(super) fn properties(&self) -> &[Property] {
-        self.facts.properties()
+    pub(super) fn properties(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (&Property, &PropertyFacts)> {
+        self.facts.properties().iter().zip(&self.page_properties)
     }
 
     pub(crate) fn name<'a>(&'a self, fallback: &'a str) -> &'a str {
@@ -297,7 +342,7 @@ impl super::Index {
     /// `relative_path` and `baseline` are the file this projection came from and the observation of
     /// it. They are not optional: `pages.relative_path` references `file_baseline`, so a page row
     /// can only exist for a file something observed, and that column is what answers "which file
-    /// holds this page" without discovering the graph again.
+    /// holds this page" without discovering the graph again. Properties use the default rules.
     pub fn replace_page_with_baseline(
         &mut self,
         relative_path: &Path,
@@ -306,7 +351,14 @@ impl super::Index {
         document: &PageDocument,
         baseline: FileBaseline,
     ) -> Result<GraphMetadata, IndexError> {
-        self.replace(relative_path, name, journal_date, document, baseline)
+        self.replace_page_with_rules(
+            relative_path,
+            name,
+            journal_date,
+            document,
+            baseline,
+            &PropertyRules::default(),
+        )
     }
 
     /// Replace every derived row of `name` with the page parsed into `document`, as one page of
@@ -326,17 +378,31 @@ impl super::Index {
             FileBaseline,
         )],
     ) -> Result<GraphMetadata, IndexError> {
+        self.replace_pages_with_rules(pages, &PropertyRules::default())
+    }
+
+    pub(crate) fn replace_pages_with_rules(
+        &mut self,
+        pages: &[(
+            PathBuf,
+            String,
+            Option<JournalDate>,
+            PageDocument,
+            FileBaseline,
+        )],
+        rules: &PropertyRules,
+    ) -> Result<GraphMetadata, IndexError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
         for (relative_path, name, journal_date, document, baseline) in pages {
-            write_page(
+            write_prepared_page(
                 &tx,
                 relative_path,
                 name,
                 *journal_date,
-                document,
+                &ProjectedPage::project(document, rules)?,
                 *baseline,
                 metadata.revision(),
             )?;
@@ -356,6 +422,7 @@ impl super::Index {
             FileBaseline,
         )],
         initial_signature: Option<&str>,
+        rules: &PropertyRules,
     ) -> Result<GraphMetadata, IndexError> {
         let tx = self
             .conn
@@ -367,12 +434,12 @@ impl super::Index {
         baseline::delete(&tx, old_path)?;
         let metadata = advance_revision(&tx)?;
         for (path, fallback, date, document, baseline) in pages {
-            write_page(
+            write_prepared_page(
                 &tx,
                 path,
                 fallback,
                 *date,
-                document,
+                &ProjectedPage::project(document, rules)?,
                 *baseline,
                 metadata.revision(),
             )?;
@@ -386,13 +453,14 @@ impl super::Index {
         tx.commit()?;
         Ok(metadata)
     }
-    fn replace(
+    pub(crate) fn replace_page_with_rules(
         &mut self,
         relative_path: &Path,
         name: &str,
         journal_date: Option<JournalDate>,
         document: &PageDocument,
         baseline: FileBaseline,
+        rules: &PropertyRules,
     ) -> Result<GraphMetadata, IndexError> {
         // A write transaction takes the write lock up front instead of upgrading a read snapshot
         // later, which keeps the revision read and the following writes on one snapshot.
@@ -400,12 +468,12 @@ impl super::Index {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
-        write_page(
+        write_prepared_page(
             &tx,
             relative_path,
             name,
             journal_date,
-            document,
+            &ProjectedPage::project(document, rules)?,
             baseline,
             metadata.revision(),
         )?;
@@ -414,60 +482,75 @@ impl super::Index {
     }
 }
 
-/// Write the property rows of one page.
+const PAGE_PROPERTY_INSERTS: (&str, &str) = (
+    "INSERT INTO page_properties (page_id, ordinal, key, normalized_key, value, kind, scalar_integer)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    "INSERT INTO page_property_refs (page_id, ordinal, member_ordinal, target_name, target_key)
+     VALUES (?1, ?2, ?3, ?4, ?5)",
+);
+const BLOCK_PROPERTY_INSERTS: (&str, &str) = (
+    "INSERT INTO block_properties (block_id, ordinal, key, normalized_key, value, kind, scalar_integer)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+    "INSERT INTO block_property_refs (block_id, ordinal, member_ordinal, target_name, target_key)
+     VALUES (?1, ?2, ?3, ?4, ?5)",
+);
+
+/// Write the property rows of one page or block.
 ///
 /// `ordinal` is the position among the owner's property lines, so the source order and every
 /// repeated key survive; "last one wins" is left to the read that asks for one key.
-fn write_page_properties(
+fn write_properties<'a>(
     tx: &Transaction<'_>,
-    page_id: i64,
-    properties: &[Property],
+    owner_id: i64,
+    properties: impl Iterator<Item = (&'a Property, &'a PropertyFacts)>,
+    (insert_property, insert_ref): (&str, &str),
 ) -> Result<(), IndexError> {
-    if properties.is_empty() {
+    let mut properties = properties.enumerate().peekable();
+    if properties.peek().is_none() {
         return Ok(());
     }
-    let mut insert = tx.prepare_cached(
-        "INSERT INTO page_properties (page_id, ordinal, key, normalized_key, value)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?;
-    for (ordinal, property) in properties.iter().enumerate() {
+    let mut insert = tx.prepare_cached(insert_property)?;
+    for (ordinal, (property, facts)) in properties {
+        let (kind, scalar_integer) = match &facts.value {
+            PropertyValue::Text(_) => ("text", None),
+            PropertyValue::Boolean(value) => ("boolean", Some(i64::from(*value))),
+            PropertyValue::Number(value) => ("number", Some(*value)),
+            PropertyValue::Refs(_) => ("refs", None),
+        };
         insert.execute(params![
-            page_id,
+            owner_id,
             ordinal as i64,
             property.key(),
             property.normalized_key(),
-            property.value()
+            property.value(),
+            kind,
+            scalar_integer,
         ])?;
+        if let PropertyValue::Refs(targets) = &facts.value {
+            let mut refs = tx.prepare_cached(insert_ref)?;
+            for (member, (name, key)) in keyed(targets).into_iter().enumerate() {
+                refs.execute(params![owner_id, ordinal as i64, member as i64, name, key])?;
+            }
+        }
     }
     Ok(())
 }
 
 /// Write every fact row of one block: properties, page refs, block refs, and tags.
 ///
-/// Each fact is stored as the text it was read from, next to the key that decides what it names.
-/// Deciding that a value is a date, that a `tags::` value links, or that a quoted value does not,
-/// happens in a later layer that still has this row; see the module documentation.
 fn write_block_facts(
     tx: &Transaction<'_>,
     block_id: i64,
     facts: &BlockFacts,
     links: &ProjectedLinks,
+    properties: &[PropertyFacts],
 ) -> Result<(), IndexError> {
-    if !facts.properties().is_empty() {
-        let mut insert = tx.prepare_cached(
-            "INSERT INTO block_properties (block_id, ordinal, key, normalized_key, value)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-        )?;
-        for (ordinal, property) in facts.properties().iter().enumerate() {
-            insert.execute(params![
-                block_id,
-                ordinal as i64,
-                property.key(),
-                property.normalized_key(),
-                property.value()
-            ])?;
-        }
-    }
+    write_properties(
+        tx,
+        block_id,
+        facts.properties().iter().zip(properties),
+        BLOCK_PROPERTY_INSERTS,
+    )?;
 
     if !links.page_refs().is_empty() {
         let mut insert = tx.prepare_cached(
@@ -520,27 +603,6 @@ fn write_block_facts(
 /// fingerprint equals the one being stored, or a freshly minted random one otherwise. Identical bytes
 /// are identical blocks, so reusing their ids is correct; changed bytes replace every row of the page,
 /// so every old id of it stops naming anything.
-fn write_page(
-    tx: &Transaction<'_>,
-    relative_path: &Path,
-    name: &str,
-    journal_date: Option<JournalDate>,
-    document: &PageDocument,
-    baseline: FileBaseline,
-    revision: u64,
-) -> Result<(), IndexError> {
-    let page = ProjectedPage::project(document)?;
-    write_prepared_page(
-        tx,
-        relative_path,
-        name,
-        journal_date,
-        &page,
-        baseline,
-        revision,
-    )
-}
-
 pub(super) fn write_prepared_page(
     tx: &Transaction<'_>,
     relative_path: &Path,
@@ -608,7 +670,7 @@ pub(super) fn write_prepared_page(
         ],
     )?;
     let page_id = tx.last_insert_rowid();
-    write_page_properties(tx, page_id, page.properties())?;
+    write_properties(tx, page_id, page.properties(), PAGE_PROPERTY_INSERTS)?;
     super::identity::write_claims(tx, page_id, name, page)?;
 
     // Preorder guarantees that a parent is inserted before its children, so `block_ids`
@@ -655,6 +717,7 @@ pub(super) fn write_prepared_page(
             block_id,
             page.block_facts(block.preorder),
             page.block_links(block.preorder),
+            &page.block_properties[block.preorder as usize],
         )?;
     }
 

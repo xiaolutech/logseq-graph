@@ -83,6 +83,47 @@ fn content_facts_are_projected_alongside_the_structure() {
 }
 
 #[test]
+fn typed_property_rows_keep_raw_scalars_and_store_only_value_members() {
+    let mut index = Index::open_in_memory().expect("open index");
+    let properties = "empty::\ndone:: true\nn:: 0042\nx:: [[Ä]] #tags\nquote:: \"[[No]]\"";
+    project(
+        &mut index,
+        "typed",
+        &format!("{properties}\n\n- {}\n", properties.replace('\n', "\n  ")),
+    )
+    .expect("project typed properties");
+
+    for (owner, id) in [("page", "page_id"), ("block", "block_id")] {
+        assert_eq!(
+            all_rows(
+                &index,
+                &format!(
+                    "SELECT key || '|' || kind || '|' || value
+                FROM {owner}_properties ORDER BY ordinal"
+                )
+            ),
+            [
+                "empty|text|",
+                "done|boolean|true",
+                "n|number|0042",
+                "x|refs|[[Ä]] #tags",
+                "quote|text|\"[[No]]\""
+            ],
+        );
+        assert_eq!(
+            all_rows(
+                &index,
+                &format!(
+                    "SELECT ordinal || '|' || target_name || '|' || target_key
+                FROM {owner}_property_refs ORDER BY {id}, ordinal, target_name"
+                )
+            ),
+            ["3|tags|tags", "3|Ä|ä"],
+        );
+    }
+}
+
+#[test]
 fn block_text_is_stored_from_the_same_parse_as_the_structure() {
     let mut index = Index::open_in_memory().expect("open index");
     project(&mut index, "text", "- first\n  continuation\n- \n").expect("replace page");
@@ -103,13 +144,8 @@ fn block_text_is_stored_from_the_same_parse_as_the_structure() {
 }
 
 #[test]
-fn a_first_block_property_stays_a_block_property_for_now() {
-    // Known boundary, not the intended final behavior. Logseq also lets a page state a property on
-    // its first block (`- title:: ...`), and `document::facts` correctly assigns that line to the
-    // block. No fixture or spec in this repository says how a first-block property and a preamble
-    // property of one key are ordered, so the read reports only what the projection calls a page
-    // property instead of guessing; the compatibility slice that decides is the one to change this
-    // test.
+fn a_first_dash_blocks_properties_belong_to_the_block() {
+    // Official parser: first-dash case in docs/corpus-parity.md's property values and refs probe.
     let mut index = Index::open_in_memory().expect("open index");
     project(&mut index, "blocky", "- title:: 我的页\n- a second block\n").expect("replace page");
 

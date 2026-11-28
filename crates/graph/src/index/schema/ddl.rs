@@ -159,9 +159,8 @@ CREATE TABLE IF NOT EXISTS file_baseline (
     CHECK (size >= 0)
 ) STRICT;
 
--- Properties keep the written key and value verbatim: a `key:: value` line states text, and what
--- that text means (a date, a comma-separated list, a `tags::` value that links) is decided by a
--- later layer that still has this row. `ordinal` is the source position among the owner's property
+-- Properties keep the written key and value together with the interpretation's kind.
+-- `ordinal` is the source position among the owner's property
 -- lines, so a repeated key keeps every line and last-one-wins stays a query, not a write.
 CREATE TABLE IF NOT EXISTS page_properties (
     page_id        INTEGER NOT NULL REFERENCES pages (id) ON DELETE CASCADE,
@@ -169,6 +168,8 @@ CREATE TABLE IF NOT EXISTS page_properties (
     key            TEXT    NOT NULL,
     normalized_key TEXT    NOT NULL,
     value          TEXT    NOT NULL,
+    kind           TEXT    NOT NULL CHECK (kind IN ('text', 'boolean', 'number', 'refs')),
+    scalar_integer INTEGER,
     PRIMARY KEY (page_id, ordinal),
     CHECK (ordinal >= 0)
 ) STRICT;
@@ -179,9 +180,37 @@ CREATE TABLE IF NOT EXISTS block_properties (
     key            TEXT    NOT NULL,
     normalized_key TEXT    NOT NULL,
     value          TEXT    NOT NULL,
+    kind           TEXT    NOT NULL CHECK (kind IN ('text', 'boolean', 'number', 'refs')),
+    scalar_integer INTEGER,
     PRIMARY KEY (block_id, ordinal),
     CHECK (ordinal >= 0)
 ) STRICT;
+
+-- Value refs are not outgoing block refs. In particular, a property key page is never a value.
+-- The primary keys start with the entire FK to make replacing an owner's properties cheap.
+CREATE TABLE IF NOT EXISTS page_property_refs (
+    page_id     INTEGER NOT NULL,
+    ordinal     INTEGER NOT NULL,
+    member_ordinal INTEGER NOT NULL,
+    target_name TEXT    NOT NULL,
+    target_key  TEXT    NOT NULL,
+    PRIMARY KEY (page_id, ordinal, target_key),
+    FOREIGN KEY (page_id, ordinal) REFERENCES page_properties (page_id, ordinal) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS page_property_refs_by_target
+    ON page_property_refs (target_key, page_id, ordinal);
+
+CREATE TABLE IF NOT EXISTS block_property_refs (
+    block_id    INTEGER NOT NULL,
+    ordinal     INTEGER NOT NULL,
+    member_ordinal INTEGER NOT NULL,
+    target_name TEXT    NOT NULL,
+    target_key  TEXT    NOT NULL,
+    PRIMARY KEY (block_id, ordinal, target_key),
+    FOREIGN KEY (block_id, ordinal) REFERENCES block_properties (block_id, ordinal) ON DELETE CASCADE
+) STRICT;
+CREATE INDEX IF NOT EXISTS block_property_refs_by_target
+    ON block_property_refs (target_key, block_id, ordinal);
 
 -- One row per (block, referenced page). The backlinks question is which blocks reference this page,
 -- so the index is on the target and the source is reached through `blocks`, whose row key is the

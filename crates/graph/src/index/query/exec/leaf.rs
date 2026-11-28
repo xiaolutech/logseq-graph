@@ -1,8 +1,7 @@
 use super::{QueryExecError, Set, Sub};
-use crate::document::{extract_page_refs, extract_tags, normalized_property_key};
+use crate::document::normalized_property_key;
 use crate::domain::{
-    list_value_matches, page_name_key, search_key, DateOperand, JournalDate, QueryContext,
-    QueryError, QueryExpr,
+    page_name_key, search_key, DateOperand, JournalDate, QueryContext, QueryError, QueryExpr,
 };
 #[cfg(test)]
 use rusqlite::params_from_iter;
@@ -204,87 +203,63 @@ SELECT blocks.id
     }
 }
 
-/// An indexed property lookup; value interpretation runs inside SQLite, without collecting owners.
+/// An indexed lookup of the latest property line and, for a refs value, its stored members.
 fn owners_matching(
     _conn: &Connection,
     table: &str,
+    refs: &str,
     owner: &str,
     key: &str,
     wanted: Option<&str>,
 ) -> Result<Sub, QueryExecError> {
     let normalized = normalized_property_key(key);
     // The last line under a key wins, which is the rule every other property read applies.
-    let sql = format!(
+    let mut sql = format!(
         "SELECT {owner} AS id FROM {table} \
           WHERE normalized_key = ? \
             AND ordinal = (SELECT MAX(ordinal) FROM {table} AS later \
                             WHERE later.normalized_key = {table}.normalized_key \
-                              AND later.{owner} = {table}.{owner}) \
-            AND query_property_matches(value, normalized_key, ?)"
+                              AND later.{owner} = {table}.{owner})"
     );
-    Ok(Sub::new(
-        sql,
-        vec![
-            Value::Text(normalized),
-            wanted.map_or(Value::Null, |v| Value::Text(v.to_owned())),
-        ],
-    ))
+    let mut params = vec![Value::Text(normalized)];
+    if let Some(wanted) = wanted {
+        sql.push_str(&format!(
+            " AND CASE WHEN kind = 'refs' THEN ({owner}, ordinal) IN (\
+                   SELECT {owner}, ordinal FROM {refs} WHERE target_key = ?\
+                 ) ELSE query_property_matches(value, ?) END"
+        ));
+        params.push(Value::Text(page_name_key(property_target(wanted))));
+        params.push(Value::Text(wanted.to_owned()));
+    }
+    Ok(Sub::new(sql, params))
 }
 
 pub(crate) fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function(
         "query_property_matches",
-        3,
+        2,
         rusqlite::functions::FunctionFlags::SQLITE_UTF8
             | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
         |ctx| {
             let value = ctx.get::<String>(0)?;
-            let key = ctx.get::<String>(1)?;
-            let wanted = ctx.get::<Option<String>>(2)?;
-            Ok(property_value_matches(&value, &key, wanted.as_deref()))
+            let wanted = ctx.get::<String>(1)?;
+            Ok(property_value_matches(&value, &wanted))
         },
     )
 }
 
-/// Whether one raw property value denotes `wanted`, per the branch's rules.
-///
-/// Three ways, in the order that matches what a person writes:
-///
-/// * the value holds a reference to `wanted` (`[[wanted]]`, `[[wanted|alias]]`, `#wanted`), compared
-///   under the page-name key, because a property value that links names a page;
-/// * the value is one of the deliberately list-valued keys (`tags`, `alias`, `topics`) and one
-///   element of the comma-separated list equals `wanted`;
-/// * the value is the scalar `wanted` as written, quoted or not.
-///
-/// The custom comma-separated key list a person can configure is not read here: it is configuration
-/// this build does not load yet, and inventing a default list of it would be guessing. Those values
-/// are still matched by reference and by exact text.
-fn property_value_matches(value: &str, normalized_key: &str, wanted: Option<&str>) -> bool {
-    let Some(wanted) = wanted else {
-        return true;
-    };
+fn property_target(wanted: &str) -> &str {
     let wanted = wanted.trim().trim_start_matches('#').trim();
-    let wanted = wanted
+    wanted
         .strip_prefix("[[")
         .and_then(|rest| rest.strip_suffix("]]"))
-        .unwrap_or(wanted);
-    let wanted_key = page_name_key(wanted);
+        .unwrap_or(wanted)
+}
 
-    for reference in extract_page_refs(value) {
-        if page_name_key(&reference) == wanted_key {
-            return true;
-        }
-    }
-    for tag in extract_tags(value) {
-        if page_name_key(&tag) == wanted_key {
-            return true;
-        }
-    }
-    if matches!(normalized_key, "tags" | "alias" | "topics") && list_value_matches(value, wanted) {
-        return true;
-    }
+fn property_value_matches(value: &str, wanted: &str) -> bool {
     let scalar = value.trim().trim_matches('"').trim();
-    scalar == wanted || page_name_key(scalar) == wanted_key
+    let key = page_name_key(scalar);
+    key == page_name_key(wanted) || key == page_name_key(property_target(wanted))
 }
 
 fn property(
@@ -293,7 +268,14 @@ fn property(
     value: Option<&str>,
     set: Set,
 ) -> Result<Sub, QueryExecError> {
-    let ids = owners_matching(conn, "block_properties", "block_id", key, value)?;
+    let ids = owners_matching(
+        conn,
+        "block_properties",
+        "block_property_refs",
+        "block_id",
+        key,
+        value,
+    )?;
     match set {
         Set::Blocks => Ok(ids),
         // A block property is a question about blocks; a page-level expression cannot contain one
@@ -308,7 +290,14 @@ fn page_property(
     value: Option<&str>,
     set: Set,
 ) -> Result<Sub, QueryExecError> {
-    let ids = owners_matching(conn, "page_properties", "page_id", key, value)?;
+    let ids = owners_matching(
+        conn,
+        "page_properties",
+        "page_property_refs",
+        "page_id",
+        key,
+        value,
+    )?;
     match set {
         Set::Pages => Ok(ids),
         Set::Blocks => Ok(Sub::new(
@@ -323,7 +312,14 @@ fn page_tags(conn: &Connection, tags: &[String], set: Set) -> Result<Sub, QueryE
     let mut parts = Vec::new();
     let mut params = Vec::new();
     for tag in tags {
-        let ids = owners_matching(conn, "page_properties", "page_id", "tags", Some(tag))?;
+        let ids = owners_matching(
+            conn,
+            "page_properties",
+            "page_property_refs",
+            "page_id",
+            "tags",
+            Some(tag),
+        )?;
         parts.push(ids.sql);
         params.extend(ids.params);
     }
@@ -541,24 +537,19 @@ mod tests {
     }
 
     #[test]
-    fn a_property_value_denotes_a_reference_a_list_element_or_a_scalar() {
-        assert!(property_value_matches("[[book]]", "type", Some("book")));
-        assert!(property_value_matches(
-            "[[book|reading]]",
-            "type",
-            Some("book")
-        ));
-        assert!(property_value_matches("#book", "type", Some("book")));
-        assert!(property_value_matches("[[Book]]", "type", Some("book")));
-        assert!(property_value_matches("a, b", "tags", Some("b")));
-        assert!(property_value_matches("\"quoted\"", "type", Some("quoted")));
-        assert!(property_value_matches("plain", "type", Some("plain")));
+    fn scalar_property_matches_are_exact_without_interpreting_links_or_commas() {
+        assert!(!property_value_matches("[[book]]", "book"));
+        assert!(!property_value_matches("[[book|reading]]", "book"));
+        assert!(!property_value_matches("#book", "book"));
+        assert!(property_value_matches("[[Book]]", "[[book]]"));
+        assert!(property_value_matches("\"quoted\"", "quoted"));
+        assert!(property_value_matches("plain", "plain"));
         assert!(
-            !property_value_matches("a, b", "type", Some("b")),
-            "only the deliberately list-valued keys split on commas"
+            !property_value_matches("a, b", "b"),
+            "only stored reference members match a list item"
         );
         assert!(
-            !property_value_matches("liked this book", "description", Some("liked")),
+            !property_value_matches("liked this book", "liked"),
             "a word that names no page and no list element is not a match"
         );
     }

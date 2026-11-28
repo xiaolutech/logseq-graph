@@ -21,6 +21,78 @@ fn today() -> JournalDate {
     JournalDate::new(2026, 8, 13).expect("a day of the calendar")
 }
 
+#[test]
+fn exact_properties_match_only_the_stored_scalar_or_latest_reference_members() {
+    let graph = TempGraph::new("typed-property-query");
+    let properties = concat!(
+        "type:: book\nk:: [[Old]]\nK:: [[New]]\nempty::\ndone:: true\nn:: 42\n",
+        "quoted:: \"[[No Ref]]\"\nignored:: [[Literal]]\ntags:: one, [[Two]]\n",
+        "authors:: Alice, Bob\ntopics:: left, right\nrelated:: prose #tg\n",
+    );
+    let block = properties.lines().collect::<Vec<_>>().join("\n  ");
+    graph.write(
+        "pages/probe.md",
+        format!("{properties}\n- {block}\n  ```\n  fenced:: [[Hidden]]\n  ```\n"),
+    );
+    graph.write("pages/type.md", "- target\n");
+    graph.write_config(
+        "{:ignored-page-references-keywords #{\"ignored\"} :property/separated-by-commas #{:authors}}",
+    );
+    let mut opened = graph.open();
+    for (predicate, matches) in [
+        ("type book", true),
+        ("type type", false),
+        ("k NEW", true),
+        ("k Old", false),
+        ("k k", false),
+        ("empty \"\"", true),
+        ("empty missing", false),
+        ("done true", true),
+        ("done false", false),
+        ("n 42", true),
+        ("n 4", false),
+        ("quoted \"[[No Ref]]\"", true),
+        ("quoted \"No Ref\"", false),
+        ("ignored \"[[Literal]]\"", true),
+        ("ignored Literal", false),
+        ("tags TWO", true),
+        ("tags tags", false),
+        ("alias missing", false),
+        ("authors BOB", true),
+        ("authors Alice", true),
+        ("topics \"left, right\"", true),
+        ("topics right", false),
+        ("related tg", true),
+        ("related \"prose #tg\"", false),
+        ("fenced Hidden", false),
+    ] {
+        assert_eq!(
+            blocks(&mut opened, &format!("(property {predicate})"), 10).len(),
+            usize::from(matches),
+            "{predicate}"
+        );
+        let result = opened
+            .query(&format!("(page-property {predicate})"), &context(10))
+            .expect("query")
+            .into_value();
+        let QueryOutcome::Pages(pages) = result.outcome() else {
+            panic!("expected pages for {predicate}")
+        };
+        assert_eq!(pages.len(), usize::from(matches), "{predicate}");
+    }
+    for target in ["type", "Old", "New", "Literal", "tg"] {
+        assert_eq!(
+            positions(
+                &mut opened,
+                &format!("(and (page probe) (page-ref {target}))"),
+                10
+            ),
+            [("probe".to_owned(), 0)],
+            "{target}",
+        );
+    }
+}
+
 fn context(limit: u32) -> QueryContext {
     QueryContext::new(today(), limit)
 }

@@ -89,9 +89,8 @@ pub enum QueryExpr {
     /// `(property key)` or `(property key value)`: a block property, and optionally its value.
     ///
     /// `key` has the leading `:` a query may write removed and is otherwise as written — see this
-    /// module's note on why normalization is the executor's. `value` is raw text: a property value
-    /// can hold references and a comma-separated list, and interpreting that is the executor's
-    /// question, not the grammar's.
+    /// module's note on why normalization is the executor's. The executor compares the value
+    /// against the stored scalar or, for a reference-valued property, its reference members.
     Property {
         /// Property key, without the leading `:`.
         key: String,

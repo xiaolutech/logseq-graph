@@ -26,6 +26,7 @@ mod write;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::document::PropertyRules;
 use crate::domain::JournalDate;
 
 pub use config::journal_page_title_format;
@@ -46,7 +47,7 @@ pub(crate) use write::{after_commit, move_to_recycle};
 
 /// An opened graph root and the entry point for reading its files.
 ///
-/// Opening a graph resolves the root once and reads only the configuration that changes discovery.
+/// Opening a graph resolves the root once and reads supported graph configuration.
 /// Discovery and reads then use absolute paths, so a later working-directory change cannot break
 /// them, and a caller never assembles graph paths itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +89,10 @@ impl GraphSource {
 
     pub(crate) fn signature(&self) -> &str {
         &self.signature
+    }
+
+    pub(crate) fn property_rules(&self) -> &PropertyRules {
+        self.config.property_rules()
     }
 
     /// List every Markdown page and journal in the graph.

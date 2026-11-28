@@ -338,9 +338,12 @@ impl Graph {
             ));
         }
         if changed {
-            Ok(self
-                .index
-                .publish_rename(old_path, &pages, fresh.then_some(source.signature()))?)
+            Ok(self.index.publish_rename(
+                old_path,
+                &pages,
+                fresh.then_some(source.signature()),
+                source.property_rules(),
+            )?)
         } else {
             Ok(self.index.metadata()?)
         }

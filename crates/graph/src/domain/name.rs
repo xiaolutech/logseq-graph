@@ -45,22 +45,6 @@ pub fn list_value_items(value: &str) -> impl Iterator<Item = &str> {
         .filter(|item| !item.is_empty())
 }
 
-/// Whether one list-valued property value names `wanted`.
-///
-/// Both sides go through [`page_name_key`], the one rule for when two spellings name one page. A
-/// raw `==` here would make `zmi` and `ZMI` two different aliases while every page read treats
-/// them as one name.
-pub fn list_value_matches(value: &str, wanted: &str) -> bool {
-    let wanted = wanted.trim();
-    let wanted = wanted
-        .strip_prefix("[[")
-        .and_then(|rest| rest.strip_suffix("]]"))
-        .unwrap_or(wanted)
-        .trim();
-    let key = page_name_key(wanted);
-    list_value_items(value).any(|item| page_name_key(item) == key)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,10 +67,7 @@ mod tests {
     }
 
     #[test]
-    fn a_list_value_matches_under_the_page_name_rule() {
-        assert!(list_value_matches("zmi, another", "ZMI"));
-        assert!(list_value_matches("[[架构决策记录]], ADRs", "架构决策记录"));
-        assert!(!list_value_matches("zmi", "z mix"));
+    fn list_items_trim_whitespace_and_page_ref_wrappers() {
         assert_eq!(
             list_value_items(" [[a]] , b ,").collect::<Vec<_>>(),
             ["a", "b"]

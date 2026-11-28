@@ -94,18 +94,15 @@ sides, 5,189 content blocks.
 | Content-block counts & legacy `digest` | 274 / 274 match | 12 / 12 match |
 | Ordered `structure_digest` & `tree_digest` | 274 / 274 match | 12 / 12 match verbatim node-for-node |
 | Page `aliases_digest` & `page_tags_digest` | 274 / 274 match | 12 / 12 match |
-| Per-block `refs_digest` (`page_refs ∪ tags`) | 224 / 274 match; 50 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #5) |
+| Per-block `refs_digest` (`page_refs ∪ tags`) | 226 / 274 match; 48 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #5) |
 | Per-block `block_refs_digest` (`block_refs`) | 268 / 274 match; 6 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #4) |
 | Derived no-file page entities | Non-comparable (see below) | 22 / 23 match; 2 pinned (`namespace` only here, embed UUID only there) |
 
-### Recorded reference and entity differences (not changed in E1; inputs for P1 and R1)
+### Recorded reference and entity differences
 
 - **Task markers and priorities in `:block/refs`** (`docs-v0.9.2`): `logseq/og` adds leading task
   markers (`todo`, `done`, `now`, `later`, `canceled`) and priorities (`a`, `b`, `c`) as page refs
   in `:block/refs`; `logseq-graph` projects them into `blocks.task_marker` and `blocks.priority`.
-- **Non-builtin block property keys in `:block/refs`** (`docs-v0.9.2`, input for P1): `logseq/og`
-  adds non-builtin block property keys (`description`, `author`, `price`, `type`, `card-repeats`,
-  ...) to `:block/refs`; `logseq-graph` stores them in `block_properties`.
 - **Block embeds `{{embed ((uuid))}}`** (`docs-v0.9.2` and `public-graph`, input for R1):
   `logseq/og` records the embedded UUID as a `:block/name` page ref in `:block/refs` and creates a
   no-file page entity named with that UUID; `logseq-graph` does not emit a page ref or no-file page
@@ -149,6 +146,9 @@ sides, 5,189 content blocks.
 
 No page-name, normalized-block-text, content-block-count, ordered-tree, page-alias, or page-tag
 differences remain in `docs-v0.9.2`.
+
+Non-builtin block property keys now contribute to `page_refs` like official `:block/refs`.
+`pages/Templates___Docs.md` and `pages/tips_and_tricks.md` now match.
 
 Two classes were defects here and are fixed:
 
@@ -195,6 +195,68 @@ matter also supplies the title and tags.
 `page_identity_follows_the_official_pre_block_probe` pins the relevant entities, backlink
 and promotion behavior. The corpus test compares every projected file's title against
 the original capture rather than maintaining a title-rename exception list.
+
+### A synthetic-graph probe: property values and refs
+
+Captured with the pinned `logseq/og` parser at `6e7afa8e`. Each source is
+`pages/probe.md` in a fresh graph. In the table, `\n` represents a newline, braces in an
+answer represent a set of page names, and “refs” are outgoing page refs on the ordinary block
+or pre-block, not page aliases or tags. Ref names without Markdown files are no-file entities;
+the oracle also seeds marker and priority pages such as `A` and `C`.
+
+| Case | Source | Config (`logseq/config.edn`) | Official answer |
+| --- | --- | --- | --- |
+| First dash | `- title:: X\n  alias:: Y\n  custom:: [[R]]\n- b\n` | default | Ordinary block: `title="X", alias={Y}, custom={R}`; refs `Y, R, custom`. The page is `probe`, with no properties or aliases; no `X` entity. |
+| Preamble | `title:: X\ncustom:: [[R]]\ntype:: book\n\n- b\n` | default | The pre-block and file-backed page `X` have `title="X", custom={R}, type="book"`. Pre-block refs: `R, custom, type`. |
+| Preamble after a blank | `author:: first\n\ntitle:: Later\n\n- b\n` | default | The pre-block text includes both lines, but only `author="first"` is a property on it and page `probe`; pre-block refs: `author`. No `Later` entity. |
+| Repeated key | `- a\n  k:: one\n  K:: two\n` | default | `k="two"` in both the typed and text maps, ref `k`; both lines remain in the content. |
+| Repeated ref-valued key | `p:: [[OldPageValue]]\nP:: [[NewPageValue]]\n\n- a\n  k:: [[First]]\n  K:: [[Second]]\n` | default | Preamble map and refs keep `NewPageValue` (plus key `p` in refs). Ordinary block map keeps `Second`, but its refs include `First`, `Second`, and `k`. Same result with both block keys written as `k`. |
+| Empty value | `- a\n  empty::\n` | default | `empty=""` in both maps, ref `empty`. |
+| Scalar types | `- a\n  done:: true\n  up:: TRUE\n  n:: 42\n  f:: 3.5\n  neg:: -2\n  big:: 12345678901234567890\n  ver:: 1.2.3\n` | default | Only `done=true` and `n=42` are not strings. Refs: `up, n, f, neg, big, ver`; `done` is a built-in task key. |
+| Quotes and ignored keys | `- a\n  d:: "[[Q]]"\n  p:: "plain"\n  filters:: {"x" true}\n  title:: [[T]]\n  author:: [[A]]\n` | default; then `{:ignored-page-references-keywords #{:author}}`; then `{:ignored-page-references-keywords #{"author"}}` | Only `author={A}` is not literal text (including the quotes in `d` and `p`). The keyword config changes nothing; the string config makes `author="[[A]]"` literal. All three have the same refs: `A, author, d, p`, not `Q` or `T`. |
+| Commas | `- a\n  tags:: t1, [[T 2]]\n  alias:: al1, al2\n  authors:: x, y\n  k:: m, n\n  mixed:: [[R1]], plain\n` | default; then `{:property/separated-by-commas #{:authors}}` | `tags={t1,T 2}, alias={al1,al2}, authors="x, y", k="m, n", mixed={R1}`. Refs: the set members plus `authors, k, mixed`. Config adds `authors={x,y}` and refs `x,y`. No aliases or tags on the page itself. |
+| Code | ````- a\n  ```\n  k:: [[Fenced]]\n  ```\n  c:: `[[Inline]]`\n```` | default | Only `c` is a property, with its backticks in the literal value. Its key ref resolves to seeded `C`; no `Fenced` or `Inline` entity. |
+| Property pages | `- a\n  type:: book\n  related:: prose [[Unfiled]] #tg\n` | default; then `{:property-pages/enabled? false}`; then `{:property-pages/excludelist #{:type}}` | All three have `type="book", related={Unfiled,tg}`. Default refs: `type, related, Unfiled, tg`. Disabled omits both key refs; excluded omits only `type`. No `book` entity. Adding `pages/type.md` (`- t\n`) to the default case makes the same `type` entity file-backed. |
+| Same title | Preamble case plus `pages/X.md` (`- x\n`), parsed second | default | One `X` entity owns `pages/X.md`, keeps the preamble map, and has the pre-block and both ordinary blocks (`b`, `x`). No `probe` page. |
+
+Except where a pre-block is listed, the property-bearing block is an ordinary block.
+The text-value map keeps the written property values separately from the typed map. The
+number rule is ASCII digits followed by ClojureScript `parse-long`, which rejects values
+above the JavaScript safe-integer boundary (`9007199254740991`); only lowercase
+`true` and `false` are Boolean. In particular, the typed property and its outgoing refs
+must not be inferred from one another.
+
+To reproduce, run the following in the pinned checkout as described under
+[Continuation and fence probe](#continuation-and-fence-probe). Set `source` and `config` to
+a row's source and EDN string (or `nil` for defaults). The Markdown is supplied in `:files`; the
+CLI reads config separately from disk and passes it as `:user-config` to extraction.
+
+```clojure
+(ns probe
+  (:require ["fs" :as fs] ["os" :as os] ["path" :as path]
+            [datascript.core :as d] [logseq.graph-parser.cli :as gp]))
+(def source "- a\n  type:: book\n  related:: prose [[Unfiled]] #tg\n")
+(def config "{:property-pages/excludelist #{:type}}")
+(let [root (fs/mkdtempSync (path/join (os/tmpdir) "logseq-property-probe-"))
+      config-dir (path/join root "logseq")
+      _ (when config
+          (fs/mkdirSync config-dir)
+          (fs/writeFileSync (path/join config-dir "config.edn") config))
+      {:keys [conn]} (gp/parse-graph root
+                      {:verbose false
+                       :files [{:file/path (path/join root "pages/probe.md")
+                                :file/content source}]})
+      names (fn [refs] (sort (keep :block/original-name refs)))
+      blocks (d/q '[:find [?b ...] :where [?b :block/content]] @conn)
+      pages (d/q '[:find [?p ...] :where [?p :block/name]] @conn)]
+  (prn (for [id (sort blocks), :let [b (d/entity @conn id)]]
+         [(select-keys b [:block/content :block/pre-block? :block/properties
+                          :block/properties-text-values])
+          (names (:block/refs b))]))
+  (prn (for [id (sort pages), :let [p (d/entity @conn id)]]
+         [(:block/original-name p) (some? (:block/file p)) (:block/properties p)
+          (names (:block/alias p)) (names (:block/tags p))])))
+```
 
 ### Continuation and fence probe
 

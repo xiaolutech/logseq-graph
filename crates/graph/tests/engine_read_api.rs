@@ -134,6 +134,8 @@ fn page_identity_follows_the_official_pre_block_probe() {
         "Also known",
         "Other Alias",
         "Unfiled",
+        "related",
+        "description",
         "plain tag",
         "Wrapped, Tag",
         "hash",
@@ -223,6 +225,8 @@ fn page_identity_follows_the_official_pre_block_probe() {
         "Chosen/Parent",
         "Also known",
         "Block ref",
+        "related",
+        "description",
     ] {
         assert!(
             opened.page_metadata(removed).unwrap().present().is_none(),

@@ -147,6 +147,37 @@ fn the_task_and_property_lookups_search_an_index_instead_of_scanning() {
 }
 
 #[test]
+fn property_ref_queries_and_cascades_seek_both_indexes() {
+    let conn = open();
+    conn.pragma_update(None, "foreign_keys", true)
+        .expect("enable foreign keys");
+    for (table, owner) in [("page", "page_id"), ("block", "block_id")] {
+        let refs = format!("{table}_property_refs");
+        let query = query_plan(
+            &conn,
+            &format!("SELECT {owner}, ordinal FROM {refs} WHERE target_key = 'x'"),
+        );
+        assert!(
+            query
+                .iter()
+                .any(|step| step.contains(&format!("{refs}_by_target (target_key=?)"))),
+            "{query:?}"
+        );
+        let delete = query_plan(
+            &conn,
+            &format!("DELETE FROM {table}_properties WHERE {owner} = 1"),
+        );
+        assert!(
+            delete
+                .iter()
+                .any(|step| step.contains(&format!("SEARCH {refs} USING"))
+                    && step.contains(&format!("({owner}=? AND ordinal=?)"))),
+            "{delete:?}"
+        );
+    }
+}
+
+#[test]
 fn a_backlink_join_searches_on_both_sides_instead_of_scanning() {
     // The query a backlinks read runs: find the target page by key, then the rows that point at
     // it, then the block and page they came from. Every step has to be a seek. This is the shape

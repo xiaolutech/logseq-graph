@@ -75,17 +75,15 @@ const PAGE_TAG_DIFFERENCES: &[&str] = &[];
 
 /// Corpus pages whose per-block page/tag ref digest (`refs_digest`) differs from `logseq/og`.
 ///
-/// Every entry belongs to one of six recorded parser differences documented in
-/// `docs/corpus-parity.md` (not fixed here; consumed by P1 and R1):
+/// Every entry belongs to one of five recorded parser differences documented in
+/// `docs/corpus-parity.md`:
 /// 1. Task markers (`TODO`, `DONE`, `NOW`, `LATER`, `CANCELED`) and priorities (`[#A]`..`[#C]`)
 ///    enter `:block/refs` in `logseq/og`, whereas `logseq-graph` stores them in `task_marker`/`priority`.
-/// 2. Non-builtin block property keys (`description::`, `card-repeats::`, `author::`, ...) enter
-///    `:block/refs` in `logseq/og`, whereas `logseq-graph` stores them in `block_properties`.
-/// 3. `{{embed ((uuid))}}` enters `:block/refs` as a `:block/name` page ref in `logseq/og`.
-/// 4. `{{query ...}}` / `{{cards ...}}` macro targets are scanned as `page_refs` here, not in `logseq/og`.
-/// 5. `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` / `#+BEGIN_TIP` / `#+BEGIN_QUOTE` callouts are parsed
+/// 2. `{{embed ((uuid))}}` enters `:block/refs` as a `:block/name` page ref in `logseq/og`.
+/// 3. `{{query ...}}` / `{{cards ...}}` macro targets are scanned as `page_refs` here, not in `logseq/og`.
+/// 4. `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` / `#+BEGIN_TIP` / `#+BEGIN_QUOTE` callouts are parsed
 ///    for refs in `logseq/og`, whereas `logseq-graph` treats all `#+BEGIN_*` regions as opaque.
-/// 6. Trailing whitespace inside `[[...]]` (`[[Clark Cui ]]`) is trimmed here, kept in `logseq/og`.
+/// 5. Trailing whitespace inside `[[...]]` (`[[Clark Cui ]]`) is trimmed here, kept in `logseq/og`.
 const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "journals/2021_02_20.md",
     "journals/2021_02_26.md",
@@ -113,7 +111,6 @@ const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "pages/Search.md",
     "pages/Tags.md",
     "pages/Tasks.md",
-    "pages/Templates___Docs.md",
     "pages/Web.md",
     "pages/Whiteboard___Action Bar.md",
     "pages/Whiteboard___Toolbar.md",
@@ -135,7 +132,6 @@ const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
     "pages/term___page reference with label.md",
     "pages/term___web link.md",
     "pages/testimonials.md",
-    "pages/tips_and_tricks.md",
     "pages/tutorial.md",
 ];
 

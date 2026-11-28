@@ -365,11 +365,9 @@ mod tests {
         assert_eq!(tokens, "u中 b中文 u文 ");
         let property: bool = reader
             .conn
-            .query_row(
-                "SELECT query_property_matches('Book', 'kind', 'book')",
-                [],
-                |row| row.get(0),
-            )
+            .query_row("SELECT query_property_matches('Book', 'book')", [], |row| {
+                row.get(0)
+            })
             .expect("property function on reopened reader");
         assert!(property);
     }
