@@ -776,3 +776,323 @@ fn integer_journal_days_and_relative_dates_only_select_journal_blocks() {
         Err(EngineError::Query(QueryError::Unsupported { .. }))
     ));
 }
+
+fn context_on(today: JournalDate, limit: u32) -> QueryContext {
+    QueryContext::new(today, limit)
+}
+
+fn page_names(graph: &mut Graph, text: &str, limit: u32) -> Vec<String> {
+    match graph
+        .query(text, &context(limit))
+        .unwrap_or_else(|error| panic!("query {text:?}: {error}"))
+        .into_value()
+        .outcome()
+    {
+        QueryOutcome::Pages(pages) => pages.iter().map(|page| page.name().to_owned()).collect(),
+        QueryOutcome::Blocks(blocks) => panic!("{text:?} answered {} blocks", blocks.len()),
+    }
+}
+
+fn unresolved(graph: &mut Graph, text: &str) {
+    match graph.query(text, &context(10)) {
+        Err(EngineError::Query(QueryError::UnresolvedDate { .. })) => {}
+        other => panic!("{text:?} must be an unresolved date, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_journal_title_endpoint_needs_no_indexed_page() {
+    // Logseq 0.10.9 `->journal-day-int` reads `[[title]]` with the title formatters, not by page
+    // lookup: `query_dsl_test.cljs` `between-queries` names the existing day, and the endpoint
+    // `[[Dec 27th, 2020]]` there has no page at all.
+    let graph = TempGraph::new("query-unindexed-endpoints");
+    graph.write("journals/2026_08_10.md", "- ten\n");
+    graph.write("journals/2026_08_12.md", "- twelve\n");
+    graph.write("journals/2026_08_15.md", "- fifteen\n");
+    let mut opened = graph.open();
+    for query in [
+        "(between [[Aug 11th, 2026]] [[Aug 14th, 2026]])",
+        "(between [[aug 14TH, 2026]] [[AUG 11th, 2026]])",
+        "(between [[2026-08-11]] [[2026_08_14]])",
+        "(between [[Aug 11th, 2026]] today)",
+    ] {
+        assert_eq!(
+            positions(&mut opened, query, 10),
+            [("Aug 12th, 2026".to_owned(), 0)],
+            "{query}"
+        );
+    }
+    assert!(
+        blocks(
+            &mut opened,
+            "(between [[Jan 1st, 2000]] [[Jan 2nd, 2000]])",
+            10
+        )
+        .is_empty(),
+        "a well-formed interval that holds no journal is an empty answer, not an error"
+    );
+    unresolved(&mut opened, "(between [[Aug 11, 2026]] today)");
+    unresolved(&mut opened, "(between [[project]] today)");
+}
+
+#[test]
+fn a_custom_journal_title_format_reads_its_endpoints() {
+    let graph = TempGraph::new("query-custom-title");
+    graph.write_config("{:journal/page-title-format \"yyyy-MM-dd EEEE\"}");
+    graph.write("journals/2026_08_12.md", "- twelve\n");
+    graph.write("journals/2026_08_15.md", "- fifteen\n");
+    let mut opened = graph.open();
+    assert_eq!(
+        positions(
+            &mut opened,
+            "(between [[2026-08-11 Tuesday]] [[2026-08-14 friday]])",
+            10
+        ),
+        [("2026-08-12 Wednesday".to_owned(), 0)]
+    );
+    assert_eq!(
+        blocks(
+            &mut opened,
+            "(between [[Aug 11th, 2026]] [[Aug 15th, 2026]])",
+            10
+        )
+        .len(),
+        2,
+        "Logseq still tries `MMM do, yyyy` after the configured format"
+    );
+}
+
+#[test]
+fn a_title_format_change_reaches_the_next_checked_query() {
+    let graph = TempGraph::new("query-title-freshness");
+    graph.write("journals/2026_08_12.md", "- twelve\n");
+    let mut opened = graph.open();
+    unresolved(&mut opened, "(between [[2026/08/12]] [[2026/08/12]])");
+
+    graph.write_config("{:journal/page-title-format \"yyyy/MM/dd\"}");
+    let read = opened
+        .reads(Freshness::CheckNow)
+        .query("(between [[2026/08/12]] [[2026/08/12]])", &context(10))
+        .expect("the rescanned configuration reads the new title");
+    match read.value().outcome() {
+        QueryOutcome::Blocks(blocks) => {
+            assert_eq!(blocks.len(), 1);
+            assert_eq!(blocks[0].page(), "2026/08/12");
+        }
+        other => panic!("expected blocks, got {other:?}"),
+    }
+}
+
+#[test]
+fn leap_days_resolve_on_the_calendar() {
+    let graph = TempGraph::new("query-leap-day");
+    graph.write("journals/2024_01_29.md", "- january\n");
+    graph.write("journals/2024_02_29.md", "- leap\n");
+    graph.write("journals/2025_02_28.md", "- next year\n");
+    let mut opened = graph.open();
+    let leap = JournalDate::new(2024, 2, 29).expect("a leap day");
+    let at_leap = |opened: &mut Graph, text: &str| -> Vec<String> {
+        match opened
+            .query(text, &context_on(leap, 10))
+            .unwrap_or_else(|error| panic!("{text}: {error}"))
+            .into_value()
+            .outcome()
+        {
+            QueryOutcome::Blocks(blocks) => blocks.iter().map(|b| b.page().to_owned()).collect(),
+            other => panic!("expected blocks, got {other:?}"),
+        }
+    };
+    assert_eq!(
+        at_leap(&mut opened, "(between today today)"),
+        ["Feb 29th, 2024"]
+    );
+    assert_eq!(
+        at_leap(&mut opened, "(between +1y +1y)"),
+        ["Feb 28th, 2025"],
+        "a year after a leap day is clamped to the last day of February"
+    );
+    assert_eq!(
+        at_leap(&mut opened, "(between -1m -1m)"),
+        ["Jan 29th, 2024"]
+    );
+    assert_eq!(
+        at_leap(&mut opened, "(between [[Feb 29th, 2024]] 20240229)"),
+        ["Feb 29th, 2024"]
+    );
+    unresolved(&mut opened, "(between [[Feb 29th, 2023]] today)");
+    assert!(matches!(
+        opened.query("(between 20230229 today)", &context(10)),
+        Err(EngineError::Query(QueryError::InvalidArgument { .. }))
+    ));
+}
+
+#[test]
+fn unsupported_invalid_and_empty_are_three_different_answers() {
+    let graph = task_graph();
+    let mut opened = graph.open();
+    for text in [
+        "(sample 1)",
+        "(all-page-tags)",
+        "(between created-at -1d today)",
+    ] {
+        assert!(
+            matches!(
+                opened.query(text, &context(10)),
+                Err(EngineError::Query(QueryError::Unsupported { .. }))
+            ),
+            "{text}"
+        );
+    }
+    for text in ["(task someday)", "(priority d)", "(between today +3q)"] {
+        assert!(
+            matches!(
+                opened.query(text, &context(10)),
+                Err(EngineError::Query(QueryError::InvalidArgument { .. }))
+            ),
+            "{text}"
+        );
+    }
+    for text in [
+        "(task canceled)",
+        "(priority a)",
+        "(between -1d today)",
+        "[[nowhere]]",
+    ] {
+        assert!(blocks(&mut opened, text, 10).is_empty(), "{text}");
+    }
+    assert_eq!(blocks(&mut opened, "(todo [todo done])", 10).len(), 3);
+}
+
+/// The fixture of Logseq 0.10.9 `query_dsl_test.cljs` `sort-by-queries`, as Markdown.
+fn sort_graph() -> TempGraph {
+    let graph = TempGraph::new("query-sort-by");
+    graph.write("journals/2020_02_25.md", "rating:: 10\n\n- low\n");
+    graph.write(
+        "journals/2020_12_26.md",
+        concat!(
+            "rating:: 8\n\n",
+            "- DONE 26-b1\n  created-at:: 1608968448113\n  fruit:: plum\n",
+            "- LATER 26-b2-modified-later\n  created-at:: 1608968448114\n  fruit:: apple\n",
+            "- DONE 26-b3 has no fruit to test sorting of absent property value\n",
+            "  created-at:: 1608968448115\n",
+            "- 26-b4\n  created-at:: 1608968448116\n",
+        ),
+    );
+    graph
+}
+
+fn texts(graph: &mut Graph, text: &str, limit: u32) -> Vec<String> {
+    blocks(graph, text, limit)
+        .into_iter()
+        .map(|block| block.text().lines().next().unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn sort_by_orders_values_and_keeps_rows_without_one_last() {
+    let graph = sort_graph();
+    let mut opened = graph.open();
+    let fruit_desc = [
+        "DONE 26-b1",
+        "LATER 26-b2-modified-later",
+        "DONE 26-b3 has no fruit to test sorting of absent property value",
+    ];
+    assert_eq!(
+        texts(
+            &mut opened,
+            "(and (task now later done) (sort-by fruit))",
+            10
+        ),
+        fruit_desc
+    );
+    assert_eq!(
+        texts(
+            &mut opened,
+            "(and (task now later done) (sort-by fruit desc))",
+            10
+        ),
+        fruit_desc
+    );
+    assert_eq!(
+        texts(
+            &mut opened,
+            "(and (task now later done) (sort-by fruit asc))",
+            10
+        ),
+        [fruit_desc[1], fruit_desc[0], fruit_desc[2]],
+        "absent values stay last in both directions"
+    );
+    assert_eq!(
+        texts(
+            &mut opened,
+            "(and (task now later done) (sort-by created-at desc))",
+            10
+        ),
+        [fruit_desc[2], fruit_desc[1], fruit_desc[0]]
+    );
+    assert_eq!(
+        texts(
+            &mut opened,
+            "(and (todo now later done) (sort-by created-at asc))",
+            10
+        ),
+        [fruit_desc[0], fruit_desc[1], fruit_desc[2]]
+    );
+    assert_eq!(
+        page_names(
+            &mut opened,
+            "(and (page-property rating) (sort-by rating))",
+            10
+        ),
+        ["Feb 25th, 2020", "Dec 26th, 2020"],
+        "numbers compare as numbers: Logseq answers ratings [10 8]"
+    );
+    assert_eq!(
+        page_names(
+            &mut opened,
+            "(and (page-property rating) (sort-by rating asc))",
+            10
+        ),
+        ["Dec 26th, 2020", "Feb 25th, 2020"]
+    );
+}
+
+#[test]
+fn sort_by_breaks_ties_by_the_default_order_and_cuts_after_sorting() {
+    let graph = TempGraph::new("query-sort-ties");
+    graph.write(
+        "pages/b.md",
+        "- TODO b0\n  size:: 2\n- TODO b1\n  size:: 1\n- TODO b2\n",
+    );
+    graph.write(
+        "pages/a.md",
+        "- TODO a0\n  size:: 2\n- TODO a1\n  size:: Big\n- TODO a2\n  size:: big\n",
+    );
+    let mut opened = graph.open();
+    assert_eq!(
+        texts(&mut opened, "(task todo) (sort-by size asc)", 10),
+        ["TODO b1", "TODO a0", "TODO b0", "TODO a1", "TODO a2", "TODO b2"],
+        "numbers, then folded text with the raw spelling breaking a fold tie, then no value; equal values in page and block order"
+    );
+    let read = opened
+        .query("(task todo) (sort-by size)", &context(2))
+        .expect("sorted query")
+        .into_value();
+    assert!(read.truncated());
+    match read.outcome() {
+        QueryOutcome::Blocks(blocks) => assert_eq!(
+            blocks
+                .iter()
+                .map(|b| b.text().lines().next().unwrap_or_default())
+                .collect::<Vec<_>>(),
+            ["TODO a0", "TODO b0"],
+            "numbers stay first descending, and the limit keeps the first rows of that order"
+        ),
+        other => panic!("expected blocks, got {other:?}"),
+    }
+    assert_eq!(
+        texts(&mut opened, "(and (task todo) (sort-by missing))", 10),
+        texts(&mut opened, "(task todo)", 10),
+        "a key no row states leaves the default order"
+    );
+}

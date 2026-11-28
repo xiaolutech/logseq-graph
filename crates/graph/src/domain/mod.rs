@@ -48,7 +48,7 @@ pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use query::{
     DateOperand, QueryBlock, QueryContext, QueryError, QueryExpr, QueryOutcome, QueryPage,
-    QueryResult,
+    QueryResult, SortOrder,
 };
 pub use read::{Read, ReadMeta};
 pub use search::{search_key, search_key_char, SearchHit};

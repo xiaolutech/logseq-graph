@@ -9,7 +9,9 @@
 //! expression. An empty answer reads as "the graph has no such block", so a refused query must not be
 //! able to look like one.
 
-use logseq_graph::domain::{DateOperand, JournalDate, Priority, QueryError, QueryExpr, TaskMarker};
+use logseq_graph::domain::{
+    DateOperand, JournalDate, Priority, QueryError, QueryExpr, SortOrder, TaskMarker,
+};
 
 // --- helpers ---------------------------------------------------------------------------------------
 
@@ -411,7 +413,8 @@ fn an_argument_count_a_form_does_not_take_is_refused() {
         "(namespace a b)",
         "(page-ref a b)",
         "(property a b c)",
-        "(between today yesterday tomorrow)",
+        "(between a b c d)",
+        "(sort-by a asc b)",
     ] {
         let (_, detail) = syntax(input);
         assert!(detail.contains("takes"), "detail for {input:?}: {detail}");
@@ -439,7 +442,10 @@ fn nesting_past_the_limit_is_refused_and_nesting_at_it_is_not() {
 #[test]
 fn a_form_this_build_does_not_run_is_refused_by_name() {
     let cases: Vec<(&str, &str)> = vec![
-        ("(sort-by created-at)", "sort-by"),
+        ("(or [[a]] (sort-by created-at))", "sort-by"),
+        ("(not (sort-by created-at))", "sort-by"),
+        ("(and [[a]] (and (task todo) (sort-by fruit)))", "sort-by"),
+        ("(between created-at -1d today)", "(between created-at …)"),
         ("(sample 5)", "sample"),
         ("(all-page-tags)", "all-page-tags"),
         ("(scheduled today)", "scheduled"),
@@ -458,6 +464,77 @@ fn a_form_this_build_does_not_run_is_refused_by_name() {
     assert!(map.starts_with("{:title"), "map form: {map}");
     // Nested inside a form, so the refusal comes from lowering rather than from the top level.
     assert_eq!(unsupported("(and [[a]] (sample 5))"), "sample");
+    assert_eq!(
+        unsupported("(and [[a]] [?b :block/marker ?m])"),
+        "[?b :block/marker ?m]"
+    );
+}
+
+#[test]
+fn todo_is_the_older_name_of_task_and_a_vector_lists_operands() {
+    // Logseq 0.10.9 `build-query` routes `todo` and `task` to `build-task`, and `build-task`,
+    // `build-priority` and `build-page-tags` accept one collection operand.
+    let markers = QueryExpr::Task(vec![TaskMarker::Now, TaskMarker::Later]);
+    for input in [
+        "(todo now later)",
+        "(task [now later])",
+        "(TODO [Now LATER])",
+    ] {
+        assert_eq!(parse(input), markers, "{input}");
+    }
+    assert_eq!(
+        parse("(priority [a b])"),
+        QueryExpr::Priority(vec![Priority::A, Priority::B])
+    );
+    assert_eq!(
+        parse("(page-tags [#a b])"),
+        QueryExpr::PageTags(vec!["a".to_owned(), "b".to_owned()])
+    );
+    assert!(syntax("(task [])").1.contains("takes"));
+    assert!(syntax("(task [todo (page x)])").1.contains("takes words"));
+    assert!(syntax("(task [todo").1.contains("never closed"));
+}
+
+#[test]
+fn sort_by_orders_the_top_level_answer() {
+    let sorted = |query: QueryExpr, key: &str, order: SortOrder| QueryExpr::Sorted {
+        query: Box::new(query),
+        key: key.to_owned(),
+        order,
+    };
+    let task = || QueryExpr::Task(vec![TaskMarker::Todo]);
+    assert_eq!(
+        parse("(and (task todo) (sort-by fruit))"),
+        sorted(QueryExpr::And(vec![task()]), "fruit", SortOrder::Descending),
+        "Logseq's default order is descending"
+    );
+    assert_eq!(
+        parse("(task todo) (sort-by :fruit ASC)"),
+        sorted(QueryExpr::And(vec![task()]), "fruit", SortOrder::Ascending)
+    );
+    assert_eq!(
+        parse("(AND (sort-by rating desc) (page-property rating))"),
+        sorted(
+            QueryExpr::And(vec![QueryExpr::PageProperty {
+                key: "rating".to_owned(),
+                value: None,
+            }]),
+            "rating",
+            SortOrder::Descending
+        )
+    );
+    assert!(parse("(and (page-property rating) (sort-by rating))").is_page_level());
+    assert_eq!(
+        invalid("(and (task todo) (sort-by fruit up))"),
+        ("sort-by".to_owned(), "up".to_owned())
+    );
+    assert!(syntax("(sort-by fruit)").1.contains("needs a predicate"));
+    assert!(syntax("(and (sort-by fruit))")
+        .1
+        .contains("needs a predicate"));
+    assert!(syntax("(and (task todo) (sort-by a) (sort-by b))")
+        .1
+        .contains("at most one"));
 }
 
 #[test]

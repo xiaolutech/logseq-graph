@@ -17,7 +17,8 @@
 //!
 //! * The order is `(pages.name_key, blocks.preorder)` for blocks and `pages.name_key` for pages.
 //!   It is a function of the rows, not of insertion order, so deleting the index and rebuilding it
-//!   answers the same sequence (ADR-0002).
+//!   answers the same sequence (ADR-0002). A root [`QueryExpr::Sorted`] orders by its property
+//!   value first and keeps that order for ties.
 //! * `limit` cuts after ordering, and [`QueryResult::truncated`] says whether anything was dropped.
 //! * A block answers with a [`BlockSelector`] — the durable id the file states, or the ephemeral id
 //!   the projection minted — so a caller can pass the answer straight to a write (ADR-0005,
@@ -108,6 +109,10 @@ pub(super) fn execute(
     expr: &QueryExpr,
     ctx: &QueryContext,
 ) -> Result<QueryResult, QueryExecError> {
+    let (expr, sort) = match expr {
+        QueryExpr::Sorted { query, key, order } => (query.as_ref(), Some((key.as_str(), *order))),
+        other => (other, None),
+    };
     let set = if expr.is_page_level() {
         Set::Pages
     } else {
@@ -115,8 +120,8 @@ pub(super) fn execute(
     };
     let plan = eval(conn, expr, set, ctx)?;
     match set {
-        Set::Blocks => answer_blocks(conn, &plan, ctx.limit()),
-        Set::Pages => answer_pages(conn, &plan, ctx.limit()),
+        Set::Blocks => answer_blocks(conn, &plan, sort, ctx.limit()),
+        Set::Pages => answer_pages(conn, &plan, sort, ctx.limit()),
     }
 }
 

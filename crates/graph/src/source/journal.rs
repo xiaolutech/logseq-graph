@@ -432,6 +432,95 @@ impl JournalPageTitleFormat {
     pub(crate) fn format(&self, date: JournalDate) -> String {
         render(&self.pieces, date)
     }
+
+    /// Read the day a title written in this format names, ignoring letter case.
+    ///
+    /// Month names, weekday names and ordinal suffixes are read in English; a weekday is accepted
+    /// without being checked against the date, and `yy` titles are not read because a two-digit
+    /// year names no century.
+    pub(crate) fn read_title(&self, title: &str) -> Option<JournalDate> {
+        let text: Vec<char> = title.to_lowercase().chars().collect();
+        let mut values: [Option<u32>; 3] = [None; 3];
+        read_title_at(&self.pieces, &text, &mut values)?;
+        JournalDate::new(i64::from(values[0]?), values[1]?, values[2]?)
+    }
+}
+
+/// Match `pieces` against the whole of `text`, backtracking over every field width.
+fn read_title_at(pieces: &[Piece], text: &[char], values: &mut [Option<u32>; 3]) -> Option<()> {
+    let Some((piece, rest)) = pieces.split_first() else {
+        return text.is_empty().then_some(());
+    };
+    let mut candidates: Vec<(usize, Option<u32>)> = Vec::new();
+    let digits = |width: usize| -> Option<u32> {
+        let run = text.get(..width)?;
+        run.iter().all(char::is_ascii_digit).then(|| {
+            run.iter().fold(0, |value, digit| {
+                value * 10 + digit.to_digit(10).unwrap_or(0)
+            })
+        })
+    };
+    let named = |names: &mut dyn Iterator<Item = (String, Option<u32>)>| {
+        names
+            .filter(|(name, _)| text.starts_with(&name.chars().collect::<Vec<_>>()))
+            .map(|(name, value)| (name.chars().count(), value))
+            .collect::<Vec<_>>()
+    };
+    match piece {
+        Piece::Literal(literal) => {
+            let literal: Vec<char> = literal.to_lowercase().chars().collect();
+            if text.starts_with(&literal) {
+                candidates.push((literal.len(), None));
+            }
+        }
+        Piece::Field(field) => match field {
+            Field::YearTwo => return None,
+            Field::MonthFull | Field::MonthShort => {
+                let short = *field == Field::MonthShort;
+                candidates = named(&mut MONTHS.iter().zip(1..).map(|(month, number)| {
+                    let name = if short { &month[..3] } else { month };
+                    (name.to_lowercase(), Some(number))
+                }));
+            }
+            Field::WeekdayFull | Field::WeekdayShort => {
+                let short = *field == Field::WeekdayShort;
+                candidates = named(&mut WEEKDAYS.iter().map(|weekday| {
+                    let name = if short { &weekday[..3] } else { weekday };
+                    (name.to_lowercase(), None)
+                }));
+            }
+            Field::DayOrdinal => {
+                for width in [1, 2] {
+                    let Some(day) = digits(width) else { continue };
+                    let suffix: String = text.get(width..width + 2).into_iter().flatten().collect();
+                    if matches!(suffix.as_str(), "st" | "nd" | "rd" | "th") {
+                        candidates.push((width + 2, Some(day)));
+                    }
+                }
+            }
+            _ => {
+                for width in field.widths() {
+                    if let Some(value) = digits(*width) {
+                        candidates.push((*width, Some(value)));
+                    }
+                }
+            }
+        },
+    }
+    for (consumed, value) in candidates {
+        let slot = match piece {
+            Piece::Field(field) if value.is_some() => Some(field.slot()),
+            _ => None,
+        };
+        let previous = slot.map(|slot| std::mem::replace(&mut values[slot], value));
+        if read_title_at(rest, &text[consumed..], values).is_some() {
+            return Some(());
+        }
+        if let (Some(slot), Some(previous)) = (slot, previous) {
+            values[slot] = previous;
+        }
+    }
+    None
 }
 
 /// Render one compiled pattern for `date`, literals copied through and fields expanded.
@@ -462,6 +551,54 @@ mod tests {
 
     fn file_name(pattern: &str) -> JournalFileNameFormat {
         JournalFileNameFormat::parse(pattern).expect("supported file name pattern")
+    }
+
+    #[test]
+    fn a_title_reads_back_as_the_day_it_renders() {
+        for pattern in [
+            "MMM do, yyyy",
+            "MMMM do, yyyy",
+            "yyyy-MM-dd EEEE",
+            "EEE, dd.MM.yyyy",
+            "yyyy年M月d日",
+            "yyyyMMdd",
+            "do MMMM yyyy",
+        ] {
+            let format = title(pattern);
+            for day in [
+                date(2020, 12, 5),
+                date(2024, 2, 29),
+                date(2026, 1, 1),
+                date(2026, 11, 23),
+            ] {
+                let rendered = format.format(day);
+                assert_eq!(
+                    format.read_title(&rendered),
+                    Some(day),
+                    "{pattern}: {rendered}"
+                );
+                assert_eq!(
+                    format.read_title(&rendered.to_uppercase()),
+                    Some(day),
+                    "{pattern}: case is ignored"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_title_that_names_no_calendar_day_reads_as_nothing() {
+        let format = title("MMM do, yyyy");
+        for text in [
+            "Feb 29th, 2023",
+            "Feb 30th, 2024",
+            "Dec 5, 2020",
+            "Dec 5th 2020",
+            "Book",
+        ] {
+            assert_eq!(format.read_title(text), None, "{text}");
+        }
+        assert_eq!(title("yy-MM-dd").read_title("26-01-01"), None);
     }
 
     #[test]

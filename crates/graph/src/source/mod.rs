@@ -205,6 +205,23 @@ impl GraphSource {
         )
     }
 
+    /// The day a `[[journal title]]` date operand names, read the way Logseq 0.10.9's
+    /// `journal-title->int` reads it: colons removed, then the configured title format and the
+    /// three fallback formats it always tries, first match wins. No page needs to exist.
+    pub(crate) fn journal_title_day(&self, title: &str) -> Option<JournalDate> {
+        let title = title.replace(':', "");
+        let title = title.trim();
+        self.config
+            .journal_page_title_format()
+            .read_title(title)
+            .or_else(|| {
+                ["MMM do, yyyy", "yyyy-MM-dd", "yyyy_MM_dd"]
+                    .iter()
+                    .filter_map(|pattern| journal::JournalPageTitleFormat::parse(pattern).ok())
+                    .find_map(|format| format.read_title(title))
+            })
+    }
+
     /// Create the file at `relative_path` with `text`, refusing to replace an existing file.
     ///
     /// `relative_path` is a plain graph-relative path such as `pages/Basic settings.md`; an absolute

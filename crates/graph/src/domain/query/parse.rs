@@ -8,10 +8,10 @@
 //! may be.
 //!
 //! Nothing here knows about pages, blocks, or SQL. It knows that `#x` and `[[x]]` are two spellings
-//! of one reference, that `+2w` is fourteen days, and that `(sort-by …)` is a form this build
+//! of one reference, that `+2w` is fourteen days, and that `(sample …)` is a form this build
 //! refuses. Everything else is somebody else's question.
 
-use super::{DateOperand, JournalDate, Priority, QueryError, QueryExpr, TaskMarker};
+use super::{DateOperand, JournalDate, Priority, QueryError, QueryExpr, SortOrder, TaskMarker};
 
 /// The query text the rest of this module reads, and how far it has been read.
 struct Parser<'a> {
@@ -42,6 +42,9 @@ enum Sexp {
     Str(String),
     /// A bare word: everything up to whitespace or a delimiter.
     Word(String),
+    /// `[a b]` inside a form: the collection operand `(task [todo doing])` writes, or a Datalog
+    /// clause, which lowering refuses with `text` echoed back.
+    Vector { text: String, items: Vec<Sexp> },
 }
 
 /// Parse one query.
@@ -66,12 +69,86 @@ pub(super) fn parse(input: &str) -> Result<QueryExpr, QueryError> {
                      one form, a `[[page]]` reference, a `#tag`, or a word"
                     .to_owned(),
         }),
-        1 => lower(&forms[0]),
+        1 => match &forms[0] {
+            Sexp::Form {
+                position,
+                name,
+                args,
+            } if name.eq_ignore_ascii_case("and") && !args.is_empty() => {
+                lower_root(*position, args, true)
+            }
+            form => lower_root(0, std::slice::from_ref(form), false),
+        },
         // Adjacent top-level expressions are an implicit `and`: `[[a]] [[b]]` means both.
-        _ => Ok(QueryExpr::And(
-            forms.iter().map(lower).collect::<Result<Vec<_>, _>>()?,
-        )),
+        _ => lower_root(0, &forms, true),
     }
+}
+
+/// Lower the top-level conjunction, taking out the one `sort-by` it may hold.
+///
+/// Logseq reads `sort-by` as a result transform wherever it appears; this build accepts it only
+/// beside the top-level predicates, the one place where it cannot change what a nested `or` or
+/// `not` means. Anywhere else the form is refused by [`lower_form`].
+fn lower_root(position: usize, forms: &[Sexp], conjunction: bool) -> Result<QueryExpr, QueryError> {
+    let mut sort = None;
+    let mut predicates = Vec::with_capacity(forms.len());
+    for form in forms {
+        match form {
+            Sexp::Form {
+                position,
+                name,
+                args,
+            } if name.eq_ignore_ascii_case("sort-by") => {
+                if sort.is_some() {
+                    return Err(QueryError::Syntax {
+                        position: *position,
+                        detail: "a query takes at most one `(sort-by …)`".to_owned(),
+                    });
+                }
+                sort = Some(sort_by(*position, name, args)?);
+            }
+            other => predicates.push(lower(other)?),
+        }
+    }
+    let query = match predicates.len() {
+        0 => {
+            return Err(QueryError::Syntax {
+                position,
+                detail: "`(sort-by …)` orders an answer, so the query also needs a predicate \
+                         such as `(task TODO)`"
+                    .to_owned(),
+            })
+        }
+        1 if !conjunction => predicates.remove(0),
+        _ => QueryExpr::And(predicates),
+    };
+    Ok(match sort {
+        Some((key, order)) => QueryExpr::Sorted {
+            query: Box::new(query),
+            key,
+            order,
+        },
+        None => query,
+    })
+}
+
+/// `(sort-by key)` or `(sort-by key asc|desc)`.
+fn sort_by(position: usize, name: &str, args: &[Sexp]) -> Result<(String, SortOrder), QueryError> {
+    let texts = arguments(position, name, args, 1, Some(2))?;
+    let key = property_key("sort-by", &texts[0])?;
+    let order = match texts.get(1).map(|order| order.to_ascii_lowercase()) {
+        None => SortOrder::Descending,
+        Some(order) if order == "desc" => SortOrder::Descending,
+        Some(order) if order == "asc" => SortOrder::Ascending,
+        Some(_) => {
+            return Err(QueryError::InvalidArgument {
+                form: "sort-by".to_owned(),
+                argument: texts[1].clone(),
+                detail: "expected `asc` or `desc`".to_owned(),
+            })
+        }
+    };
+    Ok((key, order))
 }
 
 impl<'a> Parser<'a> {
@@ -112,6 +189,7 @@ impl<'a> Parser<'a> {
         };
         match character {
             '(' => self.parse_form(depth),
+            '[' if depth > 1 => self.parse_vector(depth),
             '[' => Err(QueryError::Unsupported {
                 form: self.delimited_group('[', ']')?,
             }),
@@ -191,6 +269,41 @@ impl<'a> Parser<'a> {
                     });
                 }
                 Some(_) => args.push(self.parse_sexp(depth + 1)?),
+            }
+        }
+    }
+
+    /// Read `[a b]` inside a form.
+    fn parse_vector(&mut self, depth: usize) -> Result<Sexp, QueryError> {
+        let start = self.position;
+        if depth > QueryExpr::MAX_DEPTH {
+            return Err(QueryError::Syntax {
+                position: start,
+                detail: format!(
+                    "this vector nests deeper than the {} levels a query may nest",
+                    QueryExpr::MAX_DEPTH
+                ),
+            });
+        }
+        self.position += 1;
+        let mut items = Vec::new();
+        loop {
+            self.skip_whitespace();
+            match self.rest().chars().next() {
+                None => {
+                    return Err(QueryError::Syntax {
+                        position: start,
+                        detail: "this vector is never closed by a `]`".to_owned(),
+                    })
+                }
+                Some(']') => {
+                    self.position += 1;
+                    return Ok(Sexp::Vector {
+                        text: self.input[start..self.position].to_owned(),
+                        items,
+                    });
+                }
+                Some(_) => items.push(self.parse_sexp(depth + 1)?),
             }
         }
     }
@@ -343,6 +456,7 @@ fn lower(sexp: &Sexp) -> Result<QueryExpr, QueryError> {
         } => lower_form(*position, name, args),
         Sexp::PageRef(name) | Sexp::Tag(name) => Ok(QueryExpr::PageRef(name.clone())),
         Sexp::Str(text) | Sexp::Word(text) => Ok(QueryExpr::Content(text.clone())),
+        Sexp::Vector { text, .. } => Err(QueryError::Unsupported { form: text.clone() }),
     }
 }
 
@@ -369,14 +483,15 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
             };
             Ok(QueryExpr::Not(Box::new(inner)))
         }
-        "task" => {
+        // `todo` is the name Logseq kept for `task`.
+        "task" | "todo" => {
             let valid = listed_or(
                 &TaskMarker::ALL
                     .iter()
                     .map(|marker| marker.as_str())
                     .collect::<Vec<_>>(),
             );
-            let markers = arguments(position, name, args, 1, None)?
+            let markers = listed_arguments(position, name, args)?
                 .into_iter()
                 .map(|argument| {
                     TaskMarker::parse_dsl(&argument).ok_or_else(|| QueryError::InvalidArgument {
@@ -395,7 +510,7 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
                     .map(|priority| priority.as_str())
                     .collect::<Vec<_>>(),
             );
-            let priorities = arguments(position, name, args, 1, None)?
+            let priorities = listed_arguments(position, name, args)?
                 .into_iter()
                 .map(|argument| {
                     Priority::parse_dsl(&argument).ok_or_else(|| QueryError::InvalidArgument {
@@ -418,7 +533,7 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
             })
         }
         "page-tags" => {
-            let tags = arguments(position, name, args, 1, None)?
+            let tags = listed_arguments(position, name, args)?
                 .into_iter()
                 .map(|argument| {
                     let tag = argument.strip_prefix('#').unwrap_or(&argument);
@@ -442,6 +557,11 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
             }
             Ok(QueryExpr::Journal)
         }
+        // Logseq's three-operand form compares a `created-at` or `last-modified-at` timestamp, a
+        // fact this projection does not keep.
+        "between" if args.len() == 3 => Err(QueryError::Unsupported {
+            form: format!("({name} {} …)", text_of(&args[0]).unwrap_or("(…)")),
+        }),
         "between" => {
             let operands = arguments(position, name, args, 2, Some(2))?;
             Ok(QueryExpr::Between(
@@ -452,12 +572,12 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
         "page-ref" => Ok(QueryExpr::PageRef(only_argument(position, name, args)?)),
         // Everything else is a form this build does not run, and the name is echoed as written so a
         // caller can see what was refused. Every form of Logseq's simple query that this build
-        // deliberately leaves out is here: `sort-by` (no creation or update time exists in the
-        // index), `sample` (a random order cannot be pinned by a test), `all-page-tags` (the
-        // semantics of what it returns are undecided), and `scheduled` / `deadline` (no fact layer
-        // holds a `<…>` date). Naming them is better than calling them unknown, because a caller
-        // that wrote `(sort-by created-at)` has a different problem from one that wrote
-        // `(sort-byyy)`.
+        // deliberately leaves out is here: `sort-by` below the top level (it would reorder an
+        // answer from inside an `or` or a `not`), `sample` (a random order cannot be pinned by a
+        // test), `all-page-tags` (the semantics of what it returns are undecided), and `scheduled`
+        // / `deadline` (no query operator is defined over the planning facts). Naming them is
+        // better than calling them unknown, because a caller that wrote `(sample 3)` has a
+        // different problem from one that wrote `(samples 3)`.
         _ => Err(QueryError::Unsupported {
             form: name.to_owned(),
         }),
@@ -503,6 +623,14 @@ fn arguments(
         .collect()
 }
 
+/// The operands of a form that takes a set: `(task todo doing)` or `(task [todo doing])`.
+fn listed_arguments(position: usize, name: &str, args: &[Sexp]) -> Result<Vec<String>, QueryError> {
+    match args {
+        [Sexp::Vector { items, .. }] => arguments(position, name, items, 1, None),
+        _ => arguments(position, name, args, 1, None),
+    }
+}
+
 /// The text of the one argument a single-argument form takes.
 fn only_argument(position: usize, name: &str, args: &[Sexp]) -> Result<String, QueryError> {
     arguments(position, name, args, 1, Some(1))?
@@ -519,7 +647,7 @@ fn text_of(sexp: &Sexp) -> Option<&str> {
     match sexp {
         Sexp::PageRef(name) | Sexp::Tag(name) => Some(name),
         Sexp::Str(text) | Sexp::Word(text) => Some(text),
-        Sexp::Form { .. } => None,
+        Sexp::Form { .. } | Sexp::Vector { .. } => None,
     }
 }
 

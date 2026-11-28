@@ -1,29 +1,67 @@
 use super::{QueryExecError, Sub};
+use crate::document::normalized_property_key;
 use crate::domain::{
     BlockId, BlockSelector, EphemeralId, JournalDate, Priority, QueryBlock, QueryOutcome,
-    QueryPage, QueryResult, TaskMarker,
+    QueryPage, QueryResult, SortOrder, TaskMarker,
 };
 use crate::index::{decode_marker, decode_page_kind, IndexError};
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection};
 
+/// A `(sort-by …)` as SQL: a join of each row's latest value under the key, and the ordering terms
+/// that run before the default order.
+///
+/// Numbers first in numeric order, then text in folded order with the raw text breaking folded
+/// ties, then rows without the key; `desc` reverses the two value groups and never moves the rows
+/// without a value or the default order that breaks every remaining tie.
+fn sort_terms(
+    sort: Option<(&str, SortOrder)>,
+    table: &str,
+    owner: &str,
+    row: &str,
+) -> (String, String, Vec<Value>) {
+    let Some((key, order)) = sort else {
+        return (String::new(), String::new(), Vec::new());
+    };
+    let direction = match order {
+        SortOrder::Ascending => "ASC",
+        SortOrder::Descending => "DESC",
+    };
+    let join = format!(
+        " LEFT JOIN (SELECT {owner} AS owner, value FROM {table} \
+                      WHERE normalized_key = ? \
+                        AND ordinal = (SELECT MAX(ordinal) FROM {table} AS later \
+                                        WHERE later.normalized_key = {table}.normalized_key \
+                                          AND later.{owner} = {table}.{owner})) AS sort_value \
+            ON sort_value.owner = {row}"
+    );
+    let terms = format!(
+        "sort_value.owner IS NULL, query_sort_number(sort_value.value) IS NULL, \
+         query_sort_number(sort_value.value) {direction}, search_key(sort_value.value) {direction}, \
+         sort_value.value {direction}, "
+    );
+    (join, terms, vec![Value::Text(normalized_property_key(key))])
+}
+
 pub(super) fn answer_blocks(
     conn: &Connection,
     plan: &Sub,
+    sort: Option<(&str, SortOrder)>,
     limit: u32,
 ) -> Result<QueryResult, QueryExecError> {
+    let (join, terms, mut bounds) = sort_terms(sort, "block_properties", "block_id", "blocks.id");
     let sql = format!(
         "SELECT pages.name, blocks.preorder, blocks.depth, blocks.marker_kind, \
                 blocks.heading_level, blocks.text, blocks.task_marker, blocks.priority, \
                 blocks.durable_id, blocks.ephemeral_id \
            FROM blocks \
-           JOIN pages ON pages.id = blocks.page_id \
+           JOIN pages ON pages.id = blocks.page_id{join} \
           WHERE blocks.id IN ({}) \
-          ORDER BY pages.name_key, blocks.preorder \
+          ORDER BY {terms}pages.name_key, blocks.preorder \
           LIMIT ?",
         plan.sql
     );
-    let mut bounds = plan.params.clone();
+    bounds.extend(plan.params.iter().cloned());
     bounds.push(Value::Integer(i64::from(limit) + 1));
 
     let mut stmt = conn.prepare(&sql)?;
@@ -62,14 +100,17 @@ pub(super) fn answer_blocks(
 pub(super) fn answer_pages(
     conn: &Connection,
     plan: &Sub,
+    sort: Option<(&str, SortOrder)>,
     limit: u32,
 ) -> Result<QueryResult, QueryExecError> {
+    let (join, terms, mut bounds) = sort_terms(sort, "page_properties", "page_id", "pages.id");
     let sql = format!(
-        "SELECT name, kind, journal_date FROM pages WHERE id IN ({}) \
-          ORDER BY name_key LIMIT ?",
+        "SELECT pages.name, pages.kind, pages.journal_date FROM pages{join} \
+          WHERE pages.id IN ({}) \
+          ORDER BY {terms}pages.name_key LIMIT ?",
         plan.sql
     );
-    let mut bounds = plan.params.clone();
+    bounds.extend(plan.params.iter().cloned());
     bounds.push(Value::Integer(i64::from(limit) + 1));
 
     let mut stmt = conn.prepare(&sql)?;

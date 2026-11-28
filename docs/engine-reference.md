@@ -59,8 +59,8 @@ covers pages, page trees, page properties, block properties, backlinks, tags, si
 pages, content search, **name lookups** (`find <name>` on the CLI, the `pages` field of
 `logseq.App.search`), block reads by durable id or ephemeral id (ADR-0012), and **Logseq simple
 queries** — `(task TODO DOING)`, `(priority a b)`, `[[page]]`, `#tag`, `(property k v)`, `(page-property k v)`,
-`(page-tags …)`, `(namespace x)`, `(page x)`, `(journal)`, `(between -7d today)`, quoted text, and
-their `and`/`or`/`not` combinations, answered by SQLite over the projection (ADR-0013). A query answer
+`(page-tags …)`, `(namespace x)`, `(page x)`, `(journal)`, `(between -7d today)`, quoted text,
+their `and`/`or`/`not` combinations, and one top-level `(sort-by k asc|desc)`, answered by SQLite over the projection (ADR-0013). A query answer
 states a `BlockSelector` per block, and so does every search hit, so either can be written through
 directly: the CLI prints that selector in the spelling `block`, `update`, `remove`, and `move` read
 back (`durable:<uuid>` or `ephemeral:<uuid>`, with a bare uuid still meaning durable), and
@@ -88,42 +88,52 @@ for the accepted syntax and differences.
 
 ### Simple-query semantics
 
-The file-graph reference is Logseq 0.10.15, commit
-[`03bcefbdf87458f87499abb988ac3b9fac2c07d8`](https://github.com/logseq/logseq/blob/03bcefbdf87458f87499abb988ac3b9fac2c07d8/src/main/frontend/db/query_dsl.cljs):
-`build-task` and `build-priority` uppercase operands; `build-between-two-arg` sorts its
-endpoints and `->journal-day-int` resolves relative days/weeks/calendar months/years and
-today/yesterday/tomorrow. `build-property-two-arg`, `build-page-property`, and
-`build-and-or-not` define property operands and boolean nesting. The associated
-[`query-dsl-rules`](https://github.com/logseq/logseq/blob/03bcefbdf87458f87499abb988ac3b9fac2c07d8/deps/db/src/logseq/db/rules.cljc)
-restrict `between` to blocks on journal pages with an inclusive day range and use equality
-or collection membership for properties, not substring matching. Page-reference values
-use page-name normalization, including a fallback for unbracketed values such as `Book`.
-The raw-text projection does not retain Logseq's parsed property value kind: this fallback
-also folds quoted/config-excluded plain strings, a compatibility limitation rather than
-an assertion that Logseq compares those strings case-insensitively. Upstream
-[`text.cljs`, `parse-property`](https://github.com/logseq/logseq/blob/03bcefbdf87458f87499abb988ac3b9fac2c07d8/deps/graph-parser/src/logseq/graph_parser/text.cljs#L165-L187)
-preserves excluded and quoted values as strings; equality in the rules is case-sensitive
-for those strings. `(not a b)` means
-`not (and a b)`, not `not (or a b)`. SQL subqueries preserve every nested set boundary.
-Only page predicates (including their boolean combinations) return pages; any block
-predicate makes the whole expression return blocks, lifting page filters to their blocks.
+The reference is Logseq 0.10.9, tag commit `c67b8b5`:
+[`query_dsl.cljs`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/db/query_dsl.cljs),
+[`rules.cljc`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/deps/db/src/logseq/db/rules.cljc),
+[`date_time_util.cljs`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/deps/graph-parser/src/logseq/graph_parser/date_time_util.cljs) and
+[`query_dsl_test.cljs`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/test/frontend/db/query_dsl_test.cljs).
+`build-task` (also reached as `todo`) and `build-priority` uppercase their operands, written
+as words or one `[a b]` vector. `build-between-two-arg` sorts its endpoints; the `between`
+rule takes blocks on journal pages with an inclusive day range. `->journal-day-int` resolves
+today/yesterday/tomorrow, `±Nd/w/m/y` calendar offsets, and `[[title]]` by removing colons,
+capitalizing each word, and trying the configured title format, then `MMM do, yyyy`,
+`yyyy-MM-dd` and `yyyy_MM_dd`: no page has to exist. `build-sort-by` orders the result by
+one property, `desc` by default; property rules use equality or collection membership.
+`(not a b)` means `not (and a b)`. Page-reference values use page-name normalization; the
+raw-text projection loses the upstream value kind, so quoted/config-excluded plain strings
+fold too ([`parse-property`](https://github.com/logseq/logseq/blob/03bcefbdf87458f87499abb988ac3b9fac2c07d8/deps/graph-parser/src/logseq/graph_parser/text.cljs#L165-L187)).
+Only page predicates return pages; a block predicate lifts page filters to their blocks.
 
-`QueryContext` supplies today; no executor clock is read. Journal-day integers `YYYYMMDD`
-are also accepted and validated without requiring an endpoint page. This is an explicit
-extension: the pinned upstream helper does not correctly handle bare journal-day integers.
-Named `[[journal pages]]` still resolve through existing indexed pages rather than the
-upstream configured title parser. Invalid dates are typed errors. Existing ADR-0013 limits
-remain: no synthetic pre-blocks, custom comma-separated property configuration, or advanced
-Datalog. Built-in list keys split commas; references and exact scalars match other keys.
-Property lookup and value matching execute in SQLite (a deterministic scalar function
-interprets stored property text), with no Rust collection of candidate owner IDs and no
-schema change. Task, priority, and journal dates already have indexed columns.
+`QueryContext` supplies today, so no executor clock is read. The engine reads `[[title]]`
+endpoints with the configuration of the scan the answer comes from; a title none of the four
+formats reads falls back to an indexed journal page name. `(sort-by k)` orders numeric values
+numerically, then text values by search fold and raw text, then rows without `k`; `desc`
+reverses only the value groups. Ties keep `(page name key, preorder)`, and `limit` cuts after
+sorting. Refusals keep three outcomes apart: `Unsupported` for a form this build does not run,
+`InvalidArgument` for an operand the form does not denote, and an empty answer for a valid
+query with no match.
 
-`query_read.rs` pins mixed-case task/priority, journal ranges, and nested property sets.
-The captured `fixtures/expected/db_q.json` only covers `(page-property :type [[ADR]])`;
-no official running instance was available to capture additional answers, so these new
-cases cite the pinned implementation and its `src/test/frontend/db/query_dsl_test.cljs`
-instead of relabelling locally generated answers as official captures.
+Intentional differences from 0.10.9, each pinned in `query_parse.rs` or `query_read.rs`:
+
+| Input | Logseq 0.10.9 | This build |
+| --- | --- | --- |
+| `(task someday)`, `(priority d)` | zero hits (set membership) | `InvalidArgument` |
+| `(between today +3q)` | unknown unit read as days | `InvalidArgument` |
+| `(between now today)` | no `now` branch, so no valid day | `now` is today |
+| `(between 20260812 today)` | not a reliable day | validated `YYYYMMDD` |
+| `[[title]]` that no format reads | `nil` endpoint | `UnresolvedDate`, after indexed-name fallback |
+| Title reading | cljs-time parsers | English names, weekday unchecked, `yy` unread |
+| `(between created-at a b)` | block `created-at` timestamps | `Unsupported` |
+| `sort-by` inside `or`/`not`/nested `and`, twice, bad order | applied anyway, last wins, `desc` | `Unsupported` / `Syntax` / `InvalidArgument` |
+| `sort-by` key and ties | keyword as written, comparator order | normalized key, numbers before text, row-order ties |
+| `(sample n)`, `(all-page-tags)` | random sample / tag pages | `Unsupported` |
+| `"text"` content | case-sensitive `includes?` | search-folded containment |
+| `(task)` | `nil` query | `Syntax` |
+
+The captured `fixtures/expected/db_q.json` only covers `(page-property :type [[ADR]])`. No
+0.10.9 instance was run for this comparison, so these rows cite the source and its tests above
+rather than relabelling local answers as official captures.
 
 Four reads go further:
 `page_snapshot` answers a whole page in one read — its structure, every block's editable text, its

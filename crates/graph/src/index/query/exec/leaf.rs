@@ -127,6 +127,12 @@ pub(super) fn leaf(
         QueryExpr::PageProperty { key, value } => page_property(conn, key, value.as_deref(), set),
         QueryExpr::PageTags(tags) => page_tags(conn, tags, set),
         QueryExpr::Between(start, end) => between(conn, start, end, set, ctx),
+        // The parser builds a sort only at the root, where `execute` takes it off; a tree built by
+        // hand with one further down is refused rather than silently unsorted.
+        QueryExpr::Sorted { .. } => Err(QueryError::Unsupported {
+            form: "sort-by".to_owned(),
+        }
+        .into()),
         QueryExpr::And(_) | QueryExpr::Or(_) | QueryExpr::Not(_) => {
             unreachable!("a combination is handled by eval")
         }
@@ -245,7 +251,31 @@ pub(crate) fn register_functions(conn: &Connection) -> rusqlite::Result<()> {
             let wanted = ctx.get::<String>(1)?;
             Ok(property_value_matches(&value, &wanted))
         },
+    )?;
+    conn.create_scalar_function(
+        "query_sort_number",
+        1,
+        rusqlite::functions::FunctionFlags::SQLITE_UTF8
+            | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            Ok(ctx
+                .get::<Option<String>>(0)?
+                .and_then(|value| sort_number(&value)))
+        },
     )
+}
+
+/// The number a sorted property value compares as, or `None` when it compares as text.
+pub(super) fn sort_number(value: &str) -> Option<f64> {
+    let value = value.trim();
+    let numeric = !value.is_empty()
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'.' | b'-' | b'+' | b'e' | b'E'));
+    numeric
+        .then(|| value.parse::<f64>().ok())
+        .flatten()
+        .filter(|number| number.is_finite())
 }
 
 fn property_target(wanted: &str) -> &str {

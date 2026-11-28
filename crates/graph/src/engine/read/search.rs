@@ -1,6 +1,9 @@
-use crate::domain::{PageCandidate, QueryContext, QueryExpr, QueryResult, Read, SearchHit};
+use crate::domain::{
+    DateOperand, PageCandidate, QueryContext, QueryExpr, QueryResult, Read, SearchHit,
+};
 use crate::engine::{EngineError, Freshness, Graph, Reads};
 use crate::index::QueryExecError;
+use crate::source::GraphSource;
 
 impl Graph {
     /// Blocks whose projected text contains `query`, at most `limit` of them.
@@ -99,11 +102,45 @@ impl Graph {
         expr: &QueryExpr,
         context: &QueryContext,
     ) -> Result<Read<QueryResult>, EngineError> {
-        self.read_answer(freshness, |index, _| match index.query(expr, context) {
-            Ok(value) => Ok(value),
-            Err(QueryExecError::Query(error)) => Err(EngineError::Query(error)),
-            Err(QueryExecError::Index(error)) => Err(EngineError::Index(error)),
+        self.read_answer(freshness, |index, source| {
+            match index.query(&with_journal_titles_read(expr, source), context) {
+                Ok(value) => Ok(value),
+                Err(QueryExecError::Query(error)) => Err(EngineError::Query(error)),
+                Err(QueryExecError::Index(error)) => Err(EngineError::Index(error)),
+            }
         })
+    }
+}
+
+/// `expr` with every `[[journal title]]` date operand the configuration can read replaced by its
+/// day, so an endpoint needs no indexed page; the rest stay for the index to resolve by name.
+///
+/// It runs inside the read, after the scan, so a title format changed in `logseq/config.edn` is
+/// the one the answer used.
+fn with_journal_titles_read(expr: &QueryExpr, source: &GraphSource) -> QueryExpr {
+    let read = |operand: &DateOperand| match operand {
+        DateOperand::JournalPage(title) => source
+            .journal_title_day(title)
+            .map_or_else(|| operand.clone(), DateOperand::Day),
+        other => other.clone(),
+    };
+    let all = |children: &[QueryExpr]| {
+        children
+            .iter()
+            .map(|child| with_journal_titles_read(child, source))
+            .collect()
+    };
+    match expr {
+        QueryExpr::Between(start, end) => QueryExpr::Between(read(start), read(end)),
+        QueryExpr::And(children) => QueryExpr::And(all(children)),
+        QueryExpr::Or(children) => QueryExpr::Or(all(children)),
+        QueryExpr::Not(inner) => QueryExpr::Not(Box::new(with_journal_titles_read(inner, source))),
+        QueryExpr::Sorted { query, key, order } => QueryExpr::Sorted {
+            query: Box::new(with_journal_titles_read(query, source)),
+            key: key.clone(),
+            order: *order,
+        },
+        other => other.clone(),
     }
 }
 

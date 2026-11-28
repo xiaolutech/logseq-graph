@@ -18,8 +18,9 @@
 //! * [`QueryError::Syntax`] — the text is not a query: an unbalanced or empty form, an unterminated
 //!   string, an argument count no form takes, a nesting depth past [`QueryExpr::MAX_DEPTH`].
 //! * [`QueryError::Unsupported`] — the text is a query of a kind this build refuses: a Datalog
-//!   vector or map, `sort-by`, `sample`, `all-page-tags`, `scheduled`, `deadline`, or a form name
-//!   that is not part of the simple-query grammar.
+//!   vector or map, `sample`, `all-page-tags`, `scheduled`, `deadline`, a timestamp `between`, a
+//!   `sort-by` anywhere but the top level, or a form name that is not part of the simple-query
+//!   grammar.
 //! * [`QueryError::InvalidArgument`] — the form is one this build runs, but one argument is not a
 //!   value it denotes: a word that is not a task marker, a letter that is not a priority, a date
 //!   operand that is not one of the spellings [`DateOperand`] lists.
@@ -124,6 +125,29 @@ pub enum QueryExpr {
     Between(DateOperand, DateOperand),
     /// A bare word or a double-quoted string: text the block's own text must contain.
     Content(String),
+    /// `(and p… (sort-by key order))`: `query`'s answer ordered by one property's latest value.
+    ///
+    /// The parser builds it only at the root, from a `sort-by` written beside the top-level
+    /// predicates. Rows with a numeric value come first in numeric order, then rows with a text
+    /// value in folded text order, then rows without the property; `order` reverses the first two
+    /// groups only. Ties keep the default order, so the answer is still a function of the rows.
+    Sorted {
+        /// The predicate whose answer is ordered.
+        query: Box<QueryExpr>,
+        /// Property key, without the leading `:`; the executor applies the one key rule.
+        key: String,
+        /// Which way the values run.
+        order: SortOrder,
+    },
+}
+
+/// The direction of a `(sort-by key order)`; Logseq's default is [`Descending`](Self::Descending).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SortOrder {
+    /// `asc`: smallest value first.
+    Ascending,
+    /// `desc`, or no order written: largest value first.
+    Descending,
 }
 
 impl QueryExpr {
@@ -162,6 +186,7 @@ impl QueryExpr {
                 children.iter().all(QueryExpr::is_page_level)
             }
             Self::Not(inner) => inner.is_page_level(),
+            Self::Sorted { query, .. } => query.is_page_level(),
             Self::PageRef(_)
             | Self::Task(_)
             | Self::Priority(_)

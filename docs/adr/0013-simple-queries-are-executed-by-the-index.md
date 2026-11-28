@@ -54,9 +54,11 @@ which is exactly what ADR-0002 exists to avoid.
   refused as `Unsupported`, with the form echoed back. No guessed answers.
 - **Clojure in a query.** `:view`, `:result-transform`, and any function value are presentation
   semantics, not graph semantics; this library answers data.
-- **`(sort-by …)`, `(sample …)`, `(all-page-tags)`, `(scheduled …)`, `(deadline …)`.** The first needs
-  a product-level time model this projection does not have; the second breaks a deterministic read;
-  the third has no settled meaning; the last two have no fact layer.
+- **`(sample …)`, `(all-page-tags)`, `(scheduled …)`, `(deadline …)`, timestamp `between`.** The first
+  breaks a deterministic read; the second has no settled meaning; the next two have no explicit need
+  over the planning facts; the last compares `created-at` timestamps this projection does not keep.
+  `(sort-by key order)` is accepted only beside the top-level predicates: it orders by the key's latest
+  property value (numbers, then folded text, then absent) and keeps the row order for ties.
 - **A synthetic pre-block result.** Logseq models a page's preamble as a block; this projection does
   not, and inventing one would produce a result with no position and no selector, breaking ADR-0005.
   `(property …)` therefore matches block properties only.
@@ -79,8 +81,9 @@ by the query itself.
 Known differences from Logseq's own answers: the order (a function of the rows, where Logseq's is its
 database's internal id order), a refused query instead of `null`, and no pre-block results. Text
 matching uses the character-preserving Unicode search fold, while page identity uses the page-name
-key. Journal endpoints accept relative dates and validated `YYYYMMDD` integers as well as indexed
-journal page names; named endpoints still require a page the graph holds. Integers are an explicit
+key. Journal endpoints accept relative dates, validated `YYYYMMDD` integers, and `[[titles]]` read
+with the configured title format and Logseq's fallback formats, with no page required; a title no
+format reads still resolves through an indexed journal page name. Integers are an explicit
 extension to the pinned upstream helper. Property text does not preserve upstream parsed value
 kinds, so the page-name fallback can also fold quoted/config-excluded plain strings; see the
 [query semantics reference](../engine-reference.md#simple-query-semantics) for evidence and limits.
