@@ -258,6 +258,45 @@ CLI reads config separately from disk and passes it as `:user-config` to extract
           (names (:block/alias p)) (names (:block/tags p))])))
 ```
 
+### Planning timestamp probe (Logseq 0.10.9)
+
+Parsed with the file-graph parser at Logseq [tag `0.10.9`](
+https://github.com/logseq/logseq/tree/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/deps/graph-parser),
+`mldoc@1.5.7` from that tag's root lockfile, and `@logseq/nbb-logseq@1.2.173`. Use the
+property probe above with default config, a file path of `journals/2024_02_28.md` instead of
+`pages/probe.md`, and select `:block/scheduled`, `:block/deadline`, `:block/repeated?` on the
+block and `:block/journal-day` on the page. Each synthetic journal probe reported
+`journal-day=20240228`, independent of its block data. Parsing the public
+`logseq/docs@v0.9.2` `pages/Tasks.md` directly returned the first three rows; none of those
+blocks had a task marker. The other rows are synthetic; `—` means the attribute was absent.
+
+| Block continuation (unless stated) | Official scheduled | Official deadline | Official repeated? |
+| --- | --- | --- | --- |
+| `DEADLINE: <2021-05-29 Sat>` | — | 20210529 | — |
+| `SCHEDULED: <2021-05-31 Mon>` | 20210531 | — | — |
+| `SCHEDULED: <2021-05-26 Wed 7:00 .+1d>` | 20210526 | — | true |
+| `scheduled: <2024-02-29 Thu 8:30-10:00 ++2w> DEADLINE: [2024-03-01 Fri +3m]` | 20240229 | 20240301 | true |
+| `DEADLINE: <2024-03-01 Fri 23:59 +2h>` then `SCHEDULED: <2024-02-29 Thu>` | 20240229 | 20240301 | true |
+| `SCHEDULED: <2024-02-29 Thu +1d>` then `SCHEDULED: <2024-03-01 Fri>` | 20240301 | — | — |
+| Missing weekday, heading-line timestamp, after a leading prose line, or in a fenced code block | — | — | — |
+| `SCHEDULED: <2023-02-29 Wed> DEADLINE: <2024-02-29 Thu>` | 20230229 | 20240229 | — |
+| `SCHEDULED: <2024-02-29 Thu 25:78>` | 20240229 | — | — |
+| `prefix SCHEDULED: <2024-02-29 Thu>` | 20240229 | — | — |
+
+The projection supports line-leading planning labels (case-insensitive, followed by
+whitespace), angle or square brackets, an ASCII-letter weekday token, optional hour/minute
+or range start, and repeaters with `+`, `++`, or `.+` and units `h/d/w/m/y`. It uses the
+start time and primary repeater from the mldoc timestamp, which the official graph parser
+reduces to a day and a block-level repeat flag. Weekday tokens are not cross-checked against
+the numeric day. Non-ASCII locale weekdays are unverified; the official parser emitted no
+timestamp for `2024-02-29 星期四`.
+
+Unlike upstream, the projection drops impossible calendar days and omits an invalid optional
+clock time. It recognizes planning continuations, not arbitrary inline placements such as the
+`prefix` row. Within a planning paragraph the last valid occurrence of each label wins;
+timestamps in separate paragraphs (e.g. separated by a fence) are not combined. The
+`document_facts` tests replay the date clauses from the public examples and the synthetic cases.
+
 ### Continuation and fence probe
 
 Captured from `logseq/og` at `6e7afa8eb040686ff057156ee877193b581dd369` using

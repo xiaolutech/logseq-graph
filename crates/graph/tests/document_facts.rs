@@ -6,7 +6,7 @@
 
 mod support;
 
-use logseq_graph::document::{parse, PageFacts};
+use logseq_graph::document::{parse, PageFacts, TaskTimestamp};
 use logseq_graph::domain::{Priority, TaskMarker};
 use support::document_fixture;
 
@@ -16,6 +16,143 @@ const JOURNAL_FIXTURE: &str = document_fixture!("predecessor-journal.md");
 
 fn facts_of(source: &str) -> PageFacts {
     PageFacts::extract(&parse(source))
+}
+
+#[test]
+fn planning_timestamps_match_the_public_logseq_examples_without_task_markers() {
+    let source = concat!(
+        "- deadline example\r\n  DEADLINE: <2021-05-29 Sat>\r\n",
+        "- scheduled example\r\n  SCHEDULED: <2021-05-31 Mon>\r\n",
+        "- repeated example\r\n  SCHEDULED: <2021-05-26 Wed 7:00 .+1d>\r\n",
+    );
+    let document = parse(source);
+    let facts = PageFacts::extract(&document);
+    let blocks = facts.blocks();
+    assert!(blocks.iter().all(|block| block.task_marker().is_none()));
+    assert_eq!(
+        blocks[0].timestamps().deadline.map(TaskTimestamp::day),
+        Some(20_210_529)
+    );
+    assert_eq!(
+        blocks[1].timestamps().scheduled.map(TaskTimestamp::day),
+        Some(20_210_531)
+    );
+    let repeated = blocks[2].timestamps();
+    let scheduled = repeated.scheduled.expect("scheduled timestamp");
+    assert_eq!(scheduled.day(), 20_210_526);
+    assert_eq!(scheduled.time(), Some((7, 0)));
+    assert_eq!(scheduled.repeater(), Some(".+1d"));
+    assert!(repeated.repeated());
+    assert!(repeated.deadline.is_none());
+    assert_eq!(document.to_source(), source);
+}
+
+#[test]
+fn both_planning_kinds_keep_their_own_date_time_and_repeater() {
+    let facts = facts_of(concat!(
+        "- TODO both\n",
+        "  scheduled: <2024-02-29 Thu 8:30-10:00 ++2w> DEADLINE: [2024-03-01 Fri +3m]\n",
+        "- TODO reverse\n",
+        "  DEADLINE: <2024-03-01 Fri 23:59 +2h>\n",
+        "  SCHEDULED: <2024-02-29 Thu>\n",
+        "- TODO duplicate\n",
+        "  SCHEDULED: <2024-02-29 Thu +1d>\n",
+        "  SCHEDULED: <2024-03-01 Fri>\n",
+        "- TODO separated\n",
+        "  SCHEDULED: <2024-02-29 Thu>\n",
+        "  ```\n  code\n  ```\n",
+        "  DEADLINE: <2024-03-01 Fri>\n",
+    ));
+    let both = facts.blocks()[0].timestamps();
+    let scheduled = both.scheduled.expect("scheduled");
+    assert_eq!(
+        (scheduled.day(), scheduled.time(), scheduled.repeater()),
+        (20_240_229, Some((8, 30)), Some("++2w"))
+    );
+    let deadline = both.deadline.expect("deadline");
+    assert_eq!(
+        (deadline.day(), deadline.time(), deadline.repeater()),
+        (20_240_301, None, Some("+3m"))
+    );
+    let reverse = facts.blocks()[1].timestamps();
+    assert_eq!(reverse.scheduled.map(TaskTimestamp::day), Some(20_240_229));
+    assert_eq!(
+        reverse.deadline.and_then(TaskTimestamp::time),
+        Some((23, 59))
+    );
+    assert_eq!(
+        reverse.deadline.and_then(TaskTimestamp::repeater),
+        Some("+2h")
+    );
+    assert!(reverse.repeated());
+    let duplicate = facts.blocks()[2].timestamps();
+    assert_eq!(
+        duplicate.scheduled.map(TaskTimestamp::day),
+        Some(20_240_301)
+    );
+    assert!(!duplicate.repeated());
+    let separated = facts.blocks()[3].timestamps();
+    assert_eq!(
+        separated.scheduled.map(TaskTimestamp::day),
+        Some(20_240_229)
+    );
+    assert!(separated.deadline.is_none());
+}
+
+#[test]
+fn invalid_dates_do_not_project_or_hide_a_valid_kind() {
+    for invalid in [
+        "<2023-02-29 Wed>",
+        "<2024-04-31 Wed>",
+        "<2024-13-01 Wed>",
+        "<2024-01-00 Wed>",
+        "<2024-02-29>",
+    ] {
+        let facts = facts_of(&format!(
+            "- TODO invalid\n  SCHEDULED: {invalid} DEADLINE: <2024-02-29 Thu>\n"
+        ));
+        let timestamps = facts.blocks()[0].timestamps();
+        assert!(timestamps.scheduled.is_none(), "{invalid}");
+        assert_eq!(
+            timestamps.deadline.map(TaskTimestamp::day),
+            Some(20_240_229)
+        );
+        assert!(!timestamps.repeated());
+    }
+}
+
+#[test]
+fn non_planning_timestamps_can_precede_a_planning_kind_and_bad_clocks_are_omitted() {
+    let facts = facts_of("- TODO x\n  CLOSED: [2024-02-28 Wed] DEADLINE: <2024-02-29 Thu 25:78>\n");
+    let timestamps = facts.blocks()[0].timestamps();
+    let deadline = timestamps.deadline.expect("deadline");
+    assert_eq!(deadline.day(), 20_240_229);
+    assert_eq!(deadline.time(), None);
+    assert!(timestamps.scheduled.is_none());
+}
+
+#[test]
+fn planning_facts_do_not_come_from_headings_properties_prose_or_code() {
+    let facts = facts_of(concat!(
+        "SCHEDULED: <2024-02-29 Thu>\n",
+        "- SCHEDULED: <2024-02-29 Thu>\n",
+        "- TODO prose\n  More prose\n  SCHEDULED: <2024-02-29 Thu>\n",
+        "- TODO closed\n  CLOSED: [2024-02-29 Thu] <2024-03-01 Fri>\n",
+        "- TODO property\n  sample:: SCHEDULED: <2024-02-29 Thu>\n",
+        "- TODO inline code\n  `SCHEDULED: <2024-02-29 Thu>`\n",
+        "- TODO fenced\n  ```text\n  SCHEDULED: <2024-02-29 Thu>\n  ```\n",
+        "- #+BEGIN_SRC text\n  SCHEDULED: <2024-02-29 Thu>\n  #+END_SRC\n",
+        "- TODO localized\n  SCHEDULED: <2024-02-29 星期四>\n",
+        "- parent\n  - child\n    DEADLINE: <2024-03-01 Fri>\n",
+    ));
+    let (child, others) = facts.blocks().split_last().expect("blocks");
+    for block in others {
+        assert_eq!(block.timestamps(), Default::default(), "{}", block.text());
+    }
+    assert_eq!(
+        child.timestamps().deadline.map(TaskTimestamp::day),
+        Some(20_240_301)
+    );
 }
 
 #[test]

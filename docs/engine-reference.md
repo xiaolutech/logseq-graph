@@ -67,6 +67,25 @@ back (`durable:<uuid>` or `ephemeral:<uuid>`, with a bare uuid still meaning dur
 `logseq.Graph.query` and `logseq.App.search` state the same identity as JSON. A query that does not parse, or an advanced Datalog query, is a typed error rather
 than an empty answer.
 
+### Planning timestamps and journal days
+
+A block can state scheduled and deadline timestamps independently, even without a task marker.
+The projection stores each in `block_timestamps` with a numeric `YYYYMMDD` day, an optional
+local start minute, and the written repeater token, if any. A block is repeated if either
+timestamp has a repeater. No clock is read, no next occurrence is calculated, and the source
+and block text are unchanged. Block replacement, moves, deletion, and rebuilding replace or
+remove these rows with their block. These facts add no query operator.
+
+The journal day is still a property of the page, read only from a file stem under `journals/`.
+Its default format is `yyyy_MM_dd`; the configurable file format requires one `yyyy`, one
+`MM` or `M`, and one `dd` or `d` with unambiguous field boundaries. This supports, for example,
+`yyyy-MM-dd`, `yyyyMMdd`, and `yyyy年M月d日`. The independent title format defaults to
+`MMM do, yyyy` and also accepts `yy`, `MMM`/`MMMM`, `EEE`/`EEEE`, and `do`.
+Month names, weekday names, and ordinal suffixes are English; non-English locale rendering
+has not been verified. Neither journal format controls planning timestamps. See the
+[Logseq 0.10.9 planning probe](corpus-parity.md#planning-timestamp-probe-logseq-0109)
+for the accepted syntax and differences.
+
 ### Simple-query semantics
 
 The file-graph reference is Logseq 0.10.15, commit

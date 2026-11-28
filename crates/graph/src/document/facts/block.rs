@@ -2,7 +2,7 @@ use super::super::line::{LineSpan, SourceLine};
 use super::super::parser::{marker_content_start, trim_indent, Block, PageDocument};
 use super::links::{extract_line_links, extract_links, Links};
 use super::properties::{extract_properties, lookup};
-use super::{Property, ID_PROPERTY};
+use super::{timestamps, BlockTimestamps, Property, ID_PROPERTY};
 use crate::domain::{BlockId, Priority, TaskMarker};
 
 /// Facts about one block.
@@ -79,6 +79,19 @@ impl BlockFacts {
     /// block's priority.
     pub fn priority(&self) -> Option<Priority> {
         Priority::leading_after(&self.text, self.task_marker())
+    }
+
+    /// Scheduled and deadline timestamps written in this block's own planning lines.
+    ///
+    /// No task marker is required. These facts do not change the block's text or compute the
+    /// next occurrence of a repeating task.
+    pub fn timestamps(&self) -> BlockTimestamps<'_> {
+        timestamps::extract(
+            &self.text,
+            self.text_start,
+            self.own_span.start(),
+            &self.properties,
+        )
     }
 
     /// The block's own lines that are not property lines, joined by `\n`: what an editor edits.

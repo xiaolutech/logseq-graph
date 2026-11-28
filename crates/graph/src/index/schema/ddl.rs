@@ -151,6 +151,15 @@ CREATE TABLE IF NOT EXISTS blocks (
     )
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS block_timestamps (
+    block_id      INTEGER NOT NULL REFERENCES blocks (id) ON DELETE CASCADE,
+    kind          TEXT    NOT NULL CHECK (kind IN ('scheduled', 'deadline')),
+    day           INTEGER NOT NULL,
+    minute_of_day INTEGER          CHECK (minute_of_day BETWEEN 0 AND 1439),
+    repeater      TEXT,
+    PRIMARY KEY (block_id, kind)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS file_baseline (
     relative_path TEXT    PRIMARY KEY,
     size          INTEGER NOT NULL,

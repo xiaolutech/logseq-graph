@@ -99,7 +99,8 @@ use super::IndexError;
 /// Version 17 adds the folded trigram FTS5 index for ranked content search.
 /// Version 18 adds a CJK token index for short literal content searches.
 /// Version 19 stores property kinds and their typed reference values.
-pub(super) const SCHEMA_VERSION: i64 = 19;
+/// Version 20 stores block planning timestamps independently of journal-page dates.
+pub(super) const SCHEMA_VERSION: i64 = 20;
 
 /// Version of the page projection in this build.
 ///
@@ -150,7 +151,8 @@ pub(super) const SCHEMA_VERSION: i64 = 19;
 /// Version 7 matches the official bare-marker continuations, boundary blank lines, and unclosed
 /// code fences. Both block texts and block structure can change without any source byte changing.
 /// Version 8 interprets property lines separately from ordinary block links.
-pub(super) const PARSER_VERSION: i64 = 8;
+/// Version 9 extracts planning timestamps from a block's own continuations.
+pub(super) const PARSER_VERSION: i64 = 9;
 
 /// Marker written to the database header so a file can be recognized as this project's index.
 ///

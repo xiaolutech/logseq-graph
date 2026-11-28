@@ -20,6 +20,7 @@ mod block;
 mod links;
 mod properties;
 mod rename;
+mod timestamps;
 
 pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
@@ -29,6 +30,7 @@ pub(crate) use properties::normalized_property_key;
 pub(super) use properties::ID_PROPERTY;
 pub use properties::{Property, PropertyFacts, PropertyRules};
 pub(crate) use rename::RenameDocument;
+pub use timestamps::{BlockTimestamps, TaskTimestamp};
 
 use properties::{extract_page_properties, lookup};
 

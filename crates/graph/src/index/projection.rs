@@ -552,6 +552,29 @@ fn write_block_facts(
         BLOCK_PROPERTY_INSERTS,
     )?;
 
+    let timestamps = facts.timestamps();
+    for (kind, timestamp) in [
+        ("scheduled", timestamps.scheduled),
+        ("deadline", timestamps.deadline),
+    ] {
+        if let Some(timestamp) = timestamp {
+            let minute_of_day = timestamp
+                .time()
+                .map(|(hour, minute)| u16::from(hour) * 60 + u16::from(minute));
+            tx.prepare_cached(
+                "INSERT INTO block_timestamps (block_id, kind, day, minute_of_day, repeater)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                block_id,
+                kind,
+                timestamp.day(),
+                minute_of_day,
+                timestamp.repeater(),
+            ])?;
+        }
+    }
+
     if !links.page_refs().is_empty() {
         let mut insert = tx.prepare_cached(
             "INSERT INTO page_refs (block_id, target_name, target_key) VALUES (?1, ?2, ?3)",
@@ -856,7 +879,114 @@ fn reusable_ephemeral_ids(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::index::test_support::{count, project};
     use crate::index::Index;
+    use crate::source::{content_fingerprint, FileMetadata};
+
+    #[test]
+    fn planning_rows_follow_their_block_through_replacement_move_deletion_and_rebuild() {
+        let mut index = Index::open_in_memory().expect("in-memory index");
+        let source =
+            "- TODO x\n  SCHEDULED: <2024-02-29 Thu 7:00 .+1d>\n  DEADLINE: <2024-03-01 Fri>\n";
+        let journal_path = Path::new("journals/2024_02_28.md");
+        let date = JournalDate::new(2024, 2, 28);
+        let doc = PageDocument::parse(source);
+        let baseline = FileBaseline::new(
+            FileMetadata::from_stored(source.len() as u64, None),
+            content_fingerprint(source),
+        );
+        let project_journal = |index: &mut Index| {
+            index
+                .replace_page_with_baseline(journal_path, "Feb 28th, 2024", date, &doc, baseline)
+                .expect("project journal");
+        };
+        let rows = |index: &Index| {
+            let mut statement = index
+                .conn
+                .prepare(
+                    "SELECT pages.relative_path, pages.journal_date, ts.kind, ts.day,
+                        ts.minute_of_day, ts.repeater
+                   FROM block_timestamps AS ts
+                   JOIN blocks ON ts.block_id = blocks.id
+                   JOIN pages ON blocks.page_id = pages.id
+                  ORDER BY ts.kind",
+                )
+                .expect("prepare timestamps query");
+            statement
+                .query_map([], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, u32>(3)?,
+                        row.get::<_, Option<u16>>(4)?,
+                        row.get::<_, Option<String>>(5)?,
+                    ))
+                })
+                .expect("query timestamps")
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .expect("timestamp rows")
+        };
+        let expected = |path: &str, journal_date: Option<&str>| {
+            [
+                (
+                    path.to_owned(),
+                    journal_date.map(str::to_owned),
+                    "deadline".to_owned(),
+                    20_240_301,
+                    None,
+                    None,
+                ),
+                (
+                    path.to_owned(),
+                    journal_date.map(str::to_owned),
+                    "scheduled".to_owned(),
+                    20_240_229,
+                    Some(420),
+                    Some(".+1d".to_owned()),
+                ),
+            ]
+        };
+        project_journal(&mut index);
+        assert_eq!(
+            rows(&index),
+            expected("journals/2024_02_28.md", Some("2024-02-28"))
+        );
+
+        let replacement = "- No timestamps\n";
+        index
+            .replace_pages_with_baselines(&[
+                (
+                    journal_path.into(),
+                    "Feb 28th, 2024".to_owned(),
+                    date,
+                    PageDocument::parse(replacement),
+                    FileBaseline::new(
+                        FileMetadata::from_stored(replacement.len() as u64, None),
+                        content_fingerprint(replacement),
+                    ),
+                ),
+                (
+                    "pages/inbox.md".into(),
+                    "inbox".to_owned(),
+                    None,
+                    doc.clone(),
+                    baseline,
+                ),
+            ])
+            .expect("move block to the inbox");
+        assert_eq!(count(&index, "block_timestamps"), 2);
+        assert_eq!(rows(&index), expected("pages/inbox.md", None));
+
+        index.remove_page("inbox").expect("remove inbox");
+        assert_eq!(count(&index, "block_timestamps"), 0);
+        project_journal(&mut index);
+        index.clear_derived().expect("clear projection");
+        assert_eq!(count(&index, "block_timestamps"), 0);
+        project(&mut index, "inbox", source).expect("rebuild inbox");
+        assert_eq!(rows(&index), expected("pages/inbox.md", None));
+        assert_eq!(doc.to_source(), source);
+    }
 
     /// One projected block, as the walk over a parsed page would produce it.
     fn block(preorder: u32, text: &str) -> ProjectedBlock {
