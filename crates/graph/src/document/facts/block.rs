@@ -12,6 +12,7 @@ pub struct BlockFacts {
     text: String,
     text_start: usize,
     properties: Vec<Property>,
+    timestamps: Option<Box<timestamps::StoredTimestamps>>,
     page_refs: Vec<String>,
     block_refs: Vec<String>,
     tags: Vec<String>,
@@ -20,19 +21,22 @@ pub struct BlockFacts {
 impl BlockFacts {
     pub(super) fn extract(document: &PageDocument, block: &Block) -> Self {
         let own_span = block.own_span();
-        let (text, skipped) = block_text(document.raw_lines(own_span));
+        let lines = document.raw_lines(own_span);
+        let (text, skipped) = block_text(lines);
         let text_start = own_span.start() + skipped;
         let properties = extract_properties(
             text.split('\n')
                 .enumerate()
                 .map(|(offset, line)| (text_start + offset, line)),
         );
+        let timestamps = timestamps::extract(&text, lines, own_span.start(), &properties);
         let links = extract_links(&text);
         Self {
             own_span,
             text,
             text_start,
             properties,
+            timestamps,
             page_refs: links.page_refs,
             block_refs: links.block_refs,
             tags: links.tags,
@@ -81,16 +85,14 @@ impl BlockFacts {
         Priority::leading_after(&self.text, self.task_marker())
     }
 
-    /// Scheduled and deadline timestamps written in this block's own planning lines.
+    /// Scheduled and deadline timestamps written in this block's own planning paragraph.
     ///
     /// No task marker is required. These facts do not change the block's text or compute the
     /// next occurrence of a repeating task.
     pub fn timestamps(&self) -> BlockTimestamps<'_> {
-        timestamps::extract(
-            &self.text,
-            self.text_start,
-            self.own_span.start(),
-            &self.properties,
+        self.timestamps.as_deref().map_or_else(
+            BlockTimestamps::default,
+            timestamps::StoredTimestamps::borrow,
         )
     }
 

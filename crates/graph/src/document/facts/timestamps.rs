@@ -1,4 +1,8 @@
-use super::{consume, Property};
+mod inline;
+
+use super::super::parser::marker_content_start;
+use super::{consume, trim_indent, Property};
+use crate::document::SourceLine;
 use crate::domain::JournalDate;
 
 /// A calendar-validated planning timestamp, as written rather than advanced to a future date.
@@ -45,77 +49,123 @@ impl BlockTimestamps<'_> {
     }
 }
 
-pub(super) fn extract<'a>(
-    text: &'a str,
-    text_start: usize,
-    own_start: usize,
-    properties: &[Property],
-) -> BlockTimestamps<'a> {
-    let mut facts = BlockTimestamps::default();
-    let mut fence = None;
-    let mut properties = properties.iter().peekable();
-    let mut at_paragraph_start = true;
-    let mut in_planning = false;
-    for (offset, line) in text.split('\n').enumerate() {
-        let opaque = !consume(&mut fence, line);
-        let property = properties
-            .next_if(|property| property.line() == text_start + offset)
-            .is_some();
-        if offset == 0 && text_start == own_start {
-            continue;
-        }
-        let line = line.trim_start_matches([' ', '\t']);
-        if opaque || property || line.starts_with('>') {
-            if in_planning {
-                break;
-            }
-            at_paragraph_start = true;
-        } else if !line.is_empty() {
-            if in_planning || at_paragraph_start {
-                in_planning |= parse_line(line, &mut facts);
-            }
-            at_paragraph_start = false;
-        }
-    }
-    facts
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StoredTimestamp {
+    day: u32,
+    time: Option<(u8, u8)>,
+    repeater: Option<Box<str>>,
 }
 
-fn parse_line<'a>(mut line: &'a str, facts: &mut BlockTimestamps<'a>) -> bool {
-    let mut found = false;
-    loop {
-        let (slot, stamp) = if line.starts_with(['<', '[']) {
-            (None, line)
-        } else {
-            let Some((label, tail)) = line.split_once(':') else {
-                break;
-            };
-            let slot = if label.eq_ignore_ascii_case("scheduled") {
-                Some(&mut facts.scheduled)
-            } else if label.eq_ignore_ascii_case("deadline") {
-                Some(&mut facts.deadline)
-            } else if label.eq_ignore_ascii_case("closed") {
-                None
-            } else {
-                break;
-            };
-            let stamp = tail.trim_start_matches([' ', '\t']);
-            if stamp.len() == tail.len() {
-                break;
-            }
-            (slot, stamp)
-        };
-        let Some((body, rest)) = delimited_stamp(stamp) else {
-            break;
-        };
-        if let Some(timestamp) = parse_timestamp(body) {
-            if let Some(slot) = slot {
-                *slot = timestamp;
-            }
-            found = true;
+impl StoredTimestamp {
+    fn new(timestamp: TaskTimestamp<'_>) -> Self {
+        Self {
+            day: timestamp.day,
+            time: timestamp.time,
+            repeater: timestamp.repeater.map(Box::from),
         }
-        line = rest.trim_start_matches([' ', '\t']);
     }
-    found
+
+    fn borrow(&self) -> TaskTimestamp<'_> {
+        TaskTimestamp {
+            day: self.day,
+            time: self.time,
+            repeater: self.repeater.as_deref(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct StoredTimestamps {
+    scheduled: Option<StoredTimestamp>,
+    deadline: Option<StoredTimestamp>,
+}
+
+impl StoredTimestamps {
+    pub(super) fn borrow(&self) -> BlockTimestamps<'_> {
+        BlockTimestamps {
+            scheduled: self.scheduled.as_ref().map(StoredTimestamp::borrow),
+            deadline: self.deadline.as_ref().map(StoredTimestamp::borrow),
+        }
+    }
+}
+
+pub(super) fn extract(
+    text: &str,
+    lines: &[SourceLine],
+    own_start: usize,
+    properties: &[Property],
+) -> Option<Box<StoredTimestamps>> {
+    if lines.len() < 2
+        || !text.match_indices(':').any(|(offset, _)| {
+            ["scheduled", "deadline"].iter().any(|label| {
+                text.get(offset.saturating_sub(label.len())..offset)
+                    .is_some_and(|word| word.eq_ignore_ascii_case(label))
+            })
+        })
+    {
+        return None;
+    }
+    let mut fence = None;
+    if let Some(head) = lines.first().map(SourceLine::text) {
+        if let Some(start) = marker_content_start(head) {
+            consume(&mut fence, &head[start..]);
+        }
+    }
+    let mut properties = properties
+        .iter()
+        .filter(|property| property.line() > own_start)
+        .peekable();
+    let mut paragraph = String::new();
+    for (offset, line) in lines.iter().enumerate().skip(1) {
+        let line = line.text();
+        let is_property = properties
+            .next_if(|property| property.line() == own_start + offset)
+            .is_some();
+        let visible = consume(&mut fence, line);
+        let trimmed = trim_indent(line);
+        let html = inline::html_len(trimmed);
+        if !visible || is_property || paragraph_boundary(trimmed) || html.is_some() {
+            if let Some(facts) = inline::paragraph_timestamps(&paragraph) {
+                return store(facts);
+            }
+            paragraph.clear();
+            if visible && !is_property {
+                if let Some(html) = html {
+                    let tail = &trimmed[html..];
+                    if !tail.trim().is_empty() {
+                        paragraph.push_str(tail);
+                        paragraph.push('\n');
+                    }
+                }
+            }
+        } else {
+            paragraph.push_str(line);
+            paragraph.push('\n');
+        }
+    }
+    inline::paragraph_timestamps(&paragraph).and_then(store)
+}
+
+fn paragraph_boundary(line: &str) -> bool {
+    let trimmed = line.trim_end();
+    trimmed.starts_with('>')
+        || ["* ", "+ "]
+            .iter()
+            .any(|prefix| trimmed.starts_with(prefix))
+        || (trimmed.len() >= 3
+            && ['-', '*', '_'].iter().any(|marker| {
+                trimmed.starts_with(*marker) && trimmed.chars().all(|c| c == *marker || c == ' ')
+            }))
+}
+
+fn store(facts: BlockTimestamps<'_>) -> Option<Box<StoredTimestamps>> {
+    if facts.scheduled.is_none() && facts.deadline.is_none() {
+        return None;
+    }
+    Some(Box::new(StoredTimestamps {
+        scheduled: facts.scheduled.map(StoredTimestamp::new),
+        deadline: facts.deadline.map(StoredTimestamp::new),
+    }))
 }
 
 fn delimited_stamp(text: &str) -> Option<(&str, &str)> {

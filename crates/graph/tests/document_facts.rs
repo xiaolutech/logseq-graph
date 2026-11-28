@@ -156,6 +156,121 @@ fn planning_facts_do_not_come_from_headings_properties_prose_or_code() {
 }
 
 #[test]
+fn inline_planning_placements_match_logseq_0_10_9() {
+    let scheduled = Some(20_240_229);
+    let deadline = Some(20_240_301);
+    for (continuation, expected) in [
+        (
+            "  plain words SCHEDULED: <2024-02-29 Thu>",
+            (scheduled, None),
+        ),
+        ("  prefix: SCHEDULED: <2024-02-29 Thu>", (scheduled, None)),
+        ("  text\tSCHEDULED: <2024-02-29 Thu>", (scheduled, None)),
+        ("**first**SCHEDULED: <2024-02-29 Thu>", (scheduled, None)),
+        ("  **first** SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  preSCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  pre-SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  pre.SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  pre/SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  (SCHEDULED: <2024-02-29 Thu>)", (None, None)),
+        ("  text SCHEDULED:<2024-02-29 Thu>", (None, None)),
+        ("  plain\n  SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  \n  SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  #tag SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        (
+            "  [example](https://example.org) SCHEDULED: <2024-02-29 Thu>",
+            (None, None),
+        ),
+        (
+            "  plain SCHEDULED: <2024-02-29 Thu> and DEADLINE: <2024-03-01 Fri>",
+            (scheduled, deadline),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu>\n  some words DEADLINE: <2024-03-01 Fri>",
+            (scheduled, deadline),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu>DEADLINE: <2024-03-01 Fri>",
+            (scheduled, deadline),
+        ),
+        (
+            "  start [2024-01-01 Mon] then DEADLINE: <2024-03-01 Fri>",
+            (None, deadline),
+        ),
+        (
+            "  k:: SCHEDULED: <2024-02-29 Thu>\n  note DEADLINE: <2024-03-01 Fri>",
+            (None, deadline),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> **em DEADLINE: <2024-03-01 Fri>**",
+            (scheduled, None),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> [DEADLINE: <2024-03-01 Fri>](https://example.org)",
+            (scheduled, None),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> [[DEADLINE: <2024-03-01 Fri>]]",
+            (scheduled, None),
+        ),
+    ] {
+        assert_inline_planning(continuation, expected);
+    }
+}
+
+#[test]
+fn inline_planning_ignores_code_but_can_resume_outside_it() {
+    let scheduled = Some(20_240_229);
+    let deadline = Some(20_240_301);
+    for (continuation, expected) in [
+        ("  `code` SCHEDULED: <2024-02-29 Thu>", (None, None)),
+        ("  ``code ` SCHEDULED: <2024-02-29 Thu>``", (None, None)),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> `sample DEADLINE: <2024-03-01 Fri>`",
+            (scheduled, None),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> `sample DEADLINE: <2024-03-01 Fri>` tail DEADLINE: <2024-03-01 Fri>",
+            (scheduled, deadline),
+        ),
+        (
+            "  ```\n  SCHEDULED: <2024-02-29 Thu>\n  ```\n  note DEADLINE: <2024-03-01 Fri>",
+            (None, deadline),
+        ),
+        (
+            "  note SCHEDULED: <2024-02-29 Thu>\n  ```\n  DEADLINE: <2024-03-01 Fri>\n  ```\n  note DEADLINE: <2024-03-01 Fri>",
+            (scheduled, None),
+        ),
+        (
+            "  #+BEGIN_SRC text\n  SCHEDULED: <2024-02-29 Thu>\n  #+END_SRC\n  note DEADLINE: <2024-03-01 Fri>",
+            (None, deadline),
+        ),
+        (
+            "  SCHEDULED: <2024-02-29 Thu> <code>DEADLINE: <2024-03-01 Fri></code>",
+            (scheduled, None),
+        ),
+    ] {
+        assert_inline_planning(continuation, expected);
+    }
+}
+
+fn assert_inline_planning(continuation: &str, expected: (Option<u32>, Option<u32>)) {
+    let source = format!("- TODO x\n{continuation}\n");
+    let document = parse(&source);
+    let facts = PageFacts::extract(&document);
+    let facts = facts.blocks()[0].timestamps();
+    assert_eq!(
+        (
+            facts.scheduled.map(TaskTimestamp::day),
+            facts.deadline.map(TaskTimestamp::day)
+        ),
+        expected,
+        "{continuation:?}",
+    );
+    assert_eq!(document.to_source(), source);
+}
+
+#[test]
 fn page_properties_are_read_from_the_preamble() {
     let facts = facts_of(PARSER_FIXTURE);
 

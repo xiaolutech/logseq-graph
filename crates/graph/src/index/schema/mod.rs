@@ -152,7 +152,8 @@ pub(super) const SCHEMA_VERSION: i64 = 20;
 /// code fences. Both block texts and block structure can change without any source byte changing.
 /// Version 8 interprets property lines separately from ordinary block links.
 /// Version 9 extracts planning timestamps from a block's own continuations.
-pub(super) const PARSER_VERSION: i64 = 9;
+/// Version 10 recognizes inline planning timestamps in those continuations.
+pub(super) const PARSER_VERSION: i64 = 10;
 
 /// Marker written to the database header so a file can be recognized as this project's index.
 ///

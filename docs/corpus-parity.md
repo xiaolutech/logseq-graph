@@ -283,7 +283,35 @@ blocks had a task marker. The other rows are synthetic; `—` means the attribut
 | `SCHEDULED: <2024-02-29 Thu 25:78>` | 20240229 | — | — |
 | `prefix SCHEDULED: <2024-02-29 Thu>` | 20240229 | — | — |
 
-The projection supports line-leading planning labels (case-insensitive, followed by
+For inline placement, the same `parse-file` probe used `"- TODO x\n"` before each
+continuation and inspected the corresponding mldoc paragraph. In this table, `S` stands for
+`SCHEDULED: <2024-02-29 Thu>`, `D` for `DEADLINE: <2024-03-01 Fri>`, and `\n`
+for a source newline. Leading spaces in the examples are significant.
+
+| Continuation | Official scheduled | Official deadline |
+| --- | --- | --- |
+| `  plain words S`, `  prefix: S`, or `  text\tS` (`\t` is a tab) | 20240229 | — |
+| `  plain S and D`, `  SD`, or `  S\n  some words D` | 20240229 | 20240301 |
+| `  start [2024-01-01 Mon] then D` | — | 20240301 |
+| `**first**S` (no indent or gap) | 20240229 | — |
+| `  **first** S`, `  #tag S`, or `  [example](https://example.org) S` | — | — |
+| `  preS`, `  pre-S`, `  pre.S`, `  pre/S`, or `  (S)` | — | — |
+| `  text SCHEDULED:<2024-02-29 Thu>`, `  plain\n  S`, or `  \n  S` | — | — |
+| `  S **em D**`, `  S [D](https://example.org)`, or `  S [[D]]` | 20240229 | — |
+| <code>  `code` S</code> or <code>  ``code ` S``</code> | — | — |
+| <code>  S `sample D`</code> or `  S <code>D</code>` | 20240229 | — |
+| <code>  S `sample D` tail D</code> | 20240229 | 20240301 |
+| `  k:: S\n  note D` | — | 20240301 |
+| Fenced or `#+BEGIN_SRC` region containing `S`, then `  note D` | — | 20240301 |
+| `  note S`, fenced code containing `D`, then `  note D` | 20240229 | — |
+
+Logseq 0.10.9's `paragraph-timestamp-block?` requires a timestamp among the first two
+top-level inline nodes. For example, plain text followed by a timestamp qualifies, but plain
+text and a line break before a timestamp do not. It takes all top-level timestamp nodes from
+that paragraph, ignoring nested ones. The first qualifying paragraph supplies the block's
+timestamps; it is not combined with later paragraphs.
+
+The projection supports planning labels (case-insensitive, followed by
 whitespace), angle or square brackets, an ASCII-letter weekday token, optional hour/minute
 or range start, and repeaters with `+`, `++`, or `.+` and units `h/d/w/m/y`. It uses the
 start time and primary repeater from the mldoc timestamp, which the official graph parser
@@ -292,10 +320,9 @@ the numeric day. Non-ASCII locale weekdays are unverified; the official parser e
 timestamp for `2024-02-29 星期四`.
 
 Unlike upstream, the projection drops impossible calendar days and omits an invalid optional
-clock time. It recognizes planning continuations, not arbitrary inline placements such as the
-`prefix` row. Within a planning paragraph the last valid occurrence of each label wins;
-timestamps in separate paragraphs (e.g. separated by a fence) are not combined. The
-`document_facts` tests replay the date clauses from the public examples and the synthetic cases.
+clock time. The last recognized occurrence of each label within the planning paragraph wins.
+The `document_facts` tests replay the date clauses from the public examples and the synthetic
+placement cases.
 
 ### Continuation and fence probe
 
