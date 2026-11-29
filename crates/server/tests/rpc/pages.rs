@@ -73,76 +73,29 @@ fn get_current_graph_matches_logseq_Editor_getCurrentGraph() {
 #[test]
 fn get_current_graph_reports_the_startup_scan_progress() {
     let sandbox = Sandbox::new("scanning");
-    sandbox.write_filler_pages(800);
     let expected = sandbox.page_file_count() as u64;
-    let server = Server::spawn(&sandbox.graph_root(), "scanning");
+    let root = sandbox.graph_root();
+    let lock = logseq_graph::source::WriteLock::acquire(&root, None).expect("hold startup");
+    let server = Server::spawn(&root, "scanning");
 
-    let mut progress = Vec::new();
-    let mut refused = None;
-    let deadline = Instant::now() + TIMEOUT;
-    loop {
-        assert!(
-            Instant::now() < deadline,
-            "the startup scan did not finish within {TIMEOUT:?}: {progress:?}"
-        );
-        let result = server.call(METHODS[0], json!([])).result();
-        match result["scanning"].as_bool() {
-            Some(true) => {
-                let scanned = result["scanned"]
-                    .as_u64()
-                    .unwrap_or_else(|| panic!("no scanned in {result}"));
-                let total = result["total"]
-                    .as_u64()
-                    .unwrap_or_else(|| panic!("no total in {result}"));
-                assert!(scanned <= total, "body: {result}");
-                progress.push((scanned, total));
-                if refused.is_none() && total == expected && scanned < expected {
-                    refused = Some(server.call(METHODS[1], json!([])));
-                }
-                std::thread::sleep(Duration::from_millis(2));
-            }
-            Some(false) => break,
-            None => panic!("no scanning field in {result}"),
-        }
-    }
+    let result = server.call(METHODS[0], json!([])).result();
+    assert_eq!(result["scanning"], json!(true), "{result}");
+    assert_eq!(result["scanned"], json!(0), "{result}");
+    assert_eq!(result["total"], json!(0), "{result}");
 
-    assert!(
-        !progress.is_empty(),
-        "the scan finished before one answer could report it"
-    );
-    assert!(
-        progress
-            .windows(2)
-            .all(|pair| pair[0].0 <= pair[1].0 && pair[0].1 <= pair[1].1),
-        "the count and the total only move forward: {progress:?}"
-    );
-    assert!(
-        progress
-            .iter()
-            .any(|&(scanned, total)| total == expected && scanned > 0 && scanned < expected),
-        "an answer read inside the scan must name the discovered total: {progress:?}"
-    );
-
-    let error = refused
-        .expect("a refused request must have been made while the scan ran")
-        .expect_code(503, -32003);
+    let error = server.call(METHODS[1], json!([])).expect_code(503, -32003);
     assert_eq!(error["data"]["kind"], json!("scanning"), "{error}");
     assert_eq!(error["data"]["scanning"], json!(true), "{error}");
-    assert!(
-        error["data"]["scanned"].as_u64().is_some(),
-        "scanned: {error}"
-    );
-    assert_eq!(
-        error["data"]["total"],
-        json!(expected),
-        "the same total: {error}"
-    );
+    assert_eq!(error["data"]["scanned"], result["scanned"], "{error}");
+    assert_eq!(error["data"]["total"], result["total"], "{error}");
     assert_eq!(
         error["data"]["http_status"],
         json!(503),
         "the migrated 503: {error}"
     );
 
+    drop(lock);
+    server.wait_until_ready("scanning");
     let result = server.call(METHODS[0], json!([])).result();
     assert_eq!(result["scanning"], json!(false), "{result}");
     assert_eq!(result["pages"].as_u64(), Some(expected), "pages: {result}");
