@@ -24,8 +24,8 @@ struct Targets {
 ///
 /// Accepts `[[name]]`, `[[name|alias]]`, and `[[name][description]]`; the alias or description is
 /// dropped. A namespaced name also references each parent namespace, so `[[a/b/c]]` yields `a`,
-/// `a/b`, and `a/b/c`, which is how Logseq links namespaces. Code produces nothing: text inside
-/// fenced code blocks, inside `#+BEGIN_*` regions, and inside inline code spans is skipped.
+/// `a/b`, and `a/b/c`, which is how Logseq links namespaces. Callout prose contributes
+/// references; code and non-embed macro arguments do not.
 pub fn extract_page_refs(text: &str) -> Vec<String> {
     extract_links(text).page_refs
 }
@@ -166,14 +166,11 @@ pub(super) fn extract_links(text: &str) -> Links {
 
 pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Links {
     let mut links = Links::default();
-    for (_, line) in VisibleLines::new(lines.enumerate()) {
-        let visible = strip_inline_code(line);
+    for (_, line) in VisibleLines::for_references(lines.enumerate()) {
+        let visible = inline_code(line, true);
+        let visible = mask_non_embed_macros(&visible);
         collect_page_refs(&visible, &mut links.page_refs);
-        collect_block_refs(&visible, &mut links.block_refs);
-        if visible.contains("{{embed ") || visible.contains("](") {
-            let scoped = inline_code(line, true);
-            targets::collect(&scoped, &mut links);
-        }
+        targets::collect(&visible, &mut links);
         // Tags alone see the link-masked line: the official parser drops a `#` inside a link
         // label, and it drops a `[[page]]` inside one too, so refs are the next question and
         // masking them here would answer it by accident.
@@ -181,6 +178,45 @@ pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Li
         collect_tags(&tag_scoped, &mut links.tags);
     }
     links
+}
+
+fn mask_non_embed_macros(line: &str) -> Cow<'_, str> {
+    let mut rest = line;
+    let mut masked = None;
+    while let Some(start) = rest.find("{{") {
+        let offset = line.len() - rest.len() + start;
+        let escaped = line[..offset]
+            .bytes()
+            .rev()
+            .take_while(|&b| b == b'\\')
+            .count()
+            % 2
+            != 0;
+        let after = &rest[start + 2..];
+        let (body, close) = after
+            .strip_prefix('{')
+            .map_or((after, "}}"), |body| (body, "}}}"));
+        rest = body;
+        if escaped {
+            continue;
+        }
+        let Some((call, after)) = body.split_once(close) else {
+            continue;
+        };
+        let name = call.split_ascii_whitespace().next().unwrap_or_default();
+        if name.is_empty() || !call.starts_with(name) || name.contains(['{', '}', '\0']) {
+            continue;
+        }
+        if name != "embed" {
+            masked.get_or_insert_with(|| line.as_bytes().to_vec())
+                [offset..line.len() - after.len()]
+                .fill(b' ');
+        }
+        rest = after;
+    }
+    masked.map_or(Cow::Borrowed(line), |bytes| {
+        Cow::Owned(String::from_utf8_lossy(&bytes).into_owned())
+    })
 }
 /// Remove inline code spans from one line.
 ///
@@ -252,7 +288,7 @@ fn collect_page_refs(line: &str, out: &mut Vec<String>) {
             break;
         };
         let name = after[..end].split(['|', ']']).next().unwrap_or("").trim();
-        if !name.is_empty() {
+        if !name.is_empty() && !name.contains('\0') {
             push_ref_with_namespaces(out, name);
         }
         rest = &after[end + 2..];

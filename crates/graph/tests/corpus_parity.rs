@@ -73,65 +73,12 @@ const TREE_STRUCTURE_DIFFERENCES: &[&str] = &[];
 const PAGE_ALIAS_DIFFERENCES: &[&str] = &[];
 const PAGE_TAG_DIFFERENCES: &[&str] = &[];
 
-/// Corpus pages whose per-block page/tag ref digest (`refs_digest`) differs from `logseq/og`.
-///
-/// Every entry belongs to one of four recorded parser differences documented in
-/// `docs/corpus-parity.md`:
-/// 1. Task markers (`TODO`, `DONE`, `NOW`, `LATER`, `CANCELED`) and priorities (`[#A]`..`[#C]`)
-///    enter `:block/refs` in `logseq/og`, whereas `logseq-graph` stores them in `task_marker`/`priority`.
-/// 2. `{{query ...}}` / `{{cards ...}}` macro targets are scanned as `page_refs` here, not in `logseq/og`.
-/// 3. `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` / `#+BEGIN_TIP` / `#+BEGIN_QUOTE` callouts are parsed
-///    for refs in `logseq/og`, whereas `logseq-graph` treats all `#+BEGIN_*` regions as opaque.
-/// 4. Trailing whitespace inside `[[...]]` (`[[Clark Cui ]]`) is trimmed here, kept in `logseq/og`.
-const BLOCK_PAGE_REF_DIFFERENCES: &[&str] = &[
-    "journals/2021_02_20.md",
-    "journals/2021_02_26.md",
-    "pages/Advanced Queries.md",
-    "pages/Advanced commands.md",
-    "pages/Changelog.md",
-    "pages/Changelog_07_09.md",
-    "pages/ClojureScript Eval in a Block.md",
-    "pages/Embed Media - Audio, Photos, Videos.md",
-    "pages/Export.md",
-    "pages/Features.md",
-    "pages/Flashcards.md",
-    "pages/Glossary.md",
-    "pages/Import.md",
-    "pages/Journals page.md",
-    "pages/Knowledge Graph.md",
-    "pages/Linked References.md",
-    "pages/Namespaces.md",
-    "pages/PDF highlights.md",
-    "pages/Properties.md",
-    "pages/Queries.md",
-    "pages/Search.md",
-    "pages/Tags.md",
-    "pages/Tasks.md",
-    "pages/Web.md",
-    "pages/Youtube timestamp.md",
-    "pages/Zotero.md",
-    "pages/changelog_06.md",
-    "pages/examples.md",
-    "pages/page_embed.md",
-    "pages/slide.md",
-    "pages/templates.md",
-    "pages/term___alias.md",
-    "pages/term___backlink.md",
-    "pages/testimonials.md",
-    "pages/tutorial.md",
-];
-
-/// Corpus pages whose per-block UUID ref digest (`block_refs_digest`) differs from `logseq/og`.
-///
-/// Every entry is either a Markdown labeled block link (`[label](((uuid)))`) or a `((uuid))`
-/// inside a `#+BEGIN_NOTE` / `#+BEGIN_IMPORTANT` callout region.
-const BLOCK_UUID_REF_DIFFERENCES: &[&str] = &[
-    "pages/Advanced Queries.md",
-    "pages/Changelog.md",
-    "pages/Filename format.md",
-    "pages/Query Builder.md",
-    "pages/term.page title.md",
-    "pages/term___block reference with label.md",
+/// Official refs with trailing whitespace, and whether the same block also writes the
+/// unpadded spelling. The projection deliberately resolves both to the unpadded page.
+const PADDED_WIKI_REFS: &[(&str, usize, &str, bool)] = &[
+    ("pages/Changelog.md", 1307, "giuseppe d'andrea ", false),
+    ("pages/Changelog.md", 1467, "clark cui ", false),
+    ("pages/Zotero.md", 19, "@alix lahuec ", true),
 ];
 
 /// One content block in preorder, comparable across both implementations.
@@ -604,6 +551,56 @@ fn fnv1a64_matches_the_published_vectors() {
 }
 
 #[test]
+fn task_property_macro_and_callout_refs_project_together() {
+    let graph = TempGraph::new("reference-kinds");
+    let path = "pages/Reference Kinds.md";
+    graph.write(
+        path,
+        concat!(
+            "- TODO [#A] [[ordinary]]\n",
+            "  Custom_Key:: [[property target]] #property-tag\n",
+            "  title:: [[hidden]]\n",
+            "  {{query [[query target]]}} {{cards [[cards target]]}}\n",
+            "  {{{cloze [[cloze target]]}}} {{embed [[embed target]]}}\n",
+            "  #+BEGIN_TIP\n",
+            "  [[callout]] #callout-tag [jump](((11111111-1111-1111-1111-111111111111)))\n",
+            "  ((22222222-2222-2222-2222-222222222222))\n",
+            "  #+END_TIP\n",
+            "  #+BEGIN_EXAMPLE\n",
+            "  [[example]] ((33333333-3333-3333-3333-333333333333))\n",
+            "  #+END_EXAMPLE\n",
+            "- task words in prose TODO [#A]\n",
+            "- [[ Trimmed ]] [[Trimmed]]\n",
+        ),
+    );
+    let pages = local_pages(&graph.graph_root());
+    let blocks = &pages[path].block_tree;
+    assert_eq!(
+        blocks[0].refs,
+        [
+            "a",
+            "callout",
+            "callout-tag",
+            "custom-key",
+            "embed target",
+            "ordinary",
+            "property target",
+            "property-tag",
+            "todo",
+        ]
+    );
+    assert_eq!(
+        blocks[0].block_refs,
+        [
+            "11111111-1111-1111-1111-111111111111",
+            "22222222-2222-2222-2222-222222222222",
+        ]
+    );
+    assert!(blocks[1].refs.is_empty());
+    assert_eq!(blocks[2].refs, ["trimmed"]);
+}
+
+#[test]
 fn ordered_digests_reject_reordering_and_reparenting_that_the_sum_digest_misses() {
     let project_single = |label: &str, markdown: &str| -> LocalPage {
         let graph = TempGraph::new(label);
@@ -807,7 +804,7 @@ fn public_fixture_page_aliases_and_tags_match() {
 }
 
 #[test]
-fn public_fixture_block_refs_and_uuid_refs_pin_known_differences() {
+fn public_fixture_block_refs_and_uuid_refs_match() {
     let fixture = load_fixture_json(PUBLIC_FIXTURE_JSON);
     let captured = decode_captured_pages(&fixture);
     let (local, _) = project_graph(&corpus_fixtures_dir().join(PUBLIC_FIXTURE_DIR), "pub-refs");
@@ -833,16 +830,7 @@ fn public_fixture_block_refs_and_uuid_refs_pin_known_differences() {
     }
 
     assert!(page_ref_diffs.is_empty(), "{page_ref_diffs:?}");
-    // `[jump](((uuid)))`: `logseq/og` extracts the UUID from a Markdown labeled block link.
-    assert_eq!(
-        uuid_ref_diffs,
-        [(
-            "pages/Orphan Refs.md".to_owned(),
-            4,
-            Vec::new(),
-            vec!["22222222-2222-2222-2222-222222222222".to_owned()],
-        )]
-    );
+    assert!(uuid_ref_diffs.is_empty(), "{uuid_ref_diffs:?}");
 }
 
 #[test]
@@ -1051,18 +1039,36 @@ fn block_page_and_tag_refs_match_except_pinned_differences() {
             differing.push(path.clone());
         }
     }
-    let expected: Vec<String> = BLOCK_PAGE_REF_DIFFERENCES
-        .iter()
-        .map(|path| (*path).to_owned())
-        .collect();
+    println!(
+        "Page/tag reference parity: {}/{} pages",
+        captured.len() - differing.len(),
+        captured.len()
+    );
     assert_eq!(
-        differing, expected,
+        differing,
+        ["pages/Changelog.md", "pages/Zotero.md"],
         "per-block page/tag ref digests changed relative to the pinned differences"
     );
+    for path in differing {
+        let mut blocks = local[&path].block_tree.clone();
+        for &(_, preorder, padded, keep_unpadded) in
+            PADDED_WIKI_REFS.iter().filter(|(file, ..)| *file == path)
+        {
+            let refs = &mut blocks[preorder].refs;
+            assert!(refs.iter().any(|name| name == padded.trim_end()));
+            assert!(!refs.iter().any(|name| name == padded));
+            if !keep_unpadded {
+                refs.retain(|name| name != padded.trim_end());
+            }
+            refs.push(padded.to_owned());
+            refs.sort_unstable();
+        }
+        assert_eq!(refs_digest(&blocks), captured[&path].refs_digest, "{path}");
+    }
 }
 
 #[test]
-fn block_uuid_refs_match_except_pinned_differences() {
+fn block_uuid_refs_match_on_every_corpus_page() {
     let Some((captured, local)) = both_sides() else {
         println!("SKIP={GRAPH_ENV} is not set; corpus parity skipped");
         return;
@@ -1074,12 +1080,13 @@ fn block_uuid_refs_match_except_pinned_differences() {
             differing.push(path.clone());
         }
     }
-    let expected: Vec<String> = BLOCK_UUID_REF_DIFFERENCES
-        .iter()
-        .map(|path| (*path).to_owned())
-        .collect();
-    assert_eq!(
-        differing, expected,
-        "per-block UUID ref digests changed relative to the pinned differences"
+    println!(
+        "Block UUID reference parity: {}/{} pages",
+        captured.len() - differing.len(),
+        captured.len()
+    );
+    assert!(
+        differing.is_empty(),
+        "per-block UUID ref digest differences: {differing:?}"
     );
 }

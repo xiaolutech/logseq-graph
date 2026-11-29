@@ -512,6 +512,35 @@ mod tests {
     }
 
     #[test]
+    fn rename_updates_callout_links_without_changing_task_syntax() {
+        let fixture = setup("rename-callout");
+        fixture.write(
+            REFS,
+            "- TODO [#A] start\n  #+BEGIN_NOTE\n  [[Alpha]]\n  #+END_NOTE\n",
+        );
+        let mut graph = fixture.open(None);
+        graph
+            .rename_page("Alpha", "Destination", &page_version(SUBJECT))
+            .expect("rename referrer in a callout");
+        assert_eq!(
+            fixture.read(REFS),
+            "- TODO [#A] start\n  #+BEGIN_NOTE\n  [[Destination]]\n  #+END_NOTE\n"
+        );
+        fixture.write("pages/unindexed.md", "- DOING new task\n");
+        let error = graph
+            .rename_page(
+                "Destination",
+                "Doing",
+                &page_version(&fixture.read("pages/Destination.md")),
+            )
+            .expect_err("unindexed task marker claims Doing");
+        assert!(
+            error.to_string().contains("already has a page or claim"),
+            "{error}"
+        );
+    }
+
+    #[test]
     fn rename_refuses_collisions_and_unsafe_references_without_writes() {
         for (extra, new, message) in [
             ("- plain", "ALPHA", "case-only"),

@@ -20,7 +20,7 @@ impl RenameDocument {
         Self { document, facts }
     }
 
-    fn lines(&self) -> impl Iterator<Item = (usize, &str)> {
+    fn lines(&self, read_callouts: bool) -> impl Iterator<Item = (usize, &str)> {
         let lines = self.document.lines();
         let starts: BTreeSet<_> = self
             .facts
@@ -28,7 +28,7 @@ impl RenameDocument {
             .iter()
             .map(|block| block.own_span().start())
             .collect();
-        VisibleLines::new(lines.iter().enumerate().map(move |(i, line)| {
+        let lines_with_content = lines.iter().enumerate().map(move |(i, line)| {
             let text = line.text();
             (
                 i,
@@ -38,8 +38,13 @@ impl RenameDocument {
                     text
                 },
             )
-        }))
-        .map(|(i, _)| (i, lines[i].text()))
+        });
+        let visible = if read_callouts {
+            VisibleLines::for_references(lines_with_content)
+        } else {
+            VisibleLines::new(lines_with_content)
+        };
+        visible.map(|(i, _)| (i, lines[i].text()))
     }
 
     fn properties(&self) -> impl Iterator<Item = &Property> {
@@ -60,8 +65,14 @@ impl RenameDocument {
     }
 
     pub(crate) fn claims(&self) -> BTreeSet<String> {
-        let mut names = BTreeSet::new();
-        for (_, line) in self.lines() {
+        let mut names = self
+            .facts
+            .blocks()
+            .iter()
+            .flat_map(super::BlockFacts::task_ref_names)
+            .map(page_name_key)
+            .collect::<BTreeSet<_>>();
+        for (_, line) in self.lines(true) {
             let links = extract_links(line);
             names.extend(
                 links
@@ -88,8 +99,17 @@ impl RenameDocument {
         title: bool,
     ) -> Result<Option<String>, &'static str> {
         self.refuse_advanced_query(old)?;
+        if self
+            .facts
+            .blocks()
+            .iter()
+            .flat_map(super::BlockFacts::task_ref_names)
+            .any(|name| name.eq_ignore_ascii_case(old))
+        {
+            return Err("affected task marker or priority reference");
+        }
         let mut titles = properties::extract_properties(
-            self.lines()
+            self.lines(false)
                 .take_while(|(i, _)| self.document.preamble().contains(*i)),
         )
         .into_iter()
@@ -120,7 +140,7 @@ impl RenameDocument {
         let properties: BTreeMap<_, _> = self.properties().map(|p| (p.line(), p)).collect();
         let mut edited = BTreeMap::new();
         let mut macro_open = false;
-        for (i, line) in self.lines() {
+        for (i, line) in self.lines(true) {
             let marker = marker_content_start(line).unwrap_or(0);
             let property = properties.get(&i);
             let start = if property.is_some() {

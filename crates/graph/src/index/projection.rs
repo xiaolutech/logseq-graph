@@ -78,27 +78,26 @@ pub(super) struct ProjectedLinks {
 
 impl ProjectedLinks {
     fn new(facts: &BlockFacts, properties: &[PropertyFacts]) -> Self {
-        if properties.is_empty() {
-            return Self {
-                page_refs: keyed(facts.page_refs()),
-                tags: keyed(facts.tags()),
-            };
-        }
-        let content = facts.content_links();
+        let content = (!properties.is_empty()).then(|| facts.content_links());
+        let (page_refs, tags) = content.as_ref().map_or_else(
+            || (facts.page_refs(), facts.tags()),
+            |links| (links.page_refs(), links.tags()),
+        );
         // The typed map uses the last property line; the oracle collects block refs from all
         // lines before building that map (logseq/og block.cljs:214–235).
         Self {
             page_refs: keyed(
-                content
-                    .page_refs()
+                page_refs
                     .iter()
-                    .chain(properties.iter().flat_map(|p| &p.refs)),
+                    .chain(properties.iter().flat_map(|p| &p.refs))
+                    .map(String::as_str)
+                    .chain(facts.task_ref_names()),
             ),
-            tags: keyed(content.tags()),
+            tags: keyed(tags.iter().map(String::as_str)),
         }
     }
 
-    /// Page refs as `(name as written, page key)`, content refs before property refs.
+    /// Page refs as `(name as written, page key)`, including property and task refs.
     pub(super) fn page_refs(&self) -> &[(String, String)] {
         &self.page_refs
     }
@@ -110,7 +109,7 @@ impl ProjectedLinks {
 }
 
 /// Pair each name with its key, dropping a later spelling of a name already present.
-fn keyed<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<(String, String)> {
+fn keyed<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<(String, String)> {
     let names = names.into_iter();
     let mut out: Vec<(String, String)> = Vec::with_capacity(names.size_hint().0);
     for name in names {
@@ -118,7 +117,7 @@ fn keyed<'a>(names: impl IntoIterator<Item = &'a String>) -> Vec<(String, String
         if out.iter().any(|(_, existing)| *existing == key) {
             continue;
         }
-        out.push((name.clone(), key));
+        out.push((name.to_owned(), key));
     }
     out
 }
@@ -528,7 +527,10 @@ fn write_properties<'a>(
         ])?;
         if let PropertyValue::Refs(targets) = &facts.value {
             let mut refs = tx.prepare_cached(insert_ref)?;
-            for (member, (name, key)) in keyed(targets).into_iter().enumerate() {
+            for (member, (name, key)) in keyed(targets.iter().map(String::as_str))
+                .into_iter()
+                .enumerate()
+            {
                 refs.execute(params![owner_id, ordinal as i64, member as i64, name, key])?;
             }
         }

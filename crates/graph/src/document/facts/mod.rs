@@ -85,16 +85,28 @@ impl PageFacts {
 /// Lines of a text with opaque regions removed.
 ///
 /// Fenced code and `#+BEGIN_*` regions are opaque: the delimiter lines and everything between them
-/// carry no facts. Tracking is the same one the parser uses to decide what is outliner structure,
-/// so a line that cannot open a block cannot produce facts either.
+/// carry no facts by default. Reference scans can read callout prose without treating it as
+/// outliner structure or a source of properties.
 struct VisibleLines<I> {
     lines: I,
     fence: Option<Fence>,
+    read_callouts: bool,
 }
 
 impl<'a, I: Iterator<Item = (usize, &'a str)>> VisibleLines<I> {
     fn new(lines: I) -> Self {
-        Self { lines, fence: None }
+        Self {
+            lines,
+            fence: None,
+            read_callouts: false,
+        }
+    }
+
+    fn for_references(lines: I) -> Self {
+        Self {
+            read_callouts: true,
+            ..Self::new(lines)
+        }
     }
 }
 
@@ -103,14 +115,40 @@ impl<'a, I: Iterator<Item = (usize, &'a str)>> Iterator for VisibleLines<I> {
 
     fn next(&mut self) -> Option<Self::Item> {
         // Splitting the borrow lets the tracker and the line iterator be held at the same time.
-        let Self { lines, fence } = self;
+        let Self {
+            lines,
+            fence,
+            read_callouts,
+        } = self;
         for (index, line) in lines {
+            if *read_callouts && fence.is_none() && is_callout_delimiter(trim_indent(line)) {
+                continue;
+            }
             if consume(fence, line) {
                 return Some((index, line));
             }
         }
         None
     }
+}
+
+fn is_callout_delimiter(line: &str) -> bool {
+    let directive = line.split_ascii_whitespace().next().unwrap_or_default();
+    let Some((prefix, kind)) = directive.split_once('_') else {
+        return false;
+    };
+    (prefix.eq_ignore_ascii_case("#+BEGIN") || prefix.eq_ignore_ascii_case("#+END"))
+        && [
+            "NOTE",
+            "IMPORTANT",
+            "TIP",
+            "QUOTE",
+            "WARNING",
+            "CAUTION",
+            "CENTER",
+        ]
+        .iter()
+        .any(|callout| kind.eq_ignore_ascii_case(callout))
 }
 
 /// Feed one line to the opaque-region tracker and report whether the line is visible.

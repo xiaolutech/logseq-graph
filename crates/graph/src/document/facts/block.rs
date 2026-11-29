@@ -81,6 +81,14 @@ impl BlockFacts {
         Priority::leading_after(&self.text, self.task_marker())
     }
 
+    pub(crate) fn task_ref_names(&self) -> impl Iterator<Item = &str> {
+        let marker = self.task_marker();
+        let priority: Option<&str> =
+            Priority::leading_after(&self.text, marker).map(Priority::as_str);
+        let marker: Option<&str> = marker.map(TaskMarker::as_str);
+        marker.into_iter().chain(priority)
+    }
+
     /// Scheduled and deadline timestamps written in this block's own planning paragraph.
     ///
     /// No task marker is required. These facts do not change the block's text or compute the

@@ -2,6 +2,7 @@ use super::{page_name_key, push_unique, Embed, Links};
 
 pub(super) fn collect(line: &str, links: &mut Links) {
     if !line.contains("](") {
+        super::collect_block_refs(line, &mut links.block_refs);
         collect_embeds(line, links);
         return;
     }
@@ -18,9 +19,19 @@ pub(super) fn collect(line: &str, links: &mut Links) {
                     if let Some(after_open) = line[at + 1..].strip_prefix('(') {
                         if let Some((target, len)) = destination(after_open) {
                             if open >= exposed {
+                                super::collect_block_refs(
+                                    &line[exposed..open],
+                                    &mut links.block_refs,
+                                );
                                 collect_embeds(&line[exposed..open], links);
                             }
-                            if let Some(path) = relative_path(target) {
+                            if let Some(uuid) = target
+                                .strip_prefix("((")
+                                .and_then(|target| target.strip_suffix("))"))
+                                .filter(|target| super::is_uuid(target))
+                            {
+                                push_unique(&mut links.block_refs, &uuid.to_ascii_lowercase());
+                            } else if let Some(path) = relative_path(target) {
                                 let assets = &mut links.targets.get_or_insert_default().assets;
                                 if !assets.iter().any(|known| known == path) {
                                     assets.push(path.to_owned());
@@ -36,6 +47,7 @@ pub(super) fn collect(line: &str, links: &mut Links) {
         }
         at += 1;
     }
+    super::collect_block_refs(&line[exposed..], &mut links.block_refs);
     collect_embeds(&line[exposed..], links);
 }
 

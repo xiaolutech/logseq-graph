@@ -94,25 +94,17 @@ sides, 5,189 content blocks.
 | Content-block counts & legacy `digest` | 274 / 274 match | 12 / 12 match |
 | Ordered `structure_digest` & `tree_digest` | 274 / 274 match | 12 / 12 match verbatim node-for-node |
 | Page `aliases_digest` & `page_tags_digest` | 274 / 274 match | 12 / 12 match |
-| Per-block `refs_digest` (`page_refs ∪ tags`) | 239 / 274 match; 35 pinned | 12 / 12 match |
-| Per-block `block_refs_digest` (`block_refs`) | 268 / 274 match; 6 pinned | 11 / 12 match; 1 pinned (`pages/Orphan Refs.md` #4) |
+| Per-block `refs_digest` (`page_refs ∪ tags`) | 272 / 274 match; 2 pinned | 12 / 12 match |
+| Per-block `block_refs_digest` (`block_refs`) | 274 / 274 match | 12 / 12 match |
 | Derived no-file page entities | Non-comparable (see below) | 23 / 23 official names match; `namespace` only here |
 
 ### Recorded reference and entity differences
 
-- **Task markers and priorities in `:block/refs`** (`docs-v0.9.2`): `logseq/og` adds leading task
-  markers (`todo`, `done`, `now`, `later`, `canceled`) and priorities (`a`, `b`, `c`) as page refs
-  in `:block/refs`; `logseq-graph` projects them into `blocks.task_marker` and `blocks.priority`.
-- **Query and cards macros (`{{query ...}}`, `{{cards ...}}`)** (`docs-v0.9.2`): `logseq-graph`
-  extracts `[[...]]` inside query/cards macro arguments as `page_refs`; `logseq/og` does not.
-- **Callout/quote regions (`#+BEGIN_NOTE`, `#+BEGIN_IMPORTANT`, `#+BEGIN_TIP`, `#+BEGIN_QUOTE`)**
-  (`docs-v0.9.2`): `logseq/og` extracts `[[page]]` and `((uuid))` inside these regions;
-  `logseq-graph` treats all `#+BEGIN_*` regions as opaque.
-- **Markdown labeled block links `[label](((uuid)))`** (`docs-v0.9.2` 6 pages and `public-graph`
-  `pages/Orphan Refs.md` #4): `logseq/og` extracts the UUID into `:block/refs`; `logseq-graph` does
-  not extract `((uuid))` from a Markdown link target.
-- **Trailing whitespace inside `[[...]]`** (`docs-v0.9.2`, e.g. `[[Clark Cui ]]`): `logseq/og`
-  preserves trailing spaces in `:block/name`; `logseq-graph` trims whitespace around link targets.
+- **Trailing whitespace inside `[[...]]`** (`pages/Changelog.md` and `pages/Zotero.md`):
+  Logseq preserves trailing spaces as a distinct page name. This projection deliberately trims
+  padded wiki targets so they resolve to the same page as the unpadded spelling. The parity test
+  checks the exact three affected blocks and requires both page digests to match once those
+  official spellings are restored.
 - **0-byte empty file** (`public-graph` `pages/Empty File.md`): `logseq/og` omits a 0-byte Markdown
   file from page entities; `logseq-graph` projects it as a 0-block page.
 - **Default `___` filename decoding without `logseq/config.edn`** (`public-graph`
@@ -122,6 +114,12 @@ sides, 5,189 content blocks.
 - **Unicode first-seen `:block/original-name` casing** (`public-graph` `pages/Ärger.md`):
   `logseq/og` parses `pages/Unicode.md` first, where `[[ärger]]` seeds `:block/original-name` as
   `"ärger"`; `logseq-graph` preserves the file's own spelling `"Ärger"`.
+
+The docs corpus's ordered tree and both reference digests were also replayed with Logseq 0.10.9's
+graph parser (`c67b8b5f`, mldoc 1.5.7); they are identical to the pinned capture on all 274 pages.
+The projection uses leading task markers and priorities as page refs as well as task metadata,
+uses the existing custom-property key/value rules, suppresses non-embed macro arguments, and
+extracts links in callout bodies (not source or example regions) and labeled block links.
 
 ### Explicitly non-comparable items
 
