@@ -108,3 +108,70 @@ fn handle(served: &Served, call: &Call) -> Result<Value, RequestError> {
         )),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::sync::{Arc, Mutex};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    use logseq_graph::engine::{EngineError, Graph, OpenOptions, ScanProgress};
+    use logseq_graph::source::SourceError;
+    use serde_json::json;
+
+    use super::{call::parse_call, handle, state::State, watch::WatchStats, Served};
+
+    #[test]
+    fn rpc_reports_partial_startup_scan_progress() {
+        let root = std::env::temp_dir().join(format!(
+            "rpc-partial-scan-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        let pages = root.join("pages");
+        fs::create_dir_all(&pages).expect("pages");
+        fs::write(pages.join("alpha.md"), "- first\n").expect("first page");
+        let invalid = pages.join("bravo.md");
+        fs::write(&invalid, b"\xff").expect("invalid UTF-8 page");
+        fs::write(pages.join("charlie.md"), "- last\n").expect("last page");
+
+        let index = root.join("index.db");
+        let progress = Arc::new(ScanProgress::new());
+        // Discovery sorts paths, and a failed scan retains the counters at the failing file.
+        let opened =
+            Graph::open_with_progress(OpenOptions::new(&root, &index), Arc::clone(&progress));
+        fs::remove_dir_all(&root).expect("cleanup");
+        assert!(
+            matches!(opened, Err(EngineError::Source(SourceError::NotUtf8 { path, .. }))
+            if path.ends_with("pages/bravo.md"))
+        );
+
+        let served = Served {
+            state: Mutex::new(State::Scanning),
+            graph_root: root,
+            index_path: index,
+            progress,
+            watch: Arc::new(WatchStats::default()),
+        };
+        let call = |method| {
+            let call = parse_call(json!({"method": method, "args": []})).expect("RPC request");
+            handle(&served, &call)
+        };
+
+        let graph = call("logseq.Editor.getCurrentGraph").expect("graph progress");
+        assert_eq!(graph["scanning"], json!(true), "{graph}");
+        assert_eq!(graph["scanned"], json!(1), "{graph}");
+        assert_eq!(graph["total"], json!(3), "{graph}");
+
+        let error = call("logseq.Editor.getAllPages")
+            .expect_err("page reads refuse while scanning")
+            .error_body();
+        assert_eq!(error["code"], json!(-32003), "{error}");
+        assert_eq!(error["data"]["scanning"], json!(true), "{error}");
+        assert_eq!(error["data"]["scanned"], json!(1), "{error}");
+        assert_eq!(error["data"]["total"], json!(3), "{error}");
+    }
+}
