@@ -1,6 +1,6 @@
 # Official API fixtures
 
-Each `*.json` file here holds one answer from one read-only method of the official Logseq HTTP API
+Each top-level `*.json` file here holds one answer from one read-only method of the official Logseq HTTP API
 (`POST /api`, `{method, args}`). `scripts/capture_official_api.py` writes them. They are regression
 baselines for the reads classified in `docs/logseq-api-parity.md`; they are not a runtime dependency.
 No fixture was copied from another repository, and no answer was written by hand.
@@ -29,7 +29,7 @@ Three official measurements are in circulation; they are not the same measuremen
 
 - M9 (this capture, 2026-11-20, `logseq/docs` `v0.9.2`): 756 `getAllPages` entries, 298 with a
   `file`, 458 without, 94 carrying an `alias` field. `get_all_pages.json` records the counts and a sample.
-  This is the only reproducible official baseline in this repository.
+  This baseline covers the public docs graph; the Q1 capture below used a different graph.
 - M1: 34,883 entries, 20,734 without `file`, about 4,862 `alias-bearing entries`. Supplied with the
   parity brief; no capture date, graph identifier, or field definition. `alias-bearing entries` is
   not defined as a DB `alias` field, a distinct alias entity, or an `alias::` spelling.
@@ -71,6 +71,41 @@ Four `logseq.DB.q` requests are prepared in `scripts/capture_official_api.py` fo
 have not been captured: `db_q_task_priority.json`, `db_q_between.json`, `db_q_nested.json` and
 `db_q_property.json` (task and priority, `between`, nested `and`/`or`, and `property`). Their
 queries are fixed in the script, so a re-capture run writes them with no extra argument.
+
+## Q1 desktop query capture (M10)
+
+[`query-graph-logseq-0.10.9.json`](../corpus/query-graph-logseq-0.10.9.json) is a separate batch captured
+2026-11-29 UTC from the Linux x64 Logseq 0.10.9 AppImage (tag commit `c67b8b5`; release asset
+SHA-256 `5d13ae6364652a71af2b554dbf36ae1ee2c98af79754aac860fa69a33f1f0a67`). The desktop
+used English and a fresh profile, with only a disposable copy of
+[`fixtures/corpus/query-graph`](../corpus/query-graph) open as `/home/ubuntu/repos/query-graph`.
+The graph is synthetic and public. The capture ran against the authenticated loopback HTTP API
+(`POST /api`); the endpoint returned 401 for a wrong token. The graph's exact file checksums, the
+configured title format, the capture time and query clock day are in the batch. Each case stores
+the exact DSL argument and verbatim JSON result, including `null` or error objects. Generated
+DB ids and UUIDs are evidence of the response shape, not portable identities.
+
+The same batch includes one `logseq.Editor.getPageBlocksTree` answer. The test resolves planning
+day values (scheduled `20240229`, deadline `20240301`, repeated `true`), and checks that the embed
+block's stored refs include the durable block target and the embedded page's DB entity id.
+It does not treat that snapshot as evidence of recurrence expansion or raw embed syntax beyond
+the two cases in the fixture.
+
+To re-capture, use 0.10.9 in a UTC environment and open a disposable copy named `query-graph`.
+The dated relative probes are anchored to 2026-11-29; use that date in a disposable environment
+or roll the relative journal files and timestamp fixture forward before recapturing. Wait for
+Logseq to finish indexing, enable its HTTP API server, and export its bearer token as
+`LOGSEQ_API_TOKEN` without logging it. Run:
+
+```sh
+python3 scripts/capture_official_queries.py /path/to/query-graph
+mise exec -- cargo test -p logseq-graph-cli --test rpc official_queries
+```
+
+The capture refuses a mismatched active graph, a changed fixture file, an incorrect journal title
+format, or a missing dated probe. Replaying the result needs only the versioned files; it never
+contacts the desktop. See [query semantics](../../docs/engine-reference.md#simple-query-semantics)
+for the measured differences.
 
 ## Re-capturing
 

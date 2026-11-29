@@ -708,20 +708,16 @@ fn date_operand(form: &str, written: &Sexp, text: &str) -> Result<DateOperand, Q
             .map(DateOperand::Day)
             .ok_or_else(|| invalid("expected a valid journal day in YYYYMMDD form"));
     }
-    let Some(sign) = folded.chars().next() else {
+    if folded.is_empty() {
         return Err(invalid("expected a date operand"));
+    }
+    let (rest, sign) = if let Some(rest) = folded.strip_prefix('-') {
+        (rest, -1)
+    } else {
+        (folded.strip_prefix('+').unwrap_or(&folded), 1)
     };
-    let sign = match sign {
-        '+' => 1,
-        '-' => -1,
-        _ => return Err(invalid(
-            "expected `today`, `now`, `yesterday`, `tomorrow`, `+3d`, `-2w`, `+1m`, `-1y`, or a \
-                 journal page such as `[[2020-12-05]]`",
-        )),
-    };
-    let rest = &folded[1..];
     let Some(unit) = rest.chars().last() else {
-        return Err(invalid("expected a number and a unit after the sign"));
+        return Err(invalid("expected an offset number and unit"));
     };
     let digits = &rest[..rest.len() - unit.len_utf8()];
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {

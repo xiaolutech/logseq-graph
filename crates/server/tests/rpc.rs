@@ -579,6 +579,8 @@ fn dechunk_joins_a_utf8_character_split_across_chunks() {
 #[path = "rpc/files.rs"]
 mod files;
 
+#[path = "rpc/official_queries.rs"]
+mod official_queries;
 #[path = "rpc/official_shapes.rs"]
 mod official_shapes;
 #[path = "rpc/pages.rs"]

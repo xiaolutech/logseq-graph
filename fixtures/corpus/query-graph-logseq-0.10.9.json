@@ -1,0 +1,6617 @@
+{
+  "captured_at": "2026-11-29T02:51:06+00:00",
+  "cases": {
+    "advanced": {
+      "args": [
+        "[:find ?b :where [?b :block/content]]"
+      ],
+      "result": null
+    },
+    "all-page-tags": {
+      "args": [
+        "(all-page-tags)"
+      ],
+      "result": [
+        {
+          "createdAt": 1795920539219,
+          "id": 52,
+          "journal?": false,
+          "name": "query-probe",
+          "originalName": "query-probe",
+          "updatedAt": 1795920539219,
+          "uuid": "6b0b929b-26a5-4c76-a96f-899208cf15cc"
+        }
+      ]
+    },
+    "bad-title": {
+      "args": [
+        "(between [[not a date]] today)"
+      ],
+      "result": {
+        "error": "Insufficient bindings: #{?start__auto__411} not bound in [(>= ?d__auto__411 ?start__auto__411)]"
+      }
+    },
+    "combined": {
+      "args": [
+        "(and (task TODO DOING) (priority A))"
+      ],
+      "result": [
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "content-case": {
+      "args": [
+        "\"q1 leap day\""
+      ],
+      "result": []
+    },
+    "custom-title": {
+      "args": [
+        "(between [[28 Feb 2024 Wednesday]] [[01 Mar 2024 Friday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 after leap day",
+          "format": "markdown",
+          "id": 39,
+          "left": {
+            "id": 38
+          },
+          "page": {
+            "id": 38,
+            "journalDay": 20240301,
+            "name": "01 mar 2024 friday",
+            "originalName": "01 Mar 2024 Friday"
+          },
+          "parent": {
+            "id": 38
+          },
+          "pathRefs": [
+            {
+              "id": 38
+            }
+          ],
+          "uuid": "6b0b929b-25c7-4bcc-a382-97d450e5112b"
+        },
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        },
+        {
+          "content": "Q1 before leap day",
+          "format": "markdown",
+          "id": 45,
+          "left": {
+            "id": 44
+          },
+          "page": {
+            "id": 44,
+            "journalDay": 20240228,
+            "name": "28 feb 2024 wednesday",
+            "originalName": "28 Feb 2024 Wednesday"
+          },
+          "parent": {
+            "id": 44
+          },
+          "pathRefs": [
+            {
+              "id": 44
+            }
+          ],
+          "uuid": "6b0b929b-793e-4ac6-a37c-8117fcde037d"
+        }
+      ]
+    },
+    "deadline": {
+      "args": [
+        "(deadline [[01 Mar 2024 Friday]])"
+      ],
+      "result": null
+    },
+    "default-title": {
+      "args": [
+        "(between [[Feb 29th, 2024]] [[Feb 29th, 2024]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "filename-title": {
+      "args": [
+        "(between [[2024_02_29]] [[2024_02_29]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "integer-day": {
+      "args": [
+        "(between 20240229 20240229)"
+      ],
+      "result": {
+        "error": "Doesn't support name: 20240229"
+      }
+    },
+    "invalid-leap-day": {
+      "args": [
+        "(between [[29 Feb 2023 Wednesday]] [[29 Feb 2023 Wednesday]])"
+      ],
+      "result": {
+        "error": "Insufficient bindings: #{?start__auto__412} not bound in [(>= ?d__auto__412 ?start__auto__412)]"
+      }
+    },
+    "invalid-priority": {
+      "args": [
+        "(priority d)"
+      ],
+      "result": []
+    },
+    "invalid-task": {
+      "args": [
+        "(task someday)"
+      ],
+      "result": []
+    },
+    "iso-title": {
+      "args": [
+        "(between [[2024-02-29]] [[2024-02-29]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "leap-day": {
+      "args": [
+        "(between [[29 Feb 2024 Thursday]] [[29 Feb 2024 Thursday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "missing-endpoint-page": {
+      "args": [
+        "(between [[27 Feb 2024 Tuesday]] [[29 Feb 2024 Thursday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        },
+        {
+          "content": "Q1 before leap day",
+          "format": "markdown",
+          "id": 45,
+          "left": {
+            "id": 44
+          },
+          "page": {
+            "id": 44,
+            "journalDay": 20240228,
+            "name": "28 feb 2024 wednesday",
+            "originalName": "28 Feb 2024 Wednesday"
+          },
+          "parent": {
+            "id": 44
+          },
+          "pathRefs": [
+            {
+              "id": 44
+            }
+          ],
+          "uuid": "6b0b929b-793e-4ac6-a37c-8117fcde037d"
+        }
+      ]
+    },
+    "multi-not": {
+      "args": [
+        "(and (task TODO DOING) (not (task TODO) (priority A)))"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "nested-boolean": {
+      "args": [
+        "(and (or (task TODO) (task DONE)) (not (priority C)))"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "nested-page-ref": {
+      "args": [
+        "(and [[Query Cases]] (or (task TODO) (task DONE)))"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        }
+      ]
+    },
+    "no-matches": {
+      "args": [
+        "(task CANCELED)"
+      ],
+      "result": []
+    },
+    "no-task-operand": {
+      "args": [
+        "(task)"
+      ],
+      "result": null
+    },
+    "non-english-title": {
+      "args": [
+        "(between [[29 févr. 2024 Thursday]] [[29 févr. 2024 Thursday]])"
+      ],
+      "result": {
+        "error": "Insufficient bindings: #{?start__auto__408} not bound in [(>= ?d__auto__408 ?start__auto__408)]"
+      }
+    },
+    "now": {
+      "args": [
+        "(between now today)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        }
+      ]
+    },
+    "now-and-yesterday": {
+      "args": [
+        "(between now yesterday)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        }
+      ]
+    },
+    "page-property": {
+      "args": [
+        "(page-property tags [[query-probe]])"
+      ],
+      "result": [
+        {
+          "createdAt": 1795920539219,
+          "file": {
+            "id": 66
+          },
+          "id": 67,
+          "journal?": false,
+          "name": "tagged",
+          "originalName": "Tagged",
+          "properties": {
+            "tags": [
+              "query-probe"
+            ]
+          },
+          "propertiesTextValues": {
+            "tags": "[[query-probe]]"
+          },
+          "tags": [
+            {
+              "id": 52
+            }
+          ],
+          "updatedAt": 1795920539219,
+          "uuid": "6b0b929b-4b04-4bd0-bab4-0fc45e36a561"
+        }
+      ]
+    },
+    "priority": {
+      "args": [
+        "(priority a C)"
+      ],
+      "result": [
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "priority-list": {
+      "args": [
+        "(priority [a C])"
+      ],
+      "result": [
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "property": {
+      "args": [
+        "(property rank)"
+      ],
+      "result": [
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "relative-days": {
+      "args": [
+        "(between -1d +1d)"
+      ],
+      "result": [
+        {
+          "content": "Q1 tomorrow",
+          "format": "markdown",
+          "id": 21,
+          "left": {
+            "id": 20
+          },
+          "page": {
+            "id": 20,
+            "journalDay": 20261130,
+            "name": "30 nov 2026 monday",
+            "originalName": "30 Nov 2026 Monday"
+          },
+          "parent": {
+            "id": 20
+          },
+          "pathRefs": [
+            {
+              "id": 20
+            }
+          ],
+          "uuid": "6b0b929b-a895-452a-98e7-600138b34427"
+        },
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        }
+      ]
+    },
+    "relative-keywords": {
+      "args": [
+        "(between yesterday tomorrow)"
+      ],
+      "result": [
+        {
+          "content": "Q1 tomorrow",
+          "format": "markdown",
+          "id": 21,
+          "left": {
+            "id": 20
+          },
+          "page": {
+            "id": 20,
+            "journalDay": 20261130,
+            "name": "30 nov 2026 monday",
+            "originalName": "30 Nov 2026 Monday"
+          },
+          "parent": {
+            "id": 20
+          },
+          "pathRefs": [
+            {
+              "id": 20
+            }
+          ],
+          "uuid": "6b0b929b-a895-452a-98e7-600138b34427"
+        },
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        }
+      ]
+    },
+    "relative-months": {
+      "args": [
+        "(between -1m today)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        },
+        {
+          "content": "Q1 a week ago",
+          "format": "markdown",
+          "id": 30,
+          "left": {
+            "id": 29
+          },
+          "page": {
+            "id": 29,
+            "journalDay": 20261122,
+            "name": "22 nov 2026 sunday",
+            "originalName": "22 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 29
+          },
+          "pathRefs": [
+            {
+              "id": 29
+            }
+          ],
+          "uuid": "6b0b929b-190a-430c-a4f1-0ca358edbe5d"
+        },
+        {
+          "content": "Q1 a month ago",
+          "format": "markdown",
+          "id": 33,
+          "left": {
+            "id": 32
+          },
+          "page": {
+            "id": 32,
+            "journalDay": 20261029,
+            "name": "29 oct 2026 thursday",
+            "originalName": "29 Oct 2026 Thursday"
+          },
+          "parent": {
+            "id": 32
+          },
+          "pathRefs": [
+            {
+              "id": 32
+            }
+          ],
+          "uuid": "6b0b929b-5761-46c9-bc9a-6c62db1f9674"
+        }
+      ]
+    },
+    "relative-unknown-unit": {
+      "args": [
+        "(between today +3q)"
+      ],
+      "result": [
+        {
+          "content": "Q1 tomorrow",
+          "format": "markdown",
+          "id": 21,
+          "left": {
+            "id": 20
+          },
+          "page": {
+            "id": 20,
+            "journalDay": 20261130,
+            "name": "30 nov 2026 monday",
+            "originalName": "30 Nov 2026 Monday"
+          },
+          "parent": {
+            "id": 20
+          },
+          "pathRefs": [
+            {
+              "id": 20
+            }
+          ],
+          "uuid": "6b0b929b-a895-452a-98e7-600138b34427"
+        },
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        }
+      ]
+    },
+    "relative-unknown-word": {
+      "args": [
+        "(between gemini yesterday)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        }
+      ]
+    },
+    "relative-unsigned": {
+      "args": [
+        "(between 1d today)"
+      ],
+      "result": [
+        {
+          "content": "Q1 tomorrow",
+          "format": "markdown",
+          "id": 21,
+          "left": {
+            "id": 20
+          },
+          "page": {
+            "id": 20,
+            "journalDay": 20261130,
+            "name": "30 nov 2026 monday",
+            "originalName": "30 Nov 2026 Monday"
+          },
+          "parent": {
+            "id": 20
+          },
+          "pathRefs": [
+            {
+              "id": 20
+            }
+          ],
+          "uuid": "6b0b929b-a895-452a-98e7-600138b34427"
+        },
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        }
+      ]
+    },
+    "relative-weeks": {
+      "args": [
+        "(between -1w today)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        },
+        {
+          "content": "Q1 a week ago",
+          "format": "markdown",
+          "id": 30,
+          "left": {
+            "id": 29
+          },
+          "page": {
+            "id": 29,
+            "journalDay": 20261122,
+            "name": "22 nov 2026 sunday",
+            "originalName": "22 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 29
+          },
+          "pathRefs": [
+            {
+              "id": 29
+            }
+          ],
+          "uuid": "6b0b929b-190a-430c-a4f1-0ca358edbe5d"
+        }
+      ]
+    },
+    "relative-years": {
+      "args": [
+        "(between -1y today)"
+      ],
+      "result": [
+        {
+          "content": "Q1 today",
+          "format": "markdown",
+          "id": 24,
+          "left": {
+            "id": 23
+          },
+          "page": {
+            "id": 23,
+            "journalDay": 20261129,
+            "name": "29 nov 2026 sunday",
+            "originalName": "29 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 23
+          },
+          "pathRefs": [
+            {
+              "id": 23
+            }
+          ],
+          "uuid": "6b0b929b-144d-4e61-af43-6cc977eae5dc"
+        },
+        {
+          "content": "Q1 yesterday",
+          "format": "markdown",
+          "id": 27,
+          "left": {
+            "id": 26
+          },
+          "page": {
+            "id": 26,
+            "journalDay": 20261128,
+            "name": "28 nov 2026 saturday",
+            "originalName": "28 Nov 2026 Saturday"
+          },
+          "parent": {
+            "id": 26
+          },
+          "pathRefs": [
+            {
+              "id": 26
+            }
+          ],
+          "uuid": "6b0b929b-abe7-4857-973f-4bb69ed18118"
+        },
+        {
+          "content": "Q1 a week ago",
+          "format": "markdown",
+          "id": 30,
+          "left": {
+            "id": 29
+          },
+          "page": {
+            "id": 29,
+            "journalDay": 20261122,
+            "name": "22 nov 2026 sunday",
+            "originalName": "22 Nov 2026 Sunday"
+          },
+          "parent": {
+            "id": 29
+          },
+          "pathRefs": [
+            {
+              "id": 29
+            }
+          ],
+          "uuid": "6b0b929b-190a-430c-a4f1-0ca358edbe5d"
+        },
+        {
+          "content": "Q1 a month ago",
+          "format": "markdown",
+          "id": 33,
+          "left": {
+            "id": 32
+          },
+          "page": {
+            "id": 32,
+            "journalDay": 20261029,
+            "name": "29 oct 2026 thursday",
+            "originalName": "29 Oct 2026 Thursday"
+          },
+          "parent": {
+            "id": 32
+          },
+          "pathRefs": [
+            {
+              "id": 32
+            }
+          ],
+          "uuid": "6b0b929b-5761-46c9-bc9a-6c62db1f9674"
+        },
+        {
+          "content": "Q1 a year ago",
+          "format": "markdown",
+          "id": 36,
+          "left": {
+            "id": 35
+          },
+          "page": {
+            "id": 35,
+            "journalDay": 20251129,
+            "name": "29 nov 2025 saturday",
+            "originalName": "29 Nov 2025 Saturday"
+          },
+          "parent": {
+            "id": 35
+          },
+          "pathRefs": [
+            {
+              "id": 35
+            }
+          ],
+          "uuid": "6b0b929b-0ae7-4d84-814f-0672632e55b2"
+        }
+      ]
+    },
+    "reversed-range": {
+      "args": [
+        "(between [[01 Mar 2024 Friday]] [[28 Feb 2024 Wednesday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 after leap day",
+          "format": "markdown",
+          "id": 39,
+          "left": {
+            "id": 38
+          },
+          "page": {
+            "id": 38,
+            "journalDay": 20240301,
+            "name": "01 mar 2024 friday",
+            "originalName": "01 Mar 2024 Friday"
+          },
+          "parent": {
+            "id": 38
+          },
+          "pathRefs": [
+            {
+              "id": 38
+            }
+          ],
+          "uuid": "6b0b929b-25c7-4bcc-a382-97d450e5112b"
+        },
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        },
+        {
+          "content": "Q1 before leap day",
+          "format": "markdown",
+          "id": 45,
+          "left": {
+            "id": 44
+          },
+          "page": {
+            "id": 44,
+            "journalDay": 20240228,
+            "name": "28 feb 2024 wednesday",
+            "originalName": "28 Feb 2024 Wednesday"
+          },
+          "parent": {
+            "id": 44
+          },
+          "pathRefs": [
+            {
+              "id": 44
+            }
+          ],
+          "uuid": "6b0b929b-793e-4ac6-a37c-8117fcde037d"
+        }
+      ]
+    },
+    "sample": {
+      "args": [
+        "(and (task DONE) (sample 1))"
+      ],
+      "result": [
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        }
+      ]
+    },
+    "scheduled": {
+      "args": [
+        "(scheduled [[29 Feb 2024 Thursday]])"
+      ],
+      "result": null
+    },
+    "sort-asc": {
+      "args": [
+        "(and (property rank) (sort-by rank asc))"
+      ],
+      "result": [
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        }
+      ]
+    },
+    "sort-canonical-key": {
+      "args": [
+        "(and (property mixed-rank) (sort-by mixed-rank asc))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "sort-default": {
+      "args": [
+        "(and (property rank) (sort-by rank))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "sort-desc": {
+      "args": [
+        "(and (property rank) (sort-by rank desc))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "sort-in-and": {
+      "args": [
+        "(and (task TODO) (and (property rank) (sort-by rank asc)))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        }
+      ]
+    },
+    "sort-in-not": {
+      "args": [
+        "(and (property rank) (not (sort-by rank asc)))"
+      ],
+      "result": [
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        }
+      ]
+    },
+    "sort-in-or": {
+      "args": [
+        "(or (property rank) (sort-by rank asc))"
+      ],
+      "result": [
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        }
+      ]
+    },
+    "sort-invalid-order": {
+      "args": [
+        "(and (property rank) (sort-by rank sideways))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "sort-key": {
+      "args": [
+        "(and (property rank) (sort-by Mixed_Rank asc))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        }
+      ]
+    },
+    "sort-missing-desc": {
+      "args": [
+        "(and (task TODO DOING DONE) (sort-by rank desc))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "sort-only": {
+      "args": [
+        "(sort-by rank)"
+      ],
+      "result": null
+    },
+    "sort-ties-and-missing": {
+      "args": [
+        "(and (task TODO DOING DONE) (sort-by rank asc))"
+      ],
+      "result": [
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        }
+      ]
+    },
+    "sort-twice": {
+      "args": [
+        "(and (property rank) (sort-by rank asc) (sort-by rank desc))"
+      ],
+      "result": [
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        },
+        {
+          "content": "DONE [#C] Q1 middle second\nrank:: 2",
+          "format": "markdown",
+          "id": 58,
+          "left": {
+            "id": 61
+          },
+          "marker": "DONE",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            }
+          ],
+          "priority": "C",
+          "properties": {
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank"
+          ],
+          "propertiesTextValues": {
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 7
+            },
+            {
+              "id": 10
+            },
+            {
+              "id": 51
+            }
+          ],
+          "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        }
+      ]
+    },
+    "task": {
+      "args": [
+        "(task todo DOING)"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "task-list": {
+      "args": [
+        "(task [todo doing])"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+          "format": "markdown",
+          "id": 61,
+          "left": {
+            "id": 59
+          },
+          "marker": "DOING",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 20,
+            "rank": "-1"
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "20",
+            "rank": "-1"
+          },
+          "refs": [
+            {
+              "id": 8
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "timestamp-between": {
+      "args": [
+        "(between created-at -1d today)"
+      ],
+      "result": []
+    },
+    "title-full-month": {
+      "args": [
+        "(between [[29 February 2024 Thursday]] [[29 February 2024 Thursday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "title-two-digit-year": {
+      "args": [
+        "(between [[29 Feb 24 Thursday]] [[29 Feb 24 Thursday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "todo-alias": {
+      "args": [
+        "(todo ToDo)"
+      ],
+      "result": [
+        {
+          "content": "TODO Q1 no rank",
+          "format": "markdown",
+          "id": 55,
+          "left": {
+            "id": 58
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 53
+            }
+          ],
+          "refs": [
+            {
+              "id": 4
+            }
+          ],
+          "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+        },
+        {
+          "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+          "deadline": 20240301,
+          "format": "markdown",
+          "id": 59,
+          "left": {
+            "id": 62
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "B",
+          "properties": {
+            "mixedRank": 10,
+            "rank": 10
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "10",
+            "rank": "10"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 11
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "repeated?": true,
+          "scheduled": 20240229,
+          "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+        },
+        {
+          "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+          "format": "markdown",
+          "id": 62,
+          "left": {
+            "id": 53
+          },
+          "marker": "TODO",
+          "page": {
+            "id": 53,
+            "name": "query cases",
+            "originalName": "Query Cases"
+          },
+          "parent": {
+            "id": 53
+          },
+          "pathRefs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 53
+            },
+            {
+              "id": 54
+            }
+          ],
+          "priority": "A",
+          "properties": {
+            "mixedRank": 30,
+            "rank": 2
+          },
+          "propertiesOrder": [
+            "rank",
+            "mixedRank"
+          ],
+          "propertiesTextValues": {
+            "mixedRank": "30",
+            "rank": "2"
+          },
+          "refs": [
+            {
+              "id": 4
+            },
+            {
+              "id": 15
+            },
+            {
+              "id": 51
+            },
+            {
+              "id": 54
+            }
+          ],
+          "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+        }
+      ]
+    },
+    "unpadded-custom-title": {
+      "args": [
+        "(between [[1 Mar 2024 Friday]] [[1 Mar 2024 Friday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 after leap day",
+          "format": "markdown",
+          "id": 39,
+          "left": {
+            "id": 38
+          },
+          "page": {
+            "id": 38,
+            "journalDay": 20240301,
+            "name": "01 mar 2024 friday",
+            "originalName": "01 Mar 2024 Friday"
+          },
+          "parent": {
+            "id": 38
+          },
+          "pathRefs": [
+            {
+              "id": 38
+            }
+          ],
+          "uuid": "6b0b929b-25c7-4bcc-a382-97d450e5112b"
+        }
+      ]
+    },
+    "unpadded-title": {
+      "args": [
+        "(between [[2024-2-29]] [[2024-2-29]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    },
+    "wrong-weekday": {
+      "args": [
+        "(between [[29 Feb 2024 Monday]] [[29 Feb 2024 Monday]])"
+      ],
+      "result": [
+        {
+          "content": "Q1 leap day",
+          "format": "markdown",
+          "id": 42,
+          "left": {
+            "id": 41
+          },
+          "page": {
+            "id": 41,
+            "journalDay": 20240229,
+            "name": "29 feb 2024 thursday",
+            "originalName": "29 Feb 2024 Thursday"
+          },
+          "parent": {
+            "id": 41
+          },
+          "pathRefs": [
+            {
+              "id": 41
+            }
+          ],
+          "uuid": "6b0b929b-d3cf-4465-ac8a-1e88562b144a"
+        }
+      ]
+    }
+  },
+  "graph": {
+    "files_sha256": {
+      "journals/2024_02_28.md": "da275f6b9bb0348082c1cb6b692efcba43066efd398ee8ad80b5ef1312f8e1ae",
+      "journals/2024_02_29.md": "cc4be6304608a896bea98ee1a173be295e713809c0cb802b334bd0d6a64dfcdd",
+      "journals/2024_03_01.md": "e3a5d921da445668c8ab8bb14a04936cbb6a80e3d87d06e078e2ec5e4c329f35",
+      "journals/2025_11_29.md": "c8f4d2a7a433f3d08aa5f9173515ea33dc950144b24b70ff8275e7ee95e22060",
+      "journals/2026_10_29.md": "ab613bb6c3e1d13679bca14e0d8a4f6676304de29f155d90afa7ffb638a5c211",
+      "journals/2026_11_22.md": "7bf19319aaacd3f9fdc15d99bccd9700725a04d90ca3771911f70483aaae4c61",
+      "journals/2026_11_28.md": "7b5642de82b5e4f43d80ba7a3f9ecc1bc27cc32ce6b7f47559e5cc26c68073b5",
+      "journals/2026_11_29.md": "7d5c024b97bd96495325df4a7d7c97f878bc577c68ddba004818aea990a7d891",
+      "journals/2026_11_30.md": "3d040fb9bcb47a66b2f9b70cd7061116d65608578f9293c8a493c3277801561f",
+      "logseq/config.edn": "634ff403de8d0512091b1ba96b592d261d7aa60dda5f5e58f8044358f932e879",
+      "pages/Query Cases.md": "8d81edf52eb7880d64e1063018d620ed9590b4cd242b67ef35c1ca202faf2549",
+      "pages/Tagged.md": "d4b7070304dac8e9d50a7475f28778d4ca48d22cbaa7ec1f54d89cbca2038caa",
+      "pages/contents.md": "13b84dc5ab9a5f446ae6bda0b8c346ace30646f545157bfb8c9a966a0acbe656"
+    },
+    "journal_title_format": "dd MMM yyyy EEEE",
+    "source": "fixtures/corpus/query-graph"
+  },
+  "logseq_version": "0.10.9",
+  "method": "logseq.DB.q",
+  "page_tree": {
+    "args": [
+      "Query Cases"
+    ],
+    "method": "logseq.Editor.getPageBlocksTree",
+    "result": [
+      {
+        "children": [],
+        "content": "TODO [#A] Q1 middle first\nrank:: 2\nMixed_Rank:: 30\n:LOGBOOK:\nCLOCK: [2024-02-29 Thu 09:00:00]\n:END:",
+        "format": "markdown",
+        "id": 62,
+        "left": {
+          "id": 53
+        },
+        "level": 1,
+        "marker": "TODO",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 4
+          },
+          {
+            "id": 15
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 53
+          },
+          {
+            "id": 54
+          }
+        ],
+        "priority": "A",
+        "properties": {
+          "mixedRank": 30,
+          "rank": 2
+        },
+        "propertiesOrder": [
+          "rank",
+          "mixedRank"
+        ],
+        "propertiesTextValues": {
+          "mixedRank": "30",
+          "rank": "2"
+        },
+        "refs": [
+          {
+            "id": 4
+          },
+          {
+            "id": 15
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 54
+          }
+        ],
+        "uuid": "6b0b929b-8d0a-4785-a389-e6e858f03be5"
+      },
+      {
+        "children": [],
+        "content": "TODO [#B] Q1 high\nrank:: 10\nMixed_Rank:: 10\nSCHEDULED: <2024-02-29 Thu +1w> DEADLINE: <2024-03-01 Fri>",
+        "deadline": 20240301,
+        "format": "markdown",
+        "id": 59,
+        "left": {
+          "id": 62
+        },
+        "level": 1,
+        "marker": "TODO",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 4
+          },
+          {
+            "id": 11
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 53
+          },
+          {
+            "id": 54
+          }
+        ],
+        "priority": "B",
+        "properties": {
+          "mixedRank": 10,
+          "rank": 10
+        },
+        "propertiesOrder": [
+          "rank",
+          "mixedRank"
+        ],
+        "propertiesTextValues": {
+          "mixedRank": "10",
+          "rank": "10"
+        },
+        "refs": [
+          {
+            "id": 4
+          },
+          {
+            "id": 11
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 54
+          }
+        ],
+        "repeated?": true,
+        "scheduled": 20240229,
+        "uuid": "6b0b929b-c42c-418d-82fe-7594c965c6f6"
+      },
+      {
+        "children": [],
+        "content": "DOING [#A] Q1 low\nrank:: -1\nMixed_Rank:: 20",
+        "format": "markdown",
+        "id": 61,
+        "left": {
+          "id": 59
+        },
+        "level": 1,
+        "marker": "DOING",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 8
+          },
+          {
+            "id": 15
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 53
+          },
+          {
+            "id": 54
+          }
+        ],
+        "priority": "A",
+        "properties": {
+          "mixedRank": 20,
+          "rank": "-1"
+        },
+        "propertiesOrder": [
+          "rank",
+          "mixedRank"
+        ],
+        "propertiesTextValues": {
+          "mixedRank": "20",
+          "rank": "-1"
+        },
+        "refs": [
+          {
+            "id": 8
+          },
+          {
+            "id": 15
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 54
+          }
+        ],
+        "uuid": "6b0b929b-276d-4fc2-9017-eaa619797bb8"
+      },
+      {
+        "children": [],
+        "content": "DONE [#C] Q1 middle second\nrank:: 2",
+        "format": "markdown",
+        "id": 58,
+        "left": {
+          "id": 61
+        },
+        "level": 1,
+        "marker": "DONE",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 7
+          },
+          {
+            "id": 10
+          },
+          {
+            "id": 51
+          },
+          {
+            "id": 53
+          }
+        ],
+        "priority": "C",
+        "properties": {
+          "rank": 2
+        },
+        "propertiesOrder": [
+          "rank"
+        ],
+        "propertiesTextValues": {
+          "rank": "2"
+        },
+        "refs": [
+          {
+            "id": 7
+          },
+          {
+            "id": 10
+          },
+          {
+            "id": 51
+          }
+        ],
+        "uuid": "6b0b929b-be88-41b3-a902-28bd89d90629"
+      },
+      {
+        "children": [],
+        "content": "TODO Q1 no rank",
+        "format": "markdown",
+        "id": 55,
+        "left": {
+          "id": 58
+        },
+        "level": 1,
+        "marker": "TODO",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 4
+          },
+          {
+            "id": 53
+          }
+        ],
+        "refs": [
+          {
+            "id": 4
+          }
+        ],
+        "uuid": "6b0b929b-5b2b-459f-8d97-c8d3ef1b517a"
+      },
+      {
+        "children": [],
+        "content": "WAITING Q1 notes #query-probe",
+        "format": "markdown",
+        "id": 60,
+        "left": {
+          "id": 55
+        },
+        "level": 1,
+        "marker": "WAITING",
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 13
+          },
+          {
+            "id": 52
+          },
+          {
+            "id": 53
+          }
+        ],
+        "refs": [
+          {
+            "id": 13
+          },
+          {
+            "id": 52
+          }
+        ],
+        "uuid": "6b0b929b-0faf-451e-937b-e0ba112f7d2d"
+      },
+      {
+        "children": [],
+        "content": "Q1 tracked timestamp\ncreated-at:: 1795838400000",
+        "createdAt": 1795838400000,
+        "format": "markdown",
+        "id": 63,
+        "left": {
+          "id": 60
+        },
+        "level": 1,
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 53
+          }
+        ],
+        "properties": {
+          "createdAt": 1795838400000
+        },
+        "propertiesOrder": [
+          "createdAt"
+        ],
+        "propertiesTextValues": {
+          "createdAt": "1795838400000"
+        },
+        "uuid": "6b0b929b-27f1-45fd-9298-951e46ae0d8d"
+      },
+      {
+        "children": [],
+        "content": "Q1 embedded target\nid:: 22222222-2222-4222-8222-222222222222",
+        "format": "markdown",
+        "id": 57,
+        "left": {
+          "id": 63
+        },
+        "level": 1,
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 53
+          }
+        ],
+        "properties": {
+          "id": "22222222-2222-4222-8222-222222222222"
+        },
+        "propertiesOrder": [
+          "id"
+        ],
+        "propertiesTextValues": {
+          "id": "22222222-2222-4222-8222-222222222222"
+        },
+        "uuid": "22222222-2222-4222-8222-222222222222"
+      },
+      {
+        "children": [],
+        "content": "Q1 embeds {{embed ((22222222-2222-4222-8222-222222222222))}} and {{embed [[Query Cases]]}}",
+        "format": "markdown",
+        "id": 56,
+        "left": {
+          "id": 57
+        },
+        "level": 1,
+        "macros": [
+          {
+            "id": 64
+          },
+          {
+            "id": 65
+          }
+        ],
+        "page": {
+          "id": 53
+        },
+        "parent": {
+          "id": 53
+        },
+        "pathRefs": [
+          {
+            "id": 50
+          },
+          {
+            "id": 53
+          }
+        ],
+        "refs": [
+          {
+            "id": 50
+          },
+          {
+            "id": 53
+          },
+          {
+            "id": 57
+          }
+        ],
+        "uuid": "6b0b929b-2b76-4286-a8c5-e759a3762665"
+      }
+    ]
+  },
+  "schema": "logseq-graph/official-query-baseline/1",
+  "timezone": "UTC",
+  "today": "2026-11-29"
+}

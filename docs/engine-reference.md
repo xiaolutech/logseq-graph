@@ -96,9 +96,12 @@ The reference is Logseq 0.10.9, tag commit `c67b8b5`:
 `build-task` (also reached as `todo`) and `build-priority` uppercase their operands, written
 as words or one `[a b]` vector. `build-between-two-arg` sorts its endpoints; the `between`
 rule takes blocks on journal pages with an inclusive day range. `->journal-day-int` resolves
-today/yesterday/tomorrow, `±Nd/w/m/y` calendar offsets, and `[[title]]` by removing colons,
-capitalizing each word, and trying the configured title format, then `MMM do, yyyy`,
-`yyyy-MM-dd` and `yyyy_MM_dd`: no page has to exist. `build-sort-by` orders the result by
+today/yesterday/tomorrow, calendar offsets with an optional sign (`1d`, `+1d`, `-1w`, `-1m`,
+`-1y`), and `[[title]]` by removing colons and trying the configured title format, then
+`MMM do, yyyy`, `yyyy-MM-dd` and `yyyy_MM_dd`: no page has to exist. Title endpoints also
+accept an unpadded day or month when it is not adjacent to another numeric field, and full English
+month names in a short-month pattern. These allowances do not change journal filenames.
+`build-sort-by` orders the result by
 one property, `desc` by default; property rules use equality or collection membership.
 `(not a b)` means `not (and a b)`. Page-reference values use page-name normalization; the
 raw-text projection loses the upstream value kind, so quoted/config-excluded plain strings
@@ -114,26 +117,35 @@ sorting. Refusals keep three outcomes apart: `Unsupported` for a form this build
 `InvalidArgument` for an operand the form does not denote, and an empty answer for a valid
 query with no match.
 
-Intentional differences from 0.10.9, each pinned in `query_parse.rs` or `query_read.rs`:
+The [0.10.9 desktop capture](../fixtures/corpus/query-graph-logseq-0.10.9.json) records 61
+`logseq.DB.q` answers from the public synthetic graph, including results, empty arrays, `null`
+and error objects. The RPC differential replays them as `logseq.Graph.query` using the capture's
+UTC day. It compares written page names, full block text, task markers and priority, not DB entity
+IDs or RPC metadata. It ignores unsorted DB enumeration order and order within official sort ties,
+checks distinct sort values in order, and asserts documented differences separately.
+
+Remaining differences from 0.10.9:
 
 | Input | Logseq 0.10.9 | This build |
 | --- | --- | --- |
 | `(task someday)`, `(priority d)` | zero hits (set membership) | `InvalidArgument` |
-| `(between today +3q)` | unknown unit read as days | `InvalidArgument` |
-| `(between now today)` | no `now` branch, so no valid day | `now` is today |
-| `(between 20260812 today)` | not a reliable day | validated `YYYYMMDD` |
-| `[[title]]` that no format reads | `nil` endpoint | `UnresolvedDate`, after indexed-name fallback |
-| Title reading | cljs-time parsers | English names, weekday unchecked, `yy` unread |
-| `(between created-at a b)` | block `created-at` timestamps | `Unsupported` |
+| `(between today +3q)` | unknown unit read as days | `InvalidArgument` rather than guess a unit |
+| `(between gemini yesterday)` | unknown word acted like today | `InvalidArgument` rather than silently turn a misspelling into a date |
+| `(between 20240229 20240229)` | error: `Doesn't support name: 20240229` | validated `YYYYMMDD` |
+| `[[title]]` that no format reads | insufficient-bindings error | `UnresolvedDate`, after indexed-name fallback |
+| Two-digit year in a title endpoint | `29 Feb 24 Thursday` selected 2024 in this run | four digits required unless the exact name resolves in the index; do not guess a century |
+| `(between created-at a b)` | supported timestamp form (empty on this graph) | `Unsupported`; the query projection does not maintain comparable timestamps |
 | `sort-by` inside `or`/`not`/nested `and`, twice, bad order | applied anyway, last wins, `desc` | `Unsupported` / `Syntax` / `InvalidArgument` |
-| `sort-by` key and ties | keyword as written, comparator order | normalized key, numbers before text, row-order ties |
+| `sort-by` key, ties and missing values | keyword as written; comparator order (a missing rank sorted like zero in the numeric probe) | normalized key, numbers before text, missing last, deterministic row-order ties (ADR-0013) |
 | `(sample n)`, `(all-page-tags)` | random sample / tag pages | `Unsupported` |
 | `"text"` content | case-sensitive `includes?` | search-folded containment |
-| `(task)` | `nil` query | `Syntax` |
+| `(task)`, a bare `(sort-by rank)`, advanced Datalog, `(scheduled …)` / `(deadline …)` | `null` | `Syntax` for missing predicates/operands; `Unsupported` for Datalog and planning predicates |
 
-The captured `fixtures/expected/db_q.json` only covers `(page-property :type [[ADR]])`. No
-0.10.9 instance was run for this comparison, so these rows cite the source and its tests above
-rather than relabelling local answers as official captures.
+Both builds treated `now` as today in the journal-range probe, accepted a mismatched weekday
+in the configured format, and rejected the French month spelling under the same English setup.
+Other locales are not covered by this capture. The same batch captured the desktop's
+`scheduled`, `deadline` and `repeated?` fields and references to both an embedded block and an
+embedded page through `logseq.Editor.getPageBlocksTree`.
 
 Four reads go further:
 `page_snapshot` answers a whole page in one read — its structure, every block's editable text, its

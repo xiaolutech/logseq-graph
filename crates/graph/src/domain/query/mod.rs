@@ -218,7 +218,7 @@ pub enum DateOperand {
     /// `now` is the same operand as `today`: Logseq's journals hold days, so a time of day names the
     /// day it falls in, and the context is the only thing that knows which day that is.
     Today,
-    /// A calendar-day offset: `+3d`, `-1d`, `+2w`, `yesterday` (`-1`), `tomorrow` (`+1`).
+    /// A calendar-day offset: `3d`, `+3d`, `-1d`, `+2w`, `yesterday` (`-1`), `tomorrow` (`+1`).
     OffsetDays(i64),
     /// A calendar-month offset: `+1m`, `-2m`, `+1y`, `-1y`.
     ///

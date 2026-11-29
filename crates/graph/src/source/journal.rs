@@ -436,18 +436,22 @@ impl JournalPageTitleFormat {
     /// Read the day a title written in this format names, ignoring letter case.
     ///
     /// Month names, weekday names and ordinal suffixes are read in English; a weekday is accepted
-    /// without being checked against the date, and `yy` titles are not read because a two-digit
-    /// year names no century.
+    /// without being checked against the date, and a year needs four digits to name a century.
     pub(crate) fn read_title(&self, title: &str) -> Option<JournalDate> {
         let text: Vec<char> = title.to_lowercase().chars().collect();
         let mut values: [Option<u32>; 3] = [None; 3];
-        read_title_at(&self.pieces, &text, &mut values)?;
+        read_title_at(&self.pieces, &text, &mut values, false)?;
         JournalDate::new(i64::from(values[0]?), values[1]?, values[2]?)
     }
 }
 
 /// Match `pieces` against the whole of `text`, backtracking over every field width.
-fn read_title_at(pieces: &[Piece], text: &[char], values: &mut [Option<u32>; 3]) -> Option<()> {
+fn read_title_at(
+    pieces: &[Piece],
+    text: &[char],
+    values: &mut [Option<u32>; 3],
+    after_number: bool,
+) -> Option<()> {
     let Some((piece, rest)) = pieces.split_first() else {
         return text.is_empty().then_some(());
     };
@@ -476,11 +480,20 @@ fn read_title_at(pieces: &[Piece], text: &[char], values: &mut [Option<u32>; 3])
         Piece::Field(field) => match field {
             Field::YearTwo => return None,
             Field::MonthFull | Field::MonthShort => {
-                let short = *field == Field::MonthShort;
-                candidates = named(&mut MONTHS.iter().zip(1..).map(|(month, number)| {
-                    let name = if short { &month[..3] } else { month };
-                    (name.to_lowercase(), Some(number))
-                }));
+                candidates = named(
+                    &mut MONTHS
+                        .iter()
+                        .zip(1..)
+                        .map(|(month, number)| (month.to_lowercase(), Some(number))),
+                );
+                if *field == Field::MonthShort {
+                    candidates.extend(named(
+                        &mut MONTHS
+                            .iter()
+                            .zip(1..)
+                            .map(|(month, number)| (month[..3].to_lowercase(), Some(number))),
+                    ));
+                }
             }
             Field::WeekdayFull | Field::WeekdayShort => {
                 let short = *field == Field::WeekdayShort;
@@ -499,7 +512,17 @@ fn read_title_at(pieces: &[Piece], text: &[char], values: &mut [Option<u32>; 3])
                 }
             }
             _ => {
-                for width in field.widths() {
+                let before_number = matches!(rest.first(), Some(Piece::Field(next))
+                    if !next.widths().is_empty() || *next == Field::YearTwo);
+                let widths: &[usize] = match field {
+                    Field::MonthNumberPadded | Field::DayPadded
+                        if !after_number && !before_number =>
+                    {
+                        &[1, 2]
+                    }
+                    _ => field.widths(),
+                };
+                for width in widths {
                     if let Some(value) = digits(*width) {
                         candidates.push((*width, Some(value)));
                     }
@@ -507,13 +530,14 @@ fn read_title_at(pieces: &[Piece], text: &[char], values: &mut [Option<u32>; 3])
             }
         },
     }
+    let is_number = matches!(piece, Piece::Field(field) if !field.widths().is_empty());
     for (consumed, value) in candidates {
         let slot = match piece {
             Piece::Field(field) if value.is_some() => Some(field.slot()),
             _ => None,
         };
         let previous = slot.map(|slot| std::mem::replace(&mut values[slot], value));
-        if read_title_at(rest, &text[consumed..], values).is_some() {
+        if read_title_at(rest, &text[consumed..], values, is_number).is_some() {
             return Some(());
         }
         if let (Some(slot), Some(previous)) = (slot, previous) {
