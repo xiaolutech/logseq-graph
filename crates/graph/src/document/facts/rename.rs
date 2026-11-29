@@ -86,7 +86,7 @@ impl RenameDocument {
         old: &str,
         new: &str,
         title: bool,
-    ) -> Result<String, &'static str> {
+    ) -> Result<Option<String>, &'static str> {
         self.refuse_advanced_query(old)?;
         let mut titles = properties::extract_properties(
             self.lines()
@@ -135,15 +135,14 @@ impl RenameDocument {
             let lower = masked.to_ascii_lowercase();
             let directive = lower.trim_start();
             let spans = target_spans(&masked, old)?;
-            let affected = !spans.is_empty()
-                || extract_links(value)
+            let affected = !spans.is_empty() || {
+                let links = extract_links(value);
+                links
                     .page_refs
                     .iter()
+                    .chain(&links.tags)
                     .any(|name| page_name_key(name) == old)
-                || extract_links(value)
-                    .tags
-                    .iter()
-                    .any(|name| page_name_key(name) == old);
+            };
             if (affected || has_quoted_target(value, old))
                 && (macro_open || masked.contains("{{") || directive.starts_with("#+query"))
             {
@@ -201,12 +200,17 @@ impl RenameDocument {
                         }
                     }
                 }
-                validate_links(value, &replacement, old, new)?;
+                if affected || value != replacement {
+                    validate_links(value, &replacement, old, new)?;
+                }
                 replacement
             };
             if value != replacement {
                 edited.insert(i, format!("{}{replacement}", &line[..start]));
             }
+        }
+        if edited.is_empty() {
+            return Ok(None);
         }
         let mut output = String::new();
         if self.document.has_bom() {
@@ -219,7 +223,7 @@ impl RenameDocument {
             }
         }
         self.validate_document(&Self::new(&output))?;
-        Ok(output)
+        Ok(Some(output))
     }
 
     fn refuse_advanced_query(&self, old: &str) -> Result<(), &'static str> {

@@ -155,7 +155,8 @@ pub(super) const SCHEMA_VERSION: i64 = 21;
 /// Version 9 extracts planning timestamps from a block's own continuations.
 /// Version 10 recognizes inline planning timestamps in those continuations.
 /// Version 11 includes block embed UUIDs in the projected page refs.
-pub(super) const PARSER_VERSION: i64 = 11;
+/// Version 12 interprets quotes in configured journal titles as literal delimiters.
+pub(super) const PARSER_VERSION: i64 = 12;
 
 /// Marker written to the database header so a file can be recognized as this project's index.
 ///

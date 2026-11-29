@@ -19,6 +19,29 @@ fn facts_of(source: &str) -> PageFacts {
 }
 
 #[test]
+fn journal_title_spellings_remain_verbatim_block_references() {
+    let source = concat!(
+        "- [[2024年02月03日]] [[2024년 02월 03일]] [[3 de February de 2024]] [[Feb 3rd, 2024]]\n",
+        "  SCHEDULED: <2024-02-03 Sat>\n",
+    );
+    let facts = facts_of(source);
+    let entry = &facts.blocks()[0];
+    assert_eq!(
+        entry.page_refs(),
+        [
+            "2024年02月03日",
+            "2024년 02월 03일",
+            "3 de February de 2024",
+            "Feb 3rd, 2024"
+        ],
+    );
+    assert_eq!(
+        entry.timestamps().scheduled.map(TaskTimestamp::day),
+        Some(20_240_203)
+    );
+}
+
+#[test]
 fn explicit_embeds_and_markdown_assets_are_distinct_from_ordinary_refs() {
     let source = concat!(
         "- [[普通]] ((11111111-1111-1111-1111-111111111111)) #tag\r\n",

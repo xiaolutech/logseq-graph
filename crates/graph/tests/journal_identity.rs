@@ -53,6 +53,60 @@ fn custom_file_name_format_reads_another_layout() {
 }
 
 #[test]
+fn localized_literals_and_independent_file_formats_name_the_same_day() {
+    for (title, file, stem, expected) in [
+        (
+            "yyyy年MM月dd日",
+            "yyyy_MM_dd",
+            "2024_02_03",
+            "2024年02月03日",
+        ),
+        ("yyyy年M月d日", "yyyyMMdd", "20240203", "2024年2月3日"),
+        (
+            "yyyy년 MM월 dd일",
+            "dd-MM-yyyy",
+            "03-02-2024",
+            "2024년 02월 03일",
+        ),
+        (
+            "E, dd.MM.yyyy",
+            "yyyy年MM月dd日",
+            "2024年02月03日",
+            "Sat, 03.02.2024",
+        ),
+        (
+            "d 'de' MMMM 'de' YYYY",
+            "'Journal-'yyyy-MM-dd",
+            "Journal-2024-02-03",
+            "3 de February de 2024",
+        ),
+        ("yyyy''MM''dd", "yyyy_MM_do", "2024_02_3rd", "2024'02'03"),
+        (
+            "EEEE, yyyy/MM/dd",
+            "yyyy_MMM_dd",
+            "2024_Feb_03",
+            "Saturday, 2024/02/03",
+        ),
+    ] {
+        let graph = TempGraph::new("journal-format-parity");
+        graph.write_config(&format!(
+            r#"{{:journal/page-title-format "{title}" :journal/file-name-format "{file}"}}"#
+        ));
+        graph.write(&format!("journals/{stem}.md"), "- journal\n");
+        let files = graph.open_source().discover().expect("discover");
+        assert_eq!(files[0].name(), expected, "{title}, {file}");
+        assert_eq!(
+            files[0].journal_date().expect("journal date").to_string(),
+            "2024-02-03",
+        );
+        assert_eq!(
+            files[0].relative_path(),
+            Path::new(&format!("journals/{stem}.md"))
+        );
+    }
+}
+
+#[test]
 fn journal_file_name_of_another_shape_is_rejected() {
     // The default file name format is `yyyy_MM_dd`; a journal file named in another layout is not
     // a date this build can read, and guessing one would rename the page.

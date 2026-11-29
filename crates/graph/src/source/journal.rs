@@ -17,25 +17,23 @@
 //! # Supported patterns
 //!
 //! A pattern is a sequence of pattern letters and literals, in the Java `SimpleDateFormat` spelling
-//! Logseq uses. Pattern letters are ASCII letters; every other character is a literal and is copied
-//! through unchanged, which is what makes `yyyy_MM_dd` and `yyyy年M月d日` work.
+//! Logseq's cljs-time formatter uses. Non-ASCII letters and punctuation are literals;
+//! single quotes delimit literal text, and two single quotes write an apostrophe.
 //!
 //! | Letters | Meaning | File name | Page title |
 //! | --- | --- | --- | --- |
-//! | `yyyy` | four-digit year | yes | yes |
-//! | `yy` | two-digit year | no | yes |
-//! | `MMMM`, `MMM` | month name, full and abbreviated | no | yes |
+//! | `yyyy`, `YYYY` | four-digit year | yes | yes |
+//! | `yy`, `YY` | two-digit year | no | yes |
+//! | `MMMM`, `MMM` | English month name, full and abbreviated | yes | yes |
 //! | `MM`, `M` | month number, padded and unpadded | yes | yes |
-//! | `EEEE`, `EEE` | weekday name, full and abbreviated | no | yes |
+//! | `EEEE`, `EEE`, `E` | English weekday name, full and abbreviated | no | yes |
 //! | `dd`, `d` | day of month, padded and unpadded | yes | yes |
-//! | `do` | day of month with its English ordinal suffix (`1st`, `2nd`, `3rd`, `29th`) | no | yes |
+//! | `do` | day of month with its English ordinal suffix (`1st`, `2nd`, `3rd`, `29th`) | yes | yes |
 //!
 //! Anything else is an error rather than an approximation, because a pattern this module renders
 //! differently from Logseq would rename pages. Two-digit years are refused in a file name: `26` does
-//! not name a century, and Logseq would resolve it against the current date. Weekday and month names
-//! in a file name are refused too: they add nothing the date does not already carry, and parsing
-//! them back would have to validate a redundant claim. ASCII letters that are not pattern letters
-//! are refused as well, so a literal word needs a non-ASCII or non-letter spelling.
+//! not name a century, and Logseq would resolve it against the current date. File names must name
+//! exactly one year, month and day and render a visible, flat file name.
 
 use std::fmt;
 
@@ -67,8 +65,8 @@ const MONTHS: [&str; 12] = [
 ];
 
 /// Day of month with the English ordinal suffix, as `do` renders it.
-fn ordinal(day: u32) -> String {
-    let suffix = match day % 100 {
+fn ordinal_suffix(day: u32) -> &'static str {
+    match day % 100 {
         11..=13 => "th",
         _ => match day % 10 {
             1 => "st",
@@ -76,8 +74,7 @@ fn ordinal(day: u32) -> String {
             3 => "rd",
             _ => "th",
         },
-    };
-    format!("{day}{suffix}")
+    }
 }
 
 /// One piece of a pattern: either text to copy through or a date field to render.
@@ -140,7 +137,7 @@ impl Field {
             Self::WeekdayShort => WEEKDAYS[date.weekday()][..3].to_owned(),
             Self::DayPadded => format!("{:02}", date.day()),
             Self::Day => date.day().to_string(),
-            Self::DayOrdinal => ordinal(date.day()),
+            Self::DayOrdinal => format!("{}{}", date.day(), ordinal_suffix(date.day())),
         }
     }
 }
@@ -148,7 +145,7 @@ impl Field {
 /// Which pattern letters a format string may use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Usage {
-    /// `:journal/file-name-format`: date numbers and literals only.
+    /// `:journal/file-name-format`: date fields and literals, no weekday.
     FileName,
     /// `:journal/page-title-format`: every supported letter.
     PageTitle,
@@ -181,6 +178,21 @@ fn parse_pattern(pattern: &str, usage: Usage) -> Result<Vec<Piece>, PatternError
 
     while index < characters.len() {
         let character = characters[index];
+        if character == '\'' {
+            index += 1;
+            if characters.get(index) == Some(&'\'') {
+                literal.push('\'');
+                index += 1;
+            } else {
+                let end = characters[index..]
+                    .iter()
+                    .position(|character| *character == '\'')
+                    .ok_or_else(|| PatternError::new("unclosed quoted literal".to_owned()))?;
+                literal.extend(&characters[index..index + end]);
+                index += end + 1;
+            }
+            continue;
+        }
         if !character.is_ascii_alphabetic() {
             literal.push(character);
             index += 1;
@@ -192,10 +204,8 @@ fn parse_pattern(pattern: &str, usage: Usage) -> Result<Vec<Piece>, PatternError
             .take_while(|current| **current == character)
             .count();
         // `do` is the ordinal day: the day number followed by its English suffix.
-        let (field, consumed) = match (usage, character, run) {
-            (Usage::PageTitle, 'd', 1) if characters.get(index + 1) == Some(&'o') => {
-                (Field::DayOrdinal, 2)
-            }
+        let (field, consumed) = match (character, run) {
+            ('d', 1) if characters.get(index + 1) == Some(&'o') => (Field::DayOrdinal, 2),
             _ => (
                 field_for(usage, character, run).ok_or_else(|| {
                     PatternError::new(format!(
@@ -224,14 +234,14 @@ fn parse_pattern(pattern: &str, usage: Usage) -> Result<Vec<Piece>, PatternError
 fn field_for(usage: Usage, letter: char, run: usize) -> Option<Field> {
     let page_title = usage == Usage::PageTitle;
     match (letter, run) {
-        ('y', 4) => Some(Field::YearFour),
-        ('y', 2) if page_title => Some(Field::YearTwo),
-        ('M', 4) if page_title => Some(Field::MonthFull),
-        ('M', 3) if page_title => Some(Field::MonthShort),
+        ('y' | 'Y', 4) => Some(Field::YearFour),
+        ('y' | 'Y', 2) if page_title => Some(Field::YearTwo),
+        ('M', 4) => Some(Field::MonthFull),
+        ('M', 3) => Some(Field::MonthShort),
         ('M', 2) => Some(Field::MonthNumberPadded),
         ('M', 1) => Some(Field::MonthNumber),
         ('E', 4) if page_title => Some(Field::WeekdayFull),
-        ('E', 3) if page_title => Some(Field::WeekdayShort),
+        ('E', 1 | 3) if page_title => Some(Field::WeekdayShort),
         ('d', 2) => Some(Field::DayPadded),
         ('d', 1) => Some(Field::Day),
         _ => None,
@@ -253,6 +263,22 @@ impl JournalFileNameFormat {
     /// Parse `:journal/file-name-format`.
     pub(crate) fn parse(pattern: &str) -> Result<Self, PatternError> {
         let pieces = parse_pattern(pattern, Usage::FileName)?;
+        if matches!(pieces.first(), Some(Piece::Literal(literal)) if literal.starts_with('.'))
+            || pieces.iter().any(|piece| match piece {
+                Piece::Literal(literal) => literal.chars().any(|character| {
+                    character.is_control()
+                        || matches!(
+                            character,
+                            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
+                        )
+                }),
+                Piece::Field(_) => false,
+            })
+        {
+            return Err(PatternError::new(format!(
+                "`{pattern}` must render a visible, flat file name"
+            )));
+        }
 
         let mut years = 0;
         let mut months = 0;
@@ -260,8 +286,13 @@ impl JournalFileNameFormat {
         for piece in &pieces {
             match piece {
                 Piece::Field(Field::YearFour) => years += 1,
-                Piece::Field(Field::MonthNumber | Field::MonthNumberPadded) => months += 1,
-                Piece::Field(Field::Day | Field::DayPadded) => days += 1,
+                Piece::Field(
+                    Field::MonthNumber
+                    | Field::MonthNumberPadded
+                    | Field::MonthFull
+                    | Field::MonthShort,
+                ) => months += 1,
+                Piece::Field(Field::Day | Field::DayPadded | Field::DayOrdinal) => days += 1,
                 _ => {}
             }
         }
@@ -271,15 +302,23 @@ impl JournalFileNameFormat {
             )));
         }
 
-        // Two neighbouring number fields whose boundary is not fixed by both widths cannot be read
-        // back unambiguously: `yyyyMd` could be January 11th or November 1st.
-        for pair in pieces.windows(2) {
-            if let [Piece::Field(left), Piece::Field(right)] = pair {
-                if left.widths().len() > 1 || right.widths().len() > 1 {
-                    return Err(PatternError::new(format!(
-                        "`{pattern}` puts two date fields side by side with a variable width"
-                    )));
+        // A run of digits can supply at most one variable width, even across a literal digit.
+        let mut variable = false;
+        for piece in &pieces {
+            match piece {
+                Piece::Literal(literal) if !literal.bytes().all(|byte| byte.is_ascii_digit()) => {
+                    variable = false;
                 }
+                Piece::Field(Field::MonthFull | Field::MonthShort) => variable = false,
+                Piece::Field(Field::MonthNumber | Field::Day | Field::DayOrdinal) => {
+                    if variable {
+                        return Err(PatternError::new(format!(
+                            "`{pattern}` has multiple variable widths in one run of digits"
+                        )));
+                    }
+                    variable = !matches!(piece, Piece::Field(Field::DayOrdinal));
+                }
+                _ => {}
             }
         }
 
@@ -292,7 +331,7 @@ impl JournalFileNameFormat {
     /// Render `date` as the file stem under `journals/` that names it.
     ///
     /// This is [`Self::parse_stem`]'s inverse. The pattern was accepted only when it names exactly
-    /// one year, one month, and one day with no two variable-width fields adjacent, so a rendered
+    /// one year, one month, and one day with no ambiguous digit runs, so a rendered
     /// stem is unambiguous and reads back as the same day — that round trip is what makes it
     /// correct to write a journal from a date instead of from a title.
     pub(crate) fn format(&self, date: JournalDate) -> String {
@@ -342,7 +381,31 @@ impl JournalFileNameFormat {
                 self.match_at(piece + 1, text, end, values)
             }
             Piece::Field(field) => {
-                for width in field.widths() {
+                let slot = field.slot();
+                let mut advance = |end, value| {
+                    let previous = values[slot].replace(value);
+                    let matched = self.match_at(piece + 1, text, end, values);
+                    if matched.is_none() {
+                        values[slot] = previous;
+                    }
+                    matched
+                };
+                if matches!(field, Field::MonthFull | Field::MonthShort) {
+                    return MONTHS.iter().zip(1..).find_map(|(month, value)| {
+                        let name = if *field == Field::MonthShort {
+                            &month[..3]
+                        } else {
+                            month
+                        };
+                        let end = position + name.len();
+                        text.get(position..end)
+                            .filter(|bytes| bytes.eq_ignore_ascii_case(name.as_bytes()))
+                            .and_then(|_| advance(end, value))
+                    });
+                }
+                let ordinal = *field == Field::DayOrdinal;
+                let widths = if ordinal { &[1, 2] } else { field.widths() };
+                for width in widths {
                     let end = position + width;
                     let Some(digits) = text.get(position..end) else {
                         continue;
@@ -353,12 +416,22 @@ impl JournalFileNameFormat {
                     let value = digits
                         .iter()
                         .fold(0_u32, |value, digit| value * 10 + u32::from(digit - b'0'));
-                    let slot = field.slot();
-                    let previous = values[slot].replace(value);
-                    if let Some(matched) = self.match_at(piece + 1, text, end, values) {
+                    let end = if ordinal {
+                        let suffix = ordinal_suffix(value).as_bytes();
+                        let suffix_end = end + suffix.len();
+                        if !text
+                            .get(end..suffix_end)
+                            .is_some_and(|bytes| bytes.eq_ignore_ascii_case(suffix))
+                        {
+                            continue;
+                        }
+                        suffix_end
+                    } else {
+                        end
+                    };
+                    if let Some(matched) = advance(end, value) {
                         return Some(matched);
                     }
-                    values[slot] = previous;
                 }
                 None
             }
@@ -587,6 +660,29 @@ mod tests {
             "yyyy年M月d日",
             "yyyyMMdd",
             "do MMMM yyyy",
+            "do MMM yyyy",
+            "E, dd-MM-yyyy",
+            "E, dd.MM.yyyy",
+            "E, MM/dd/yyyy",
+            "E, yyyy/MM/dd",
+            "EEE, dd-MM-yyyy",
+            "EEE, MM/dd/yyyy",
+            "EEE, yyyy/MM/dd",
+            "EEEE, dd-MM-yyyy",
+            "EEEE, dd.MM.yyyy",
+            "EEEE, MM/dd/yyyy",
+            "EEEE, yyyy/MM/dd",
+            "dd-MM-yyyy",
+            "MM/dd/yyyy",
+            "MM-dd-yyyy",
+            "MM_dd_yyyy",
+            "yyyy/MM/dd",
+            "yyyy-MM-dd",
+            "yyyy_MM_dd",
+            "yyyy年MM月dd日",
+            "yyyy년 MM월 dd일",
+            "d 'de' MMMM 'de' YYYY",
+            "yyyy''MM''dd",
         ] {
             let format = title(pattern);
             for day in [
@@ -651,6 +747,10 @@ mod tests {
             "yyyy年M月d日",
             "yyyyMMdd",
             "yyyy_M_d",
+            "yyyyMdd",
+            "yyyyMMMdd",
+            "yyyy_MM_do",
+            "'Journal-'YYYY-MM-dd",
         ] {
             let format = file_name(pattern);
             for day in days {
@@ -752,11 +852,13 @@ mod tests {
             "yy_MM_dd",
             "yyyy_MM_dd_EEEE",
             "yyyy_MM_dd_HH",
-            "yyyy_MMM_dd",
-            "yyyy_MM_do",
+            "yyyy/MM/dd",
+            ".yyyy_MM_dd",
+            "'journals/'yyyy_MM_dd",
             "yyyy_MM",
             "yyyy_MM_dd_MM",
             "yyyyMd",
+            "yyyy-M1d",
         ] {
             assert!(
                 JournalFileNameFormat::parse(pattern).is_err(),
@@ -816,6 +918,7 @@ mod tests {
             "EE MMM dd",
             "dddd",
             "yyyy-MM-dd 'at' HH",
+            "yyyy-MM-dd 'unclosed",
             "",
             "-",
         ] {

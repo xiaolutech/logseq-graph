@@ -106,14 +106,17 @@ impl Graph {
         let inventory = source.rename_inventory()?;
         let mut subject = None;
         let mut titles = BTreeSet::new();
+        let mut inputs = Vec::with_capacity(inventory.len());
         for (path, (file, text)) in &inventory {
-            let title = page_name_key(&file.name_in(text));
-            if title == old {
+            let title = file.name_in(text);
+            let key = page_name_key(&title);
+            if key == old {
                 subject = Some(path);
             }
-            if !titles.insert(title) {
+            if !titles.insert(key.clone()) {
                 return Err(refused("more than one file has the same governing title"));
             }
+            inputs.push((path, text, title, key));
         }
         let old_path = subject.ok_or_else(|| WriteError::PageNotFound {
             page: old_name.to_owned(),
@@ -156,9 +159,7 @@ impl Graph {
             path: destination,
             post: None,
         }];
-        for (path, (file, text)) in &inventory {
-            let title = file.name_in(text);
-            let key = page_name_key(&title);
+        for (path, text, title, key) in inputs {
             if extract_page_refs(&title)
                 .iter()
                 .any(|target| page_name_key(target) == old)
@@ -188,7 +189,8 @@ impl Graph {
             let candidate = document
                 .rewrite(&old, new_name, path == old_path)
                 .map_err(|reason| refused(format!("{}: {reason}", path.display())))?;
-            if candidate != *text || path == old_path {
+            if let Some(candidate) = candidate.or_else(|| (path == old_path).then(|| text.clone()))
+            {
                 if source.rename_path_hash(path)? != Some(hash) {
                     return Err(refused(format!(
                         "{} changed during preflight",
@@ -321,7 +323,12 @@ impl Graph {
         let mut pages = Vec::new();
         let mut changed = fresh || self.index.file_baseline(old_path)?.is_some();
         if !fresh {
-            inventory.retain(|path, _| intent.steps.iter().any(|step| &step.path == path));
+            let touched: BTreeSet<_> = intent
+                .steps
+                .iter()
+                .map(|step| step.path.as_path())
+                .collect();
+            inventory.retain(|path, _| touched.contains(path.as_path()));
         }
         for (path, (file, text)) in inventory {
             let baseline = baseline_for(file.metadata(), &text);
@@ -468,6 +475,40 @@ mod tests {
             .expect("durable")
             .value()
             .is_some());
+    }
+
+    #[test]
+    fn rename_moves_unchanged_subject_bytes_and_reprojects_only_referrer_files() {
+        let fixture = Fixture::new("rename-unchanged-subject");
+        let subject = "\u{feff}- subject\r\n- no self reference";
+        let stable = "\u{feff}- unrelated [[Elsewhere]]\r\n  `[[Alpha]]`";
+        fixture.write("pages/Alpha.md", subject);
+        fixture.write("pages/stable.md", stable);
+        for file in 0..12 {
+            fixture.write(&format!("pages/ref{file}.md"), "- [[Alpha]]\n");
+        }
+        let mut graph = fixture.open(None);
+        let stable_selector = selector(&mut graph, "stable", 0);
+        graph
+            .rename_page("Alpha", "Destination", &page_version(subject))
+            .expect("rename");
+
+        assert_eq!(fixture.read("pages/Destination.md"), subject);
+        assert_eq!(fixture.read("pages/stable.md"), stable);
+        assert_eq!(selector(&mut graph, "stable", 0), stable_selector);
+        for file in 0..12 {
+            let name = format!("ref{file}");
+            assert_eq!(
+                fixture.read(&format!("pages/{name}.md")),
+                "- [[Destination]]\n"
+            );
+            let blocks = graph
+                .page_blocks(&name)
+                .expect("blocks")
+                .into_value()
+                .expect("page");
+            assert_eq!(blocks[0].text(), "[[Destination]]");
+        }
     }
 
     #[test]

@@ -46,6 +46,34 @@ fn discovery_reads_the_day_out_of_a_journal_file_name() {
 }
 
 #[test]
+fn english_ordinals_match_logseq_across_teen_and_twenty_suffixes() {
+    let graph = TempGraph::new("journal-ordinals");
+    let days = [
+        (1, "1st"),
+        (2, "2nd"),
+        (3, "3rd"),
+        (11, "11th"),
+        (12, "12th"),
+        (13, "13th"),
+        (21, "21st"),
+        (22, "22nd"),
+        (23, "23rd"),
+    ];
+    for (date, _) in days {
+        graph.write(&format!("journals/2024_01_{date:02}.md"), "- entry\n");
+    }
+    let mut opened = graph.open();
+    for (date, ordinal) in days {
+        let title = format!("Jan {ordinal}, 2024");
+        let metadata = opened.page_metadata(&title).expect("query by title");
+        assert_eq!(
+            metadata.present().expect("journal").journal_date(),
+            Some(day(2024, 1, date)),
+        );
+    }
+}
+
+#[test]
 fn a_page_read_and_a_page_listing_state_the_journal_day() {
     let graph = TempGraph::new("journal-date-reads");
     graph.write("journals/2026_08_13.md", "- a journal\n");

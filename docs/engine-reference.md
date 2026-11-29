@@ -77,12 +77,47 @@ and block text are unchanged. Block replacement, moves, deletion, and rebuilding
 remove these rows with their block. These facts add no query operator.
 
 The journal day is still a property of the page, read only from a file stem under `journals/`.
-Its default format is `yyyy_MM_dd`; the configurable file format requires one `yyyy`, one
-`MM` or `M`, and one `dd` or `d` with unambiguous field boundaries. This supports, for example,
-`yyyy-MM-dd`, `yyyyMMdd`, and `yyyy年M月d日`. The independent title format defaults to
-`MMM do, yyyy` and also accepts `yy`, `MMM`/`MMMM`, `EEE`/`EEEE`, and `do`.
-Month names, weekday names, and ordinal suffixes are English; non-English locale rendering
-has not been verified. Neither journal format controls planning timestamps. See the
+The independent page title defaults to `MMM do, yyyy`; the file stem defaults to `yyyy_MM_dd`.
+
+| Pattern | Meaning | Title | File stem |
+| --- | --- | --- | --- |
+| `yyyy`, `YYYY` | Four-digit calendar year | yes | yes |
+| `yy`, `YY` | Two-digit year | render only | no |
+| `M`, `MM`, `MMM`, `MMMM` | Month number, padded number, abbreviated or full English name | yes | yes |
+| `d`, `dd`, `do` | Day number, padded number, or English ordinal | yes | yes |
+| `E`, `EEE`, `EEEE` | Abbreviated or full English weekday | yes | no |
+| Punctuation, non-ASCII letters, `'literal'`, `''` | Literal text or an escaped apostrophe | yes | flat file names only |
+
+All 26 distinct layouts offered by Logseq 0.10.9's
+[`journal-title-formatters`](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/date.cljs#L22-L57)
+are supported, including `E, dd.MM.yyyy`, `do MMMM yyyy`, and `yyyy年MM月dd日`.
+Chinese and Korean examples (`yyyy年M月d日`, `yyyy년 MM월 dd일`) use **literal text**,
+not localized date names. The upstream formatter hard-codes English month names, weekday names,
+and ordinal suffixes; it does not use Logseq's preferred interface language. Quoted custom
+words, as in `d 'de' MMMM 'de' yyyy`, keep their spelling but do not translate `MMMM`.
+
+Verified with 0.10.9's [graph parser](https://github.com/logseq/logseq/tree/0.10.9/deps/graph-parser)
+(tag commit `c67b8b5`) via its Node runner and `mldoc@1.5.7`: all 26 titles projected from a
+default stem to the same name and day, and the English, Chinese and French process locales
+gave identical results. The fork's formatter also rendered custom stems such as `dd-MM-yyyy`,
+`yyyyMMdd`, `yyyy年MM月dd日`, `yyyy_MMM_dd`, and `yyyy_MM_do`.
+
+File formats must identify a date with exactly one four-digit year, one month and one day.
+The engine uses the configured file format to **read** the stem, even if the title pattern
+differs. Upstream `logseq/og` uses `:journal/file-name-format` for generating names, but
+the graph parser tries the configured **title** pattern and three fallbacks on decoded names:
+for example, it read `20240203` only when `yyyyMMdd` was the title pattern in the probe.
+Likewise, the engine matches quoted title literals without case sensitivity; upstream
+capitalizes input words and can fail to read its own lowercase literal (such as `'de'`).
+This build does not infer a century, accept a non-calendar date, allow separators that would
+create nested/hidden files, or interpret a stem with ambiguous field boundaries. Other
+cljs-time fields (weekday/clock/time zone in stems; day-of-year, week dates, and time fields in
+titles) are outside this subset: weekday is redundant in a stem, week/time patterns can carry
+information a `JournalDate` cannot represent, and the pinned formatter's `D` prints the
+day-of-month, so `D yyyy` loses the month. Variable-width years are not used to infer identity
+because the pinned parser applies a century pivot.
+
+Neither journal format controls planning timestamps. See the
 [Logseq 0.10.9 planning probe](corpus-parity.md#planning-timestamp-probe-logseq-0109)
 for the accepted syntax and differences.
 
@@ -143,7 +178,8 @@ Remaining differences from 0.10.9:
 
 Both builds treated `now` as today in the journal-range probe, accepted a mismatched weekday
 in the configured format, and rejected the French month spelling under the same English setup.
-Other locales are not covered by this capture. The same batch captured the desktop's
+For verification under other process locales, see [Planning timestamps and journal days](#planning-timestamps-and-journal-days).
+The same batch captured the desktop's
 `scheduled`, `deadline` and `repeated?` fields and references to both an embedded block and an
 embedded page through `logseq.Editor.getPageBlocksTree`.
 

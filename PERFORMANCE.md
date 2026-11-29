@@ -324,11 +324,12 @@ and the `CheckNow` it cites was measured in the same session.
 | 2026-11-29 | working tree | Accept unpadded journal-title day/month fields and full English month names in short-month query patterns | **Not measured.** Only journal-title endpoint parsing changes; it tries the additional field widths or names before SQL execution. File-name parsing and projection are unchanged. |
 | 2026-11-28 | working tree | Project explicit embed and local Markdown resource facts; include block embed UUID page refs | **Measured on this Linux VM (8 vCPU, Intel Xeon, rustc 1.100.0, release `examples/measure.rs`, `logseq/docs@v0.9.2`, 274 files / 5,189 blocks).** Cold full projection: `origin/main` (`2325981`) median **415.70 ms** (404.77–496.76) → branch **443.22 ms** (420.63–555.52), **+6.6%** with overlapping ranges. Five alternating runs per build after one warm-up each, all on fresh corpus copies; starting load average 4.17. Median index **3,645,440 → 3,694,592 bytes**, including 26 additional derived page entities. |
 | 2026-11-29 | working tree | Simple-query `sort-by`, journal-title endpoints read from configuration | **Not measured.** Queries without `sort-by` run the same SQL; a sorted query adds one indexed latest-value join on the sort key and two deterministic scalar calls per matched row before `LIMIT`. Title endpoints are read once per operand with at most four compiled patterns before the SQL runs. |
-| 2026-11-28 | working tree | Match Logseq 0.10.9 inline planning timestamp placement | **Not measured.** Blocks without a planning label skip inline scanning; candidates scan their own continuation paragraphs and store only the selected scheduled/deadline facts. SQLite rows and query costs are unchanged. |
+| 2026-11-28 | `b2721d7` | Match Logseq 0.10.9 inline planning timestamp placement | **Measured against `1c7d8fe`** on Linux (8 vCPU Intel Xeon, ext4, rustc 1.100.0, release `examples/measure.rs` cold-start row). On `logseq/docs@v0.9.2` (274 files, 5,189 blocks): **427.07 → 428.37 ms** (+0.3%; 415.79–469.65 → 419.07–460.64). On a synthetic graph (10,001 files, 100,001 blocks; one ordinary wiki ref per page block, 1,000 inline planning timestamps): **8295.78 → 8206.73 ms** (−1.1%; 8111.69–8349.39 → 8022.36–8242.43). Five alternating timed runs per version per graph after one warm-up each, fresh graph copies and empty indexes, load around 1.1. Median checkpointed index size: **3,641,344 → 3,641,344 bytes** (docs), **51,318,784 → 51,347,456 bytes** (synthetic, includes newly recognized facts and ordinary SQLite allocation variance). The ranges overlap on both graphs; no regression shown. |
+| 2026-11-29 | working tree | Journal title and stem formats verified against Logseq 0.10.9 | New title/filename patterns compile with graph configuration; default discovery still matches the same three fixed-width numeric fields and copies the same title literals. Existing indexes rebuild once for the parser-version bump. No separate journal-format timing: new layouts previously refused, and the default test corpus has one journal-format layout. |
 | 2026-11-28 | working tree | Extract and project sparse scheduled/deadline facts separately from journal days | **Measured on this Linux VM (8 vCPU, Intel Xeon, rustc 1.100.0, release `examples/measure.rs`, `logseq/docs@v0.9.2`, 274 files / 5,189 blocks).** Cold projection: `origin/main` (`a8311b2`) median **466.58 ms** (440.92–628.94) → branch **445.19 ms** (433.79–462.97). Five alternating runs per build on fresh corpus copies after one warm-up each; ranges overlap, so this does not establish a speedup. |
 | 2026-11-28 | working tree | Project configured property values, reference members, and outgoing block refs; serve stored typed values | **Measured on this Linux VM (8 vCPU, Intel Xeon, rustc 1.100.0, release `examples/measure.rs`, `logseq/docs@v0.9.2`, 274 files / 5,189 blocks).** Cold full projection with a fresh index: `origin/main` (`c17d954`) median **429.25 ms** (412.13–462.52) → branch **434.12 ms** (414.72–453.75), **+1.1%** with overlapping ranges. Five alternating timed runs per build after one warm-up per build, each on a fresh corpus copy. |
 | 2026-11-29 | working tree | `publish_shadow` replaces locked `shadow_delta` full discovery with `source::discovery::has_changes` (zero-decode, zero-sort stat check; parallelized across up to 8 scoped worker threads at `>= 4,096` files while retaining full per-file stat + `read_dir` under `WriteLock`) | **Measured on this Linux VM (`rustc 1.100.0`, `--release`, `examples/shadow_publish.rs`, synthetic flat 1-block pages).** Max publish lock hold: 1k **5.67 → 5.70 ms**, 10k **39.84 → 6.00 ms** (**6.6×**), 100k **431.80 → 35.62 ms** (**12.1×**), 1M **5366.64 → 643.74 ms** (**8.3×**). Worst-case concurrent writer wait during publication: 10k **44.76 → 14.61 ms**, 100k **466.89 → 61.84 ms**, 1M **>5000 ms timeout failure → 662.51 ms success**; mid-build writes stay **3.9–5.8 ms**; 1M total rebuild **148.09 → 143.16 s**. Keeps full external-write race protection under the lock (no contract weakening). [Full table and rejected O(1) alternative](#shadow-publication-lock-linux-vm). |
-| 2026-11-28 | working tree | Conservative page rename and recovery | **Not measured.** Rename reads the Markdown graph to find and verify inbound references and publishes affected rows in one transaction. Ordinary writes and scan publication add one intent-existence stat after acquiring the graph lock. The recovery test clears the injected SQLite trigger before reopening; that correction changes no runtime code. |
+| 2026-11-28 | `78f20da` | Conservative page rename and recovery | **Measured.** With one referencing block per file across 10,000 files, write lock hold fell from **10.59 → 8.36 s** on the augmented docs corpus and **37.13 → 34.85 s** on the large synthetic graph. [Full latency, lock hold, and reindex results](#conservative-page-rename-linux-vm). |
 | 2026-11-29 | working tree | Six RPC reads (`getPagesFromNamespace`, `getPagesTreeFromNamespace`, `getBlockProperties`, `getBlockProperty`, `getPreviousSiblingBlock`, `getNextSiblingBlock`) call the existing engine reads; method resolution scans 25 read specs instead of 19 | **Not measured.** Each new read is one existing engine query plus in-memory shaping of its answer (one map over the namespace names, one pass over a block's property lines). The existing reads gain one `NotFound` match on the block lookup and no new query. |
 | 2026-11-20 | working tree | rusqlite 0.41 -> 0.43; the `search_key` SQL function takes `&mut Context`, the signature 0.43 requires | **Not measured.** The function body is unchanged; only the closure's argument type changed, and the bundled SQLite moved with rusqlite. |
 | 2026-11-20 | working tree | `[profile.test] opt-level = 1` in `Cargo.toml`, so `cargo test` builds the workspace and its dependencies at opt-level 1 | **Measured locally (8 vCPU, cold target dir):** test build 15 s -> 35 s, test run 60 s -> 15 s, 54 test binaries pass either way. The run was dominated by five 10,000-level nesting tests at about 15 s each unoptimized. Release builds and `cargo build` are unchanged. |
@@ -773,6 +774,59 @@ mise exec -- cargo build --release -p logseq-graph --example shadow_publish
 target/release/examples/shadow_publish 10000 --work-dir /tmp/shadow-bench-10k
 target/release/examples/shadow_publish 1000000 --work-dir /tmp/shadow-bench-1m
 ```
+
+### Conservative page rename: Linux VM
+
+Release build, rustc 1.100.0, Linux on an 8-vCPU Intel Xeon with ext4. The baseline is
+`7429925`, which includes conservative rename (`78f20da`) and the current property/reference
+projection. The second build applies the rename changes below to that same baseline.
+Both call the versioned engine operation shared by CLI `rename` and `logseq.Graph.renamePage`
+with a pre-opened graph and a pre-read source version. The numbers exclude CLI startup,
+HTTP transport, cold index construction, and lock contention. Three timed alternating-direction
+renames per shape after one warm-up on a disposable copy; medians in milliseconds.
+
+The corpus is `logseq/docs@v0.9.2` (`8f9f0c4`, 274 files / 5,189 blocks),
+with a one-block subject and the stated number of generated referrer files added
+(each referrer block contains one wiki reference). The synthetic base is 10,000 Markdown pages
+with ten blocks each and one one-block journal, plus the same subject. Each page block contains
+a reference to an unrelated shared topic. The synthetic fixture reuses existing pages for
+referrers, adding blocks only when a referrer needs more than ten; this keeps its file count
+fixed at 10,002 and scales from 100,002 to 109,002 blocks. Packed and spread rows separate the
+number of block references from the number of files that need durable writes.
+
+The probe brackets `Graph::rename_page` for latency, timestamps successful write lock
+acquisition through release after intent cleanup for hold time, and times `project_rename`
+after final on-disk verification through the SQLite commit. The last column times from
+lock acquisition through `plan_rename`, not
+the later recovery-prefix checks or durable file installs. All fingerprint checks, directory
+syncs, intent recovery and the single SQLite publication are enabled in both builds.
+
+| Base graph | Referencing blocks | Referencing files | Total (ms) | Lock held (ms) | Reindex (ms) | Plan (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| docs | 0 | 0 | 49.70 → 33.05 | 49.67 → 33.02 | 0.51 → 0.57 | 36.06 → 20.08 |
+| docs | 10 | 1 | 55.79 → 35.01 | 55.76 → 34.98 | 1.89 → 1.89 | 36.01 → 20.16 |
+| docs | 10 | 10 | 63.71 → 60.98 | 63.67 → 60.95 | 3.54 → 3.65 | 36.01 → 24.64 |
+| docs | 1,000 | 10 | 157.35 → 145.65 | 157.31 → 145.62 | 93.82 → 95.95 | 39.09 → 22.96 |
+| docs | 1,000 | 1,000 | 864.43 → 839.28 | 864.35 → 839.18 | 363.56 → 329.14 | 70.08 → 54.37 |
+| docs | 10,000 | 100 | 1393.30 → 1371.63 | 1393.26 → 1371.59 | 1248.79 → 1249.59 | 68.31 → 50.77 |
+| docs | 10,000 | 10,000 | 10594.67 → 8364.53 | 10593.63 → 8363.45 | 6239.83 → 3193.10 | 401.73 → 387.04 |
+| synthetic | 0 | 0 | 779.21 → 586.46 | 778.90 → 586.05 | 3.37 → 3.18 | 507.42 → 282.64 |
+| synthetic | 10 | 1 | 781.78 → 635.59 | 781.58 → 635.15 | 5.52 → 5.73 | 506.68 → 320.77 |
+| synthetic | 10 | 10 | 811.79 → 609.01 | 811.49 → 608.60 | 24.02 → 20.86 | 506.84 → 284.50 |
+| synthetic | 1,000 | 10 | 984.92 → 726.79 | 984.69 → 726.41 | 140.20 → 135.61 | 519.14 → 284.42 |
+| synthetic | 1,000 | 1,000 | 3603.18 → 2880.16 | 3602.62 → 2879.57 | 2239.58 → 1889.62 | 559.05 → 324.22 |
+| synthetic | 10,000 | 100 | 2654.51 → 2433.14 | 2654.05 → 2432.62 | 1758.77 → 1757.25 | 558.22 → 321.95 |
+| synthetic | 10,000 | 10,000 | 37130.81 → 34850.01 | 37129.11 → 34848.49 | 31504.70 → 29677.55 | 765.80 → 620.57 |
+
+Preflight no longer extracts the same governing title twice or builds and reparses a
+replacement document for unchanged files. It still inspects every file for unsafe references.
+Reindexing uses a set of touched paths rather than testing every inventory entry against
+every intent step. That removes an inventory × referrer-file scan without changing
+which pages are published. With no referrers on the large graph, planning fell from
+507 to 283 ms. With 10,000 spread referrers, full-page re-projection and SQLite writes
+remain the dominant cost on the large graph. Small differences are not reliable on this VM:
+the initial synthetic 1,000-file run overlapped a workspace build and measured 3.57 → 4.70 s
+total; the table uses the paired repeat without the build.
 
 ## Structural costs
 
