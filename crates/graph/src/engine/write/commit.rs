@@ -114,7 +114,7 @@ impl Graph {
                 self.remove_file_rows(Some(file.name()), &previous)?;
             }
         }
-        let replacement = self.index.replace_page_with_rules(
+        let replacement = self.index.update_page_with_rules(
             fresh.relative_path(),
             fresh.fallback_name(),
             fresh.journal_date(),

@@ -95,14 +95,7 @@ pub(super) fn extract(
     own_start: usize,
     properties: &[Property],
 ) -> Option<Box<StoredTimestamps>> {
-    if lines.len() < 2
-        || !text.match_indices(':').any(|(offset, _)| {
-            ["scheduled", "deadline"].iter().any(|label| {
-                text.get(offset.saturating_sub(label.len())..offset)
-                    .is_some_and(|word| word.eq_ignore_ascii_case(label))
-            })
-        })
-    {
+    if lines.len() < 2 || !may_have_planning(text) {
         return None;
     }
     let mut fence = None;
@@ -144,6 +137,15 @@ pub(super) fn extract(
         }
     }
     inline::paragraph_timestamps(&paragraph).and_then(store)
+}
+
+pub(super) fn may_have_planning(text: &str) -> bool {
+    text.match_indices(':').any(|(offset, _)| {
+        ["scheduled", "deadline"].iter().any(|label| {
+            text.get(offset.saturating_sub(label.len())..offset)
+                .is_some_and(|word| word.eq_ignore_ascii_case(label))
+        })
+    })
 }
 
 fn paragraph_boundary(line: &str) -> bool {

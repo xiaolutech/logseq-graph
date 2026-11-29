@@ -54,8 +54,8 @@ Three properties are needed at once, and only a value the index owns can have al
   fingerprints mean one text and one parser version, so the block at a preorder is the same block.
   Without this, a scan that re-projects without changing anything (`VerifyContent`, a stat-only
   refresh) would expire every ephemeral id in the graph, which is the granularity ADR-0009 rejected.
-- **Any change to a page's bytes invalidates every ephemeral id of that page**, because the page's
-  rows are replaced as a unit. Ids of other pages are untouched.
+- **Any change to a page's bytes invalidates every ephemeral id of that page.** Publication mints
+  fresh IDs even for rows retained by the block delta (ADR-0004). Ids of other pages are untouched.
 - **A write addressed by an ephemeral id never scans and never searches.** The lookup is one
   equality on the unique `blocks.ephemeral_id` index. A miss is reported as a miss; no layer looks
   for a block that "must have been" this one.

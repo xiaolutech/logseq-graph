@@ -82,12 +82,20 @@ A mutation follows one orchestration path:
    for single-file writes: see below.
 5. Write through a same-directory temporary file, fsync, atomic rename, and parent-directory fsync.
 6. Re-read and re-parse the written file. This fresh parse, not the candidate AST, is the index input.
-7. In one SQLite transaction, replace every affected page as a unit and advance the revision once.
+7. In one SQLite transaction, publish every affected page as a unit and advance the revision once.
    Only after that commit succeeds, remove the journal and fsync its directory.
 
-Untouched source bytes are preserved. A page replacement includes its blocks, properties, refs, and
-tags rather than patching individual block rows. Multi-file operations use explicit intents and
-partial-failure outcomes; they never claim filesystem-level atomicity.
+Untouched source bytes are preserved. Page publication includes blocks and every derived fact.
+Atomic publication does not require deleting the entire page: ordinary edits and rename referrers
+can retain unchanged block rows when the file path, governing title, journal day and configuration
+generation agree. The fresh parse supplies the complete projection. Equal-length trees can reuse
+positions when every parent still agrees; insertions can also keep an unchanged prefix and suffix
+without reparenting retained blocks. Equal block text under the same rules and path determines the
+retained facts, except planning timestamps, which can depend on raw lines and are recomputed when
+the text can contain them. Page properties and claims describe the complete new page. If this
+alignment fails, the transaction replaces the page in full. Cold scans and cross-page moves keep
+full projection. Multi-file operations use explicit intents and partial-failure outcomes; they
+never claim filesystem-level atomicity.
 
 ### Step 4 is required for multi-file writes, unnecessary for single-file writes
 
@@ -148,7 +156,7 @@ operation must hold to them:
 Rename extends the forward-only rule to a path transition and zero or more referencing files.
 A versioned intent beside the write lock stages candidate bytes and records pre/post fingerprints,
 including absence. Install the new file without clobbering, replace verified reference files in
-path order, and remove the verified old file last. Verify the on-disk result, replace all affected
+path order, and remove the verified old file last. Verify the on-disk result, publish all affected
 rows and remove the old baseline in one transaction, then clear the intent. Only a verified prefix
 can resume; a foreign fingerprint or impossible ordering retains the intent and prevents writes
 and scan publication. This is atomic index publication, not filesystem-wide atomicity.
@@ -158,5 +166,7 @@ and scan publication. This is atomic index publication, not filesystem-wide atom
 A file can become visible before its index transaction commits. During that gap the index is stale,
 and the next scan must recover by comparing the file against its baseline rather than by trusting
 either side. Successful source writes are not rolled back merely because indexing fails.
-Whole-page replacement favors correctness and predictable O(page) indexing over fine-grained SQL
-updates.
+Publication still parses and compares the full page, and changed bytes require refreshing all
+ephemeral IDs (ADR-0012). Only changed blocks need new fact rows and FTS entries. Physical block
+rowids need not be reallocated, so an unranked search (ADR-0016) still uses ascending rowid but
+need not return the same order as a freshly rebuilt index.

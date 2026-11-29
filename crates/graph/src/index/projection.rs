@@ -39,6 +39,8 @@ use crate::domain::{
 use super::baseline::FileBaseline;
 use super::{advance_revision, baseline, IndexError, MAX_BLOCK_DEPTH};
 
+mod incremental;
+
 /// One block of a projected page, in preorder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ProjectedBlock {
@@ -433,12 +435,24 @@ impl super::Index {
         baseline::delete(&tx, old_path)?;
         let metadata = advance_revision(&tx)?;
         for (path, fallback, date, document, baseline) in pages {
+            let page = ProjectedPage::project(document, rules)?;
+            let write = PageWrite {
+                path,
+                fallback,
+                date: *date,
+                page: &page,
+                baseline: *baseline,
+                revision: metadata.revision(),
+            };
+            if initial_signature.is_none() && incremental::write(&tx, &write)? {
+                continue;
+            }
             write_prepared_page(
                 &tx,
                 path,
                 fallback,
                 *date,
-                &ProjectedPage::project(document, rules)?,
+                &page,
                 *baseline,
                 metadata.revision(),
             )?;
@@ -479,6 +493,44 @@ impl super::Index {
         tx.commit()?;
         Ok(metadata)
     }
+
+    pub(crate) fn update_page_with_rules(
+        &mut self,
+        path: &Path,
+        fallback: &str,
+        date: Option<JournalDate>,
+        document: &PageDocument,
+        baseline: FileBaseline,
+        rules: &PropertyRules,
+    ) -> Result<GraphMetadata, IndexError> {
+        let page = ProjectedPage::project(document, rules)?;
+        let tx = self
+            .conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let metadata = advance_revision(&tx)?;
+        let write = PageWrite {
+            path,
+            fallback,
+            date,
+            page: &page,
+            baseline,
+            revision: metadata.revision(),
+        };
+        if !incremental::write(&tx, &write)? {
+            write_prepared_page(&tx, path, fallback, date, &page, baseline, write.revision)?;
+        }
+        tx.commit()?;
+        Ok(metadata)
+    }
+}
+
+struct PageWrite<'a> {
+    path: &'a Path,
+    fallback: &'a str,
+    date: Option<JournalDate>,
+    page: &'a ProjectedPage,
+    baseline: FileBaseline,
+    revision: u64,
 }
 
 const PAGE_PROPERTY_INSERTS: (&str, &str) = (
@@ -555,28 +607,7 @@ fn write_block_facts(
         BLOCK_PROPERTY_INSERTS,
     )?;
 
-    let timestamps = facts.timestamps();
-    for (kind, timestamp) in [
-        ("scheduled", timestamps.scheduled),
-        ("deadline", timestamps.deadline),
-    ] {
-        if let Some(timestamp) = timestamp {
-            let minute_of_day = timestamp
-                .time()
-                .map(|(hour, minute)| u16::from(hour) * 60 + u16::from(minute));
-            tx.prepare_cached(
-                "INSERT INTO block_timestamps (block_id, kind, day, minute_of_day, repeater)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?
-            .execute(params![
-                block_id,
-                kind,
-                timestamp.day(),
-                minute_of_day,
-                timestamp.repeater(),
-            ])?;
-        }
-    }
+    write_timestamps(tx, block_id, facts)?;
 
     if !links.page_refs().is_empty() {
         let mut insert = tx.prepare_cached(
@@ -604,6 +635,37 @@ fn write_block_facts(
     }
 
     write_reference_targets(tx, block_id, facts, relative_path)
+}
+
+fn write_timestamps(
+    tx: &Transaction<'_>,
+    block_id: i64,
+    facts: &BlockFacts,
+) -> Result<(), IndexError> {
+    let timestamps = facts.timestamps();
+    for (kind, timestamp) in [
+        ("scheduled", timestamps.scheduled),
+        ("deadline", timestamps.deadline),
+    ] {
+        if let Some(timestamp) = timestamp {
+            let minute_of_day = timestamp
+                .time()
+                .map(|(hour, minute)| u16::from(hour) * 60 + u16::from(minute));
+            tx.prepare_cached(
+                "INSERT INTO block_timestamps (block_id, kind, day, minute_of_day, repeater)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+            )?
+            .execute(params![
+                block_id,
+                kind,
+                timestamp.day(),
+                minute_of_day,
+                timestamp.repeater(),
+            ])?;
+        }
+    }
+
+    Ok(())
 }
 
 fn write_reference_targets(

@@ -9,13 +9,16 @@ impl Index {
     /// Make the next page replacement fail inside SQLite, for an engine test.
     ///
     /// A trigger is a real constraint failure produced by the same transaction the writes use, not a
-    /// fabricated error value. It is installed on this connection only and removed after the next
-    /// `page_block` insert would have been rejected, so it cannot leak into another test.
+    /// fabricated error value. It is installed on this connection only and removed after the
+    /// write attempt, so it cannot leak into another test.
     #[cfg(test)]
     pub(crate) fn install_test_replacement_trigger(&self) -> Result<(), IndexError> {
         self.conn.execute_batch(
             "CREATE TRIGGER reject_test_replacement
              BEFORE INSERT ON blocks
+             BEGIN SELECT RAISE(ABORT, 'rejected by engine test'); END;
+             CREATE TRIGGER reject_test_update
+             BEFORE UPDATE ON pages
              BEGIN SELECT RAISE(ABORT, 'rejected by engine test'); END;",
         )?;
         Ok(())
@@ -24,8 +27,10 @@ impl Index {
     /// Remove the trigger installed by [`Self::install_test_replacement_trigger`].
     #[cfg(test)]
     pub(crate) fn drop_test_replacement_trigger(&self) -> Result<(), IndexError> {
-        self.conn
-            .execute_batch("DROP TRIGGER IF EXISTS reject_test_replacement")?;
+        self.conn.execute_batch(
+            "DROP TRIGGER IF EXISTS reject_test_replacement;
+                 DROP TRIGGER IF EXISTS reject_test_update;",
+        )?;
         Ok(())
     }
 

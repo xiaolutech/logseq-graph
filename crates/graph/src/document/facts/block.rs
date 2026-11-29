@@ -100,6 +100,10 @@ impl BlockFacts {
         )
     }
 
+    pub(crate) fn may_have_planning(&self) -> bool {
+        timestamps::may_have_planning(&self.text)
+    }
+
     /// The block's own lines that are not property lines, joined by `\n`: what an editor edits.
     ///
     /// [`BlockFacts::text`] keeps the property lines because the projection stores the whole block

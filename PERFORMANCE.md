@@ -332,6 +332,7 @@ and the `CheckNow` it cites was measured in the same session.
 | 2026-11-28 | working tree | Project configured property values, reference members, and outgoing block refs; serve stored typed values | **Measured on this Linux VM (8 vCPU, Intel Xeon, rustc 1.100.0, release `examples/measure.rs`, `logseq/docs@v0.9.2`, 274 files / 5,189 blocks).** Cold full projection with a fresh index: `origin/main` (`c17d954`) median **429.25 ms** (412.13–462.52) → branch **434.12 ms** (414.72–453.75), **+1.1%** with overlapping ranges. Five alternating timed runs per build after one warm-up per build, each on a fresh corpus copy. |
 | 2026-11-29 | working tree | `publish_shadow` replaces locked `shadow_delta` full discovery with `source::discovery::has_changes` (zero-decode, zero-sort stat check; parallelized across up to 8 scoped worker threads at `>= 4,096` files while retaining full per-file stat + `read_dir` under `WriteLock`) | **Measured on this Linux VM (`rustc 1.100.0`, `--release`, `examples/shadow_publish.rs`, synthetic flat 1-block pages).** Max publish lock hold: 1k **5.67 → 5.70 ms**, 10k **39.84 → 6.00 ms** (**6.6×**), 100k **431.80 → 35.62 ms** (**12.1×**), 1M **5366.64 → 643.74 ms** (**8.3×**). Worst-case concurrent writer wait during publication: 10k **44.76 → 14.61 ms**, 100k **466.89 → 61.84 ms**, 1M **>5000 ms timeout failure → 662.51 ms success**; mid-build writes stay **3.9–5.8 ms**; 1M total rebuild **148.09 → 143.16 s**. Keeps full external-write race protection under the lock (no contract weakening). [Full table and rejected O(1) alternative](#shadow-publication-lock-linux-vm). |
 | 2026-11-28 | `78f20da` | Conservative page rename and recovery | **Measured.** With one referencing block per file across 10,000 files, write lock hold fell from **10.59 → 8.36 s** on the augmented docs corpus and **37.13 → 34.85 s** on the large synthetic graph. [Full latency, lock hold, and reindex results](#conservative-page-rename-linux-vm). |
+| 2026-11-29 | working tree | Publish block deltas for single-page writes and rename referrers | **Measured.** 10,000 spread referrers: **7.70 → 6.81 s** on augmented docs and **34.43 → 8.54 s** on the synthetic graph. On the synthetic 6,186-block page, append **589.52 → 39.34 ms**; cold projection **470.40 → 463.08 ms** on the unchanged cold path. [Full paired results](#incremental-block-publication-linux-vm). |
 | 2026-11-29 | working tree | Six RPC reads (`getPagesFromNamespace`, `getPagesTreeFromNamespace`, `getBlockProperties`, `getBlockProperty`, `getPreviousSiblingBlock`, `getNextSiblingBlock`) call the existing engine reads; method resolution scans 25 read specs instead of 19 | **Not measured.** Each new read is one existing engine query plus in-memory shaping of its answer (one map over the namespace names, one pass over a block's property lines). The existing reads gain one `NotFound` match on the block lookup and no new query. |
 | 2026-11-20 | working tree | rusqlite 0.41 -> 0.43; the `search_key` SQL function takes `&mut Context`, the signature 0.43 requires | **Not measured.** The function body is unchanged; only the closure's argument type changed, and the bundled SQLite moved with rusqlite. |
 | 2026-11-20 | working tree | `[profile.test] opt-level = 1` in `Cargo.toml`, so `cargo test` builds the workspace and its dependencies at opt-level 1 | **Measured locally (8 vCPU, cold target dir):** test build 15 s -> 35 s, test run 60 s -> 15 s, 54 test binaries pass either way. The run was dominated by five 10,000-level nesting tests at about 15 s each unoptimized. Release builds and `cargo build` are unchanged. |
@@ -830,19 +831,53 @@ remain the dominant cost on the large graph. Small differences are not reliable 
 the initial synthetic 1,000-file run overlapped a workspace build and measured 3.57 → 4.70 s
 total; the table uses the paired repeat without the build.
 
+### Incremental block publication: Linux VM
+
+Same x86_64 Linux 6.8 VM (8-vCPU Intel Xeon, ext4), rustc 1.100.0, release profile.
+Before: `c5a41d1`; after: the block-delta implementation on that baseline. Run
+`mise exec -- cargo run --release -p logseq-graph --example measure_writes -- <logseq/docs@v0.9.2 checkout>`.
+The example builds disposable graphs and reports elapsed engine-call time, not a separate
+lock probe. Median of three timed renames after one warm-up; forward and reverse alternate.
+Docs uses the Markdown files and config from `logseq/docs@v0.9.2` (`8f9f0c4`) plus a one-block
+subject and one new one-block file per referrer. Synthetic keeps 10,000 ten-block files plus
+the subject at every count, changing one block per referring file. Large-page writes use a
+separate synthetic page rich in shared links, tags and CJK tokens, not the earlier private
+graph's largest page. Its working size grows from 6,186 to 6,191 blocks across the warm-up
+and five timed write samples. Cold measures five new indexes on the original 6,186 blocks.
+
+| Operation | Referrers | Before (ms) | After (ms) |
+| --- | ---: | ---: | ---: |
+| Docs rename | 0 | 35.64 | 33.26 |
+| Docs rename | 10 | 46.37 | 43.50 |
+| Docs rename | 1,000 | 773.20 | 762.68 |
+| Docs rename | 10,000 | 7698.69 | 6810.62 |
+| Synthetic rename | 0 | 587.18 | 616.69 |
+| Synthetic rename | 10 | 617.36 | 616.63 |
+| Synthetic rename | 1,000 | 3293.34 | 1476.39 |
+| Synthetic rename | 10,000 | 34425.44 | 8538.48 |
+| Large page: update one block | — | 587.06 | 39.58 |
+| Large page: append one block | — | 589.52 | 39.34 |
+| Large page: cold projection | — | 470.40 | 463.08 |
+
+The docs referrer pages have no sibling blocks to retain; unchanged work on multi-block
+referrers accounts for the larger synthetic improvement. A no-referrer rename has no blocks
+to reuse; do not infer a speedup from the small differences in those rows or the cold row.
+Publication still does a full fresh parse and remints every ephemeral ID when the page bytes change.
+Full replacement is used for new paths (including the renamed subject), changed governing titles
+or journal days, deletions, non-aligning insertions and reparenting. Cold/configuration rebuilds,
+scans and cross-page moves still use full projection.
+
 ## Structural costs
 
 These are not regressions to fix. They are the shape of the design, and a change that moves one of
 them needs an ADR, not a micro-optimisation.
 
-- **A page is replaced as a whole** (ADR-0004). Writing one block re-inserts every block of its page,
-  so every single-block write grows linearly with the page: `append_block` 47 ms at 2686 blocks and
-  150 ms at 6186, `prepend_block_in_page` 145 ms and `set_block_collapsed` 162 ms at 6186. Block-level
-  upserts would fix it and would break the model that makes a page replacement atomic.
-- **Batching is the only mitigation that does not break that model.** `insert_batch` puts N blocks
-  into one replacement: 241 ms for ten blocks against 1516 ms for ten calls, 6.3×. The saving is
-  bounded by the page, not by N — the batch still re-projects every block of the page — so it helps
-  a paste and does nothing for a single keystroke.
+- **A page is published as a whole** (ADR-0004). A write still reparses the observed file,
+  compares the whole page, and refreshes its ephemeral IDs when the bytes change. The incremental
+  writer avoids churning most fact rows and FTS entries, not the O(page) work.
+- **Batching still shares costs across edits.** `insert_batch` puts N blocks into one file replace,
+  reread and index publication. Before incremental writes, this took 241 ms for ten blocks
+  against 1516 ms for ten calls on the 6186-block page.
 - **What a batch commit's per-operation cost is made of.** On the 6192-block page, one extra
   operation in a batch costs **12.9 ms**, and it is not the parse: `PageDocument::parse` of the whole
   page is **0.69 ms**, while `PageFacts::extract` is **5.06 ms** and every operation performs two of
