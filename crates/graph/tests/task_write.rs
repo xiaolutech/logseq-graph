@@ -1,6 +1,7 @@
 //! Lossless task edits across the document, file, and indexed-query boundaries.
 
 use std::fs;
+use std::process::Command;
 use std::sync::Arc;
 
 use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
@@ -312,6 +313,57 @@ fn task_clock_uses_the_configuration_published_by_a_rescan() {
         fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
         "- DOING work\n"
     );
+}
+
+#[test]
+fn hourly_recurrences_advance_by_elapsed_time_across_dst() {
+    const CHILD: &str = "LOGSEQ_GRAPH_HOURLY_DST_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "hourly_recurrences_advance_by_elapsed_time_across_dst",
+            ])
+            .env(CHILD, "1")
+            .env("TZ", "America/New_York")
+            .output()
+            .expect("run the test in New York time");
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/repeated.cljs#L68-L108
+    // https://github.com/google/closure-library/blob/0726fdeb/closure/goog/date/date.js#L1744-L1757
+    let day = JournalDate::new(2025, 3, 9).expect("DST transition day");
+    for (repeater, hour, minute, expected_hour) in [
+        ("+1h", 1, 45, "03"),
+        ("++1h", 1, 45, "03"),
+        (".+2h", 3, 45, "04"),
+    ] {
+        let source = format!("- TODO work\n  SCHEDULED: <{day} Sun 01:30 {repeater}>");
+        let result = PageDocument::parse(&source)
+            .edit_task_text_at(
+                BlockLocator::Path(&[0]),
+                TaskEdit::ToggleDone {
+                    reopen_as: TaskMarker::Todo,
+                },
+                TaskTime::new(day, hour, minute, 0).expect("completion time"),
+                false,
+                true,
+            )
+            .expect("complete recurrence");
+        assert!(
+            result.contains(&format!(
+                "SCHEDULED: <{day} Sun {expected_hour}:30 {repeater}>"
+            )),
+            "{result}"
+        );
+    }
 }
 
 #[test]
