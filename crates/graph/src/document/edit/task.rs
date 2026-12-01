@@ -2,7 +2,7 @@ use super::error::EditError;
 use super::locator::{block_path, block_shapes, facts_of, BlockLocator};
 use super::render::indent_of;
 use crate::document::facts::read_planning_value;
-use crate::document::parser::marker_content_start;
+use crate::document::parser::{marker_content_start, trim_indent, Fence};
 use crate::document::{BlockFacts, PageDocument, PageFacts};
 use crate::domain::{PlanningKind, Priority, TaskEdit, TaskMarker};
 
@@ -98,6 +98,23 @@ impl PageDocument {
         let mut replacement = raw.to_owned();
         if let Some(current) = current {
             replacement.replace_range(start..start + current.as_str().len(), value);
+        } else if Fence::open(trim_indent(&raw[start..])).is_some() {
+            let marker_line = block.own_span().start();
+            if line != marker_line {
+                let marker = self.lines()[marker_line].text();
+                return self.splice_line(marker_line, Some(&format!("{marker} {value} ")));
+            }
+            let indent = &raw[..raw.len() - trim_indent(raw).len()];
+            let continuation = " ".repeat(start - indent.len());
+            let ending = self.lines()[line]
+                .ending()
+                .unwrap_or_else(|| self.line_ending(line));
+            replacement = format!(
+                "{}{value} {}{indent}{continuation}{}",
+                &raw[..start],
+                ending.as_str(),
+                &raw[start..]
+            );
         } else {
             replacement.insert_str(start, &format!("{value} "));
         }
