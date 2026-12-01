@@ -95,13 +95,7 @@ impl PageDocument {
         // The key's written spelling is read back from the line itself, so `ID::` stays `ID::` and
         // whatever whitespace the file put before `::` stays there too.
         let source = lines[property.line()].text();
-        #[expect(
-            clippy::expect_used,
-            reason = "`property` came out of `BlockFacts::properties`, which records a line only \
-                      when its first `::` makes a key, so the line `property.line()` names states \
-                      the separator"
-        )]
-        let separator = source.find("::").expect("a property line states `::`");
+        let separator = property.separator_start(source);
         let line = replace_property_value(&source[..separator], value);
         Ok(self.splice_line(property.line(), Some(&line)))
     }

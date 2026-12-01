@@ -101,21 +101,29 @@ pub(in crate::document) const ID_PROPERTY: &str = "id";
 /// first `::` is a usable key. Logseq's editor writes properties at the top of a block, but the
 /// text is scanned in full: the position is recorded, not enforced, because a property line after
 /// content still states a fact and the block text keeps every line either way.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Eq)]
 pub struct Property {
     line: usize,
     key: String,
     normalized_key: String,
     value: String,
+    bytes_from_separator: usize,
+}
+
+impl PartialEq for Property {
+    fn eq(&self, other: &Self) -> bool {
+        self.line == other.line && self.key == other.key && self.value == other.value
+    }
 }
 
 impl Property {
-    fn new(line: usize, key: &str, value: &str) -> Self {
+    fn new(line: usize, key: &str, value: &str, bytes_from_separator: usize) -> Self {
         Self {
             line,
             key: key.to_owned(),
             normalized_key: normalize_key(key),
             value: value.to_owned(),
+            bytes_from_separator,
         }
     }
 
@@ -123,6 +131,10 @@ impl Property {
     /// [`PageDocument::lines`](crate::document::PageDocument::lines).
     pub fn line(&self) -> usize {
         self.line
+    }
+
+    pub(in crate::document) fn separator_start(&self, source: &str) -> usize {
+        source.len() - self.bytes_from_separator
     }
 
     /// Key as written, without surrounding whitespace.
@@ -219,7 +231,8 @@ pub(super) fn extract_properties<'a>(
 ) -> Vec<Property> {
     VisibleLines::new(lines)
         .filter_map(|(line, text)| {
-            parse_property_line(text).map(|(key, value)| Property::new(line, key, value))
+            let (key, value, separator) = parse_property_line(text)?;
+            Some(Property::new(line, key, value, text.len() - separator))
         })
         .collect()
 }
@@ -242,7 +255,7 @@ pub(super) fn extract_page_properties(document: &PageDocument) -> Vec<Property> 
                     let (key, value) = line.text().split_once(':')?;
                     let key = key.trim();
                     (!key.is_empty() && !key.contains(char::is_whitespace))
-                        .then(|| Property::new(index + 1, key, value.trim()))
+                        .then(|| Property::new(index + 1, key, value.trim(), value.len() + 1))
                 })
                 .collect();
         }
@@ -284,8 +297,9 @@ pub(super) fn lookup<'a>(properties: &'a [Property], key: &str) -> Option<&'a Pr
 /// `]`, or a backtick. Logseq's documented name rule is narrower (a non-digit first character, then
 /// letters, digits, `. * + ! - _ ? $ % & = < >`); rejecting only the characters that make a prose
 /// line look like a property keeps non-ASCII keys such as `股票代码:: 002565` working.
-pub(super) fn parse_property_line(line: &str) -> Option<(&str, &str)> {
+fn parse_property_line(line: &str) -> Option<(&str, &str, usize)> {
     let (key, value) = line.split_once("::")?;
+    let separator = key.len();
     let key = key.trim();
     let mut chars = key.chars();
     let first = chars.next()?;
@@ -296,7 +310,7 @@ pub(super) fn parse_property_line(line: &str) -> Option<(&str, &str)> {
     {
         return None;
     }
-    Some((key, value.trim()))
+    Some((key, value.trim(), separator))
 }
 
 /// The property-key rule, in the one place it is defined: lowercase, `_` folded to `-`.

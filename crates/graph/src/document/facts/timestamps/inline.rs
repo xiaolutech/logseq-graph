@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::{delimited_stamp, parse_timestamp, TaskTimestamp};
+use super::{delimited_stamp, planning, PlanningStamp};
 use crate::document::facts::links::{closing_run, run_length};
 
 #[derive(Clone, Copy)]
@@ -12,14 +12,14 @@ enum Kind {
 
 struct Stamp<'a> {
     kind: Kind,
-    value: Option<TaskTimestamp<'a>>,
+    value: Option<PlanningStamp<'a>>,
     start: usize,
 }
 
 #[derive(Default)]
 pub(super) struct ParagraphTimestamps<'a> {
-    pub(super) scheduled: Option<(TaskTimestamp<'a>, Range<usize>)>,
-    pub(super) deadline: Option<(TaskTimestamp<'a>, Range<usize>)>,
+    pub(super) scheduled: Option<(PlanningStamp<'a>, usize, Range<usize>)>,
+    pub(super) deadline: Option<(PlanningStamp<'a>, usize, Range<usize>)>,
 }
 
 /// Logseq only reads top-level timestamps, and only from a paragraph whose first
@@ -36,6 +36,7 @@ pub(super) fn paragraph_timestamps(mut text: &str) -> Option<ParagraphTimestamps
             let located = stamp.value.map(|value| {
                 (
                     value,
+                    length - text.len(),
                     length - text.len() + stamp.start..length - rest.len(),
                 )
             });
@@ -106,7 +107,7 @@ fn timestamp_atom(text: &str) -> Option<(Stamp<'_>, &str)> {
     if body.contains('\n') {
         return None;
     }
-    let value = parse_timestamp(body)?;
+    let value = planning(body, false)?;
     let start = text.len() - stamp.len();
     Some((Stamp { kind, value, start }, rest))
 }

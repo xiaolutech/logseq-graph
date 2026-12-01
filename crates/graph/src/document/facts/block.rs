@@ -1,3 +1,5 @@
+use std::ops::Range;
+
 use super::super::line::{LineSpan, SourceLine};
 use super::super::parser::{marker_content_start, trim_indent, Block, PageDocument};
 use super::links::{extract_line_links, extract_links, Embed, Links};
@@ -14,6 +16,11 @@ pub struct BlockFacts {
     properties: Vec<Property>,
     timestamps: Option<Box<timestamps::StoredTimestamps>>,
     links: Links,
+}
+
+pub(in crate::document) struct TaskToken {
+    pub(in crate::document) line: usize,
+    pub(in crate::document) bytes: Range<usize>,
 }
 
 impl BlockFacts {
@@ -109,6 +116,49 @@ impl BlockFacts {
 
     pub(in crate::document) const fn first_content_line(&self) -> usize {
         self.text_start
+    }
+
+    pub(in crate::document) fn first_content_column(&self, document: &PageDocument) -> usize {
+        self.source_token(document, 0..0)
+            .map_or(0, |token| token.bytes.start)
+    }
+
+    pub(in crate::document) fn task_marker_source(
+        &self,
+        document: &PageDocument,
+    ) -> Option<TaskToken> {
+        let (_, bytes) = TaskMarker::leading_token(self.text())?;
+        self.source_token(document, bytes)
+    }
+
+    pub(in crate::document) fn priority_source(
+        &self,
+        document: &PageDocument,
+    ) -> Option<TaskToken> {
+        let (_, bytes) = Priority::leading_token(self.text(), self.task_marker())?;
+        self.source_token(document, bytes)
+    }
+
+    fn source_token(&self, document: &PageDocument, bytes: Range<usize>) -> Option<TaskToken> {
+        let mut offset = 0;
+        for (index, content) in self.text().split('\n').enumerate() {
+            let end = offset + content.len();
+            if bytes.start <= end {
+                let line = self.text_start + index;
+                let indent = document
+                    .lines()
+                    .get(line)?
+                    .text()
+                    .len()
+                    .checked_sub(content.len())?;
+                return Some(TaskToken {
+                    line,
+                    bytes: indent + (bytes.start - offset)..indent + (bytes.end - offset),
+                });
+            }
+            offset = end + 1;
+        }
+        None
     }
 
     pub(crate) fn may_have_planning(&self) -> bool {

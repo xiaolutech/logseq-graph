@@ -116,11 +116,15 @@ impl TaskMarker {
     /// `None` covers every text that is not a task: a different first word, a marker in any casing
     /// but uppercase, the marker alone, and a marker followed only by whitespace.
     pub fn leading(text: &str) -> Option<Self> {
+        Self::leading_token(text).map(|(marker, _)| marker)
+    }
+
+    pub(crate) fn leading_token(text: &str) -> Option<(Self, std::ops::Range<usize>)> {
         let (marker, after) = Self::leading_with_end(text)?;
         text[after..]
             .chars()
             .any(|character| !character.is_whitespace())
-            .then_some(marker)
+            .then_some((marker, 0..after))
     }
 
     /// The leading marker and the byte offset just past it, without requiring anything after it.
@@ -207,6 +211,13 @@ impl Priority {
     /// state. Nothing has to follow the group, unlike a task marker, because the group is the whole
     /// priority fact — a block ending in `TODO [#A]` still has one.
     pub fn leading_after(text: &str, task: Option<TaskMarker>) -> Option<Self> {
+        Self::leading_token(text, task).map(|(priority, _)| priority)
+    }
+
+    pub(crate) fn leading_token(
+        text: &str,
+        task: Option<TaskMarker>,
+    ) -> Option<(Self, std::ops::Range<usize>)> {
         let rest = match task {
             Some(expected) => {
                 let (found, end) = TaskMarker::leading_with_end(text)?;
@@ -225,6 +236,10 @@ impl Priority {
         Self::ALL
             .into_iter()
             .find(|priority| priority.as_str().as_bytes()[0].eq_ignore_ascii_case(&letter))
+            .map(|priority| {
+                let start = text.len() - rest.len();
+                (priority, start..start + 4)
+            })
     }
 }
 
