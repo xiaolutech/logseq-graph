@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Edit task priorities that follow a marker on a continuation | **Not measured.** Priority writes locate the source line from the leading whitespace after the marker in the existing block text. No read, projection, or parse pass is added. |
 | 2026-12-01 | working tree | Write task markers above leading code fences | **Not measured.** Task-marker writes check one line for a fence and replace that line with two when needed. No read, projection, or parse pass is added. |
 | 2026-12-01 | working tree | Recognize alternate task markers and add task planning reads and edits | **Not measured.** Planning range filters use an index on timestamp kind and day, and block query results look up two timestamp rows by primary key. Projection maintains the new index only for blocks with planning dates and rebuilds once to recognize the additional marker spellings. Task edits use the existing single-page commit path. |
 | 2026-11-29 | working tree | Align outgoing task, macro, callout and labeled block references with Logseq | **Not measured.** Projection indexes task page refs and labeled UUID refs, skips non-embed macro arguments, and scans callout prose for links. Derived indexes rebuild once for the parser-version bump. |
