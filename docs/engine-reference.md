@@ -153,7 +153,8 @@ Library callers can use `Graph::edit_task` to change a marker or priority, set a
 or complete or reopen a task. `Graph::edit_task_at` accepts a local `TaskTime` for deterministic
 writes. Reopening takes the workflow marker from the caller. Repeating completion follows Logseq
 0.10.9: `+` advances once, `++` advances once unless already in the future, and `.+` advances from
-the written occurrence until it is in the future. Repeating completion resets `DOING` to `TODO`
+the written occurrence until it is in the future. Hourly repeaters advance by elapsed hours in
+the system time zone. Repeating completion resets `DOING` to `TODO`
 or `NOW` to `LATER` and records completion in `:LOGBOOK:`. Ordinary marker edits clock compatible
 workflow transitions when enabled (`:feature/enable-timetracking?`, on by default). Clock timestamps
 include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. Document callers

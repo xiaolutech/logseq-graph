@@ -44,14 +44,4 @@ impl TaskTime {
             + i64::from(self.minute) * 60
             + i64::from(self.second)
     }
-
-    pub(crate) fn checked_add_hours(self, hours: i64) -> Option<Self> {
-        let hour = i64::from(self.hour).checked_add(hours)?;
-        Self::new(
-            self.day.checked_add_days(hour.div_euclid(24))?,
-            hour.rem_euclid(24) as u8,
-            self.minute,
-            self.second,
-        )
-    }
 }
