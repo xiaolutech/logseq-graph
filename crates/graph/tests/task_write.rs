@@ -4,9 +4,10 @@ use std::fs;
 
 use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
 use logseq_graph::domain::{
-    JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome, TaskEdit, TaskMarker,
+    BlockSelector, BlockView, JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome,
+    Read, TaskEdit, TaskMarker,
 };
-use logseq_graph::engine::WriteError;
+use logseq_graph::engine::{Graph, WriteError};
 
 mod support;
 
@@ -115,15 +116,6 @@ fn task_creation_and_planning_insert_preserve_the_missing_final_newline() {
             .into_value();
     }
     let expected = "- TODO item\n  DEADLINE: <2026-08-13 Thu 09:00 +1m>";
-    assert!(matches!(
-        graph.edit_task(
-            result.selector(),
-            TaskEdit::ToggleDone {
-                reopen_as: TaskMarker::Todo
-            }
-        ),
-        Err(WriteError::Edit(EditError::RepeatingTask))
-    ));
     assert!(matches!(
         graph.edit_task(
             result.selector(),
@@ -281,4 +273,180 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
     for block in PageFacts::extract(&page).blocks() {
         assert!(block.clock_entries().is_empty());
     }
+}
+
+type TaskTime = (JournalDate, u8, u8, u8);
+
+trait TaskEditAt {
+    fn edit_task_at(
+        &mut self,
+        selector: &BlockSelector,
+        edit: TaskEdit<'_>,
+        time: TaskTime,
+    ) -> Result<Read<BlockView>, WriteError>;
+}
+
+impl TaskEditAt for Graph {
+    fn edit_task_at(
+        &mut self,
+        selector: &BlockSelector,
+        edit: TaskEdit<'_>,
+        _time: TaskTime,
+    ) -> Result<Read<BlockView>, WriteError> {
+        self.edit_task(selector, edit)
+    }
+}
+
+fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
+    (
+        JournalDate::new(2025, 2, 10).expect("day"),
+        hour,
+        minute,
+        second,
+    )
+}
+
+#[test]
+fn repeating_completion_uses_the_logseq_0109_cadence_and_records_state() {
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/repeated.cljs#L68-L108
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/editor.cljs#L675-L717
+    let cases = [
+        (
+            "DOING",
+            "TODO",
+            "2025-01-31 Fri 23:30 +2h",
+            "2025-02-01 Sat 01:30 +2h",
+        ),
+        ("NOW", "LATER", "2025-01-31 Fri +1m", "2025-02-28 Fri +1m"),
+        ("TODO", "TODO", "2024-02-29 Thu +1y", "2025-02-28 Fri +1y"),
+        (
+            "LATER",
+            "LATER",
+            "2025-02-01 Sat ++2d",
+            "2025-02-03 Mon ++2d",
+        ),
+        ("TODO", "TODO", "2025-02-11 Tue ++1d", "2025-02-11 Tue ++1d"),
+        (
+            "TODO",
+            "TODO",
+            "2025-01-20 Mon 09:00 .+1w",
+            "2025-02-17 Mon 09:00 .+1w",
+        ),
+    ];
+    for (before, after, old, next) in cases {
+        let fixture = TempGraph::new("repeat-task");
+        let path = "pages/work.md";
+        fixture.write("logseq/config.edn", "{:feature/enable-timetracking? false}");
+        fixture.write(path, format!("- {before} recurring\r\n  SCHEDULED: <{old}> DEADLINE: <{old}>\n  note:: untouched\r\n  - child"));
+        let mut graph = fixture.open();
+        let selector = selector_at(&mut graph, "work", 0);
+        graph
+            .edit_task_at(
+                &selector,
+                TaskEdit::ToggleDone {
+                    reopen_as: TaskMarker::Waiting,
+                },
+                task_time(10, 11, 12),
+            )
+            .expect("complete recurrence");
+        assert_eq!(fs::read_to_string(fixture.graph_root().join(path)).expect("read file"), format!("- {after} recurring\r\n  SCHEDULED: <{next}> DEADLINE: <{next}>\n  note:: untouched\r\n  :LOGBOOK:\r\n  * State \"DONE\" from \"{before}\" [2025-02-10 Mon 10:11]\r\n  :END:\r\n  - child"));
+    }
+}
+
+#[test]
+fn logseq_0109_clock_transitions_preserve_the_drawer_and_config() {
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/editor.cljs#L255-L283
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/clock.cljs#L45-L93
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/state.cljs#L599-L601
+    for enabled in [true, false] {
+        let fixture = TempGraph::new("clock-task");
+        let path = "pages/work.md";
+        if !enabled {
+            fixture.write("logseq/config.edn", "{:feature/enable-timetracking? false}");
+        }
+        fixture.write(path, "- TODO work\n  note:: untouched\n  - child");
+        let mut graph = fixture.open();
+        let selector = selector_at(&mut graph, "work", 0);
+        let started = graph
+            .edit_task_at(
+                &selector,
+                TaskEdit::SetMarker(TaskMarker::Doing),
+                task_time(10, 11, 12),
+            )
+            .expect("clock in")
+            .into_value();
+        let drawer = if enabled {
+            "  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 10:11:12]\n  :END:\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+            format!("- DOING work\n  note:: untouched\n{drawer}  - child")
+        );
+        let waiting = graph
+            .edit_task_at(
+                started.selector(),
+                TaskEdit::SetMarker(TaskMarker::Waiting),
+                task_time(10, 20, 0),
+            )
+            .expect("wait")
+            .into_value();
+        let doing = graph
+            .edit_task_at(
+                waiting.selector(),
+                TaskEdit::SetMarker(TaskMarker::Doing),
+                task_time(10, 21, 0),
+            )
+            .expect("resume")
+            .into_value();
+        assert_eq!(
+            fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+            format!("- DOING work\n  note:: untouched\n{drawer}  - child")
+        );
+        graph
+            .edit_task_at(
+                doing.selector(),
+                TaskEdit::ToggleDone {
+                    reopen_as: TaskMarker::Todo,
+                },
+                task_time(11, 13, 15),
+            )
+            .expect("complete");
+        let drawer = if enabled {
+            "  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 10:11:12]--[2025-02-10 Mon 11:13:15] =>  01:02:03\n  :END:\n"
+        } else {
+            ""
+        };
+        assert_eq!(
+            fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+            format!("- DONE work\n  note:: untouched\n{drawer}  - child")
+        );
+    }
+}
+
+#[test]
+fn recurring_completion_closes_the_last_open_clock_even_with_tracking_disabled() {
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/editor.cljs#L687-L703
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/clock.cljs#L45-L93
+    let fixture = TempGraph::new("repeat-clock");
+    let path = "pages/work.md";
+    fixture.write(
+        "logseq/config.edn",
+        "{:feature/enable-timetracking? false :logbook/settings {:with-second-support? false}}",
+    );
+    let source = "- NOW work\n  DEADLINE: <2025-02-01 Sat +1d>\n  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 09:00]\n  :END:";
+    fixture.write(path, source);
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    graph
+        .edit_task_at(
+            &selector,
+            TaskEdit::ToggleDone {
+                reopen_as: TaskMarker::Todo,
+            },
+            task_time(10, 11, 12),
+        )
+        .expect("repeat and close clock");
+    assert_eq!(fs::read_to_string(fixture.graph_root().join(path)).expect("read file"), "- LATER work\n  DEADLINE: <2025-02-02 Sun +1d>\n  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 09:00]--[2025-02-10 Mon 10:11] =>  01:11\n  * State \"DONE\" from \"NOW\" [2025-02-10 Mon 10:11]\n  :END:");
 }
