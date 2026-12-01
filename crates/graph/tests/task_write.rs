@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use logseq_graph::document::{EditError, PageDocument, PageFacts};
+use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
 use logseq_graph::domain::{
     JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome, TaskEdit, TaskMarker,
 };
@@ -138,6 +138,25 @@ fn task_creation_and_planning_insert_preserve_the_missing_final_newline() {
         fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
         expected
     );
+}
+
+#[test]
+fn a_task_marker_preserves_the_fenced_code_and_durable_id() {
+    let source = "- ```rust\r\n  code()\n  ```\r\n  id:: 12345678-1234-1234-1234-123456789abc";
+    let page = PageDocument::parse(source);
+    let original = PageFacts::extract(&page).blocks()[0].durable_id();
+    assert!(original.is_some());
+    let edited = page
+        .edit_task_text(
+            BlockLocator::Path(&[0]),
+            TaskEdit::SetMarker(TaskMarker::Todo),
+        )
+        .expect("add marker without hiding the fence");
+    assert_eq!(
+        PageFacts::extract(&PageDocument::parse(&edited)).blocks()[0].durable_id(),
+        original
+    );
+    assert_eq!(edited, format!("- TODO \r\n  {}", &source[2..]));
 }
 
 #[test]
