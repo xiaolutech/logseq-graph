@@ -472,6 +472,51 @@ fn repeating_completion_uses_the_logseq_0109_cadence_and_records_state() {
 }
 
 #[test]
+fn recurring_completion_edits_only_the_written_timestamp_fields_and_clock_end() {
+    let fixture = TempGraph::new("repeat-source-ranges");
+    let path = "pages/work.md";
+    fixture.write(
+        "logseq/config.edn",
+        "{:logbook/settings {:with-second-support? false}}",
+    );
+    let source = concat!(
+        "- DOING\twork 🐈\r\n",
+        "  html:: <2025-02-10 Mon 09:05 +1d>\n",
+        "  scheduled:\t[ 2025-02-10\tmonday  9:5-10:45\t+01d/2d ]  DEADLINE: <2025-02-10 Mon 09:05 +1d>\r\n",
+        "  :logbook:\n",
+        "  CLOCK:\t[2025-02-10  Mon\t9:05:00]\t \r\n",
+        "  :end:\r\n",
+        "  - child"
+    );
+    fixture.write(path, source);
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    graph
+        .edit_task_at(
+            &selector,
+            TaskEdit::ToggleDone {
+                reopen_as: TaskMarker::Todo,
+            },
+            task_time(10, 11, 12),
+        )
+        .expect("complete both written repeaters and close the clock");
+    let expected = concat!(
+        "- TODO\twork 🐈\r\n",
+        "  html:: <2025-02-10 Mon 09:05 +1d>\n",
+        "  scheduled:\t[ 2025-02-11\tTue  9:5-10:45\t+01d/2d ]  DEADLINE: <2025-02-11 Tue 09:05 +1d>\r\n",
+        "  :logbook:\n",
+        "  CLOCK:\t[2025-02-10  Mon\t9:05:00]--[2025-02-10 Mon 10:11] =>  01:06\t \r\n",
+        "  * State \"DONE\" from \"DOING\" [2025-02-10 Mon 10:11]\r\n",
+        "  :end:\r\n",
+        "  - child"
+    );
+    assert_eq!(
+        fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+        expected
+    );
+}
+
+#[test]
 fn logseq_0109_clock_transitions_preserve_the_drawer_and_config() {
     // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/editor.cljs#L255-L283
     // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/clock.cljs#L45-L93
