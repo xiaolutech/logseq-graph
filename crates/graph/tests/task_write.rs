@@ -484,7 +484,7 @@ fn recurring_completion_edits_only_the_written_timestamp_fields_and_clock_end() 
         "  html:: <2025-02-10 Mon 09:05 +1d>\n",
         "  scheduled:\t[ 2025-02-10\tmonday  9:5-10:45\t+01d/2d ]  DEADLINE: <2025-02-10 Mon 09:05 +1d>\r\n",
         "  :logbook:\n",
-        "  CLOCK:\t[2025-02-10  Mon\t9:05:00]\t \r\n",
+        "  CLOCK:\t[2025-02-10  Mon\t9:05]\t \r\n",
         "  :end:\r\n",
         "  - child"
     );
@@ -505,7 +505,7 @@ fn recurring_completion_edits_only_the_written_timestamp_fields_and_clock_end() 
         "  html:: <2025-02-10 Mon 09:05 +1d>\n",
         "  scheduled:\t[ 2025-02-11\tTue  9:5-10:45\t+01d/2d ]  DEADLINE: <2025-02-11 Tue 09:05 +1d>\r\n",
         "  :logbook:\n",
-        "  CLOCK:\t[2025-02-10  Mon\t9:05:00]--[2025-02-10 Mon 10:11] =>  01:06\t \r\n",
+        "  CLOCK:\t[2025-02-10  Mon\t9:05]--[2025-02-10 Mon 10:11] =>  01:06\t \r\n",
         "  * State \"DONE\" from \"DOING\" [2025-02-10 Mon 10:11]\r\n",
         "  :end:\r\n",
         "  - child"
