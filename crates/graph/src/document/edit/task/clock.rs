@@ -1,4 +1,4 @@
-use super::{Changes, ClockSettings};
+use super::{priority_line, Changes, ClockSettings};
 use crate::document::edit::render::indent_of;
 use crate::document::facts::{clock_entry, consume};
 use crate::document::parser::{marker_content_start, trim_indent, Fence};
@@ -94,6 +94,9 @@ impl PageDocument {
         let title = block.first_content_line();
         let end = block.own_span().end();
         let mut at = title + 1;
+        if let Some(marker) = block.task_marker().filter(|_| block.priority().is_some()) {
+            at = priority_line(block, marker) + 1;
+        }
         if let Some(fence) = block
             .text()
             .lines()

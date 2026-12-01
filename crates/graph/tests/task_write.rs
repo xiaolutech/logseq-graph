@@ -287,6 +287,43 @@ fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
 }
 
 #[test]
+fn clocking_preserves_the_continuation_priority() {
+    let document = PageDocument::parse("- TODO\r\n  \n  [#A] work");
+    let result = document
+        .edit_task_text_at(
+            BlockLocator::Path(&[0]),
+            TaskEdit::SetMarker(TaskMarker::Doing),
+            task_time(10, 11, 12),
+            true,
+            true,
+        )
+        .expect("clock in without displacing the priority");
+    assert_eq!(
+        result,
+        "- DOING\r\n  \n  [#A] work\n  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 10:11:12]\n  :END:"
+    );
+}
+
+#[test]
+fn clocking_with_standalone_closed_keeps_logseq_drawer_order() {
+    // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/drawer.cljs#L41-L66
+    let document = PageDocument::parse("- TODO work\n  CLOSED: [2025-02-09 Sun]");
+    let result = document
+        .edit_task_text_at(
+            BlockLocator::Path(&[0]),
+            TaskEdit::SetMarker(TaskMarker::Doing),
+            task_time(10, 11, 12),
+            true,
+            true,
+        )
+        .expect("clock in with standalone CLOSED");
+    assert_eq!(
+        result,
+        "- DOING work\n  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 10:11:12]\n  :END:\n  CLOSED: [2025-02-09 Sun]"
+    );
+}
+
+#[test]
 fn task_clock_uses_the_configuration_published_by_a_rescan() {
     let fixture = TempGraph::new("task-clock-config-rescan");
     let path = "pages/work.md";
