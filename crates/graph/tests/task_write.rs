@@ -278,21 +278,6 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
 
 #[test]
 fn structured_clock_entries_follow_the_logseq_0109_drawer_probe() {
-    struct ProbeClock<'a> {
-        written: logseq_graph::document::ClockEntry<'a>,
-        start: TaskTime,
-        end: Option<TaskTime>,
-        duration_seconds: Option<u64>,
-    }
-    trait ClockProbe {
-        fn structured_clock_entries(&self) -> Vec<ProbeClock<'_>>;
-    }
-    impl ClockProbe for logseq_graph::document::BlockFacts {
-        fn structured_clock_entries(&self) -> Vec<ProbeClock<'_>> {
-            Vec::new()
-        }
-    }
-
     let source = concat!(
         "- TODO task\r\n",
         "  CLOCK: [2025-02-10 Mon 09:00:10]\n",
@@ -333,8 +318,9 @@ fn structured_clock_entries_follow_the_logseq_0109_drawer_probe() {
     assert_eq!(structured[1].end, None);
     assert_eq!(structured[1].written.duration, None);
     assert_eq!(structured[2].start, task_time(23, 58, 0));
-    let midnight = TaskTime::new(JournalDate::new(2025, 2, 11).expect("day"), 0, 3, 0);
-    assert_eq!(structured[2].end, midnight);
+    let midnight = structured[2].end.expect("clock crosses midnight");
+    assert_eq!(midnight.day(), JournalDate::new(2025, 2, 11).expect("day"));
+    assert_eq!(midnight.time(), (0, 3, 0));
     assert_eq!(structured[2].written.duration, None);
     assert_eq!(structured[3].start, task_time(9, 5, 0));
     assert_eq!(structured[3].end, Some(task_time(10, 11, 0)));

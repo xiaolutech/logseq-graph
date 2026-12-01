@@ -15,12 +15,49 @@ pub struct ClockEntry<'a> {
     pub duration: Option<&'a str>,
 }
 
+/// A LOGBOOK clock with parsed local times and its original text fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StructuredClockEntry<'a> {
+    /// Local start time. Minute-precision timestamps have zero seconds.
+    pub start: TaskTime,
+    /// Local end time, or `None` for a running clock.
+    pub end: Option<TaskTime>,
+    /// End minus start in whole seconds of local civil time, without a time zone.
+    /// `None` for running clocks or when the written end precedes the start.
+    pub duration_seconds: Option<u64>,
+    /// Timestamps and optional duration as written in the drawer.
+    pub written: ClockEntry<'a>,
+}
+
 impl BlockFacts {
     /// Read open and closed clock entries in source order, excluding code, quotes and children.
     pub fn clock_entries(&self) -> Vec<ClockEntry<'_>> {
         self.logbook_entries()
             .filter_map(|entry| match entry {
                 LogbookEntry::Clock(clock) => Some(clock.entry),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Read structured LOGBOOK clocks in source order, without aggregating them.
+    ///
+    /// This reads the same entries as [`Self::clock_entries`]. The computed duration does not
+    /// depend on the optional text after `=>`.
+    pub fn structured_clock_entries(&self) -> Vec<StructuredClockEntry<'_>> {
+        self.logbook_entries()
+            .filter_map(|entry| match entry {
+                LogbookEntry::Clock(clock) => Some(StructuredClockEntry {
+                    start: clock.started,
+                    end: clock.ended,
+                    duration_seconds: clock.ended.and_then(|end| {
+                        u64::try_from(
+                            end.seconds_since_epoch() - clock.started.seconds_since_epoch(),
+                        )
+                        .ok()
+                    }),
+                    written: clock.entry,
+                }),
                 _ => None,
             })
             .collect()
@@ -106,6 +143,7 @@ pub(in crate::document) fn parse_logbook_entry(line: &str) -> Option<LogbookEntr
 pub(in crate::document) struct ParsedClock<'a> {
     pub(in crate::document) entry: ClockEntry<'a>,
     pub(in crate::document) started: TaskTime,
+    ended: Option<TaskTime>,
     pub(in crate::document) start_end: usize,
     pub(in crate::document) seconds: bool,
 }
@@ -113,17 +151,18 @@ pub(in crate::document) struct ParsedClock<'a> {
 fn parse_clock_entry(text: &str, line_len: usize) -> Option<ParsedClock<'_>> {
     let (start, started, seconds, tail) = clock_stamp(text.trim_start())?;
     let start_end = line_len - tail.len();
-    let (end, duration) = if tail.trim().is_empty() {
-        (None, None)
+    let (end, ended, duration) = if tail.trim().is_empty() {
+        (None, None, None)
     } else {
-        let (end, _, _, tail) = clock_stamp(tail.trim_start().strip_prefix("--")?.trim_start())?;
+        let (end, ended, _, tail) =
+            clock_stamp(tail.trim_start().strip_prefix("--")?.trim_start())?;
         let duration = if tail.trim().is_empty() {
             None
         } else {
             let duration = tail.trim_start().strip_prefix("=>")?.trim();
             (!duration.is_empty()).then_some(duration)
         };
-        (Some(end), duration)
+        (Some(end), Some(ended), duration)
     };
     Some(ParsedClock {
         entry: ClockEntry {
@@ -132,6 +171,7 @@ fn parse_clock_entry(text: &str, line_len: usize) -> Option<ParsedClock<'_>> {
             duration,
         },
         started,
+        ended,
         start_end,
         seconds,
     })

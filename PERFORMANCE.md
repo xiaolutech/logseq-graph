@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Expose structured LOGBOOK clocks and duration in seconds | **Not measured.** The new accessor runs on demand for one block. It reuses the parsed clock endpoints and subtracts them only for closed clocks. No new work in graph projection, queries, or writes beyond carrying the parsed end in the existing logbook parser. |
 | 2026-12-01 | working tree | Share source ranges for task metadata and property edits | **Not measured.** No dedicated benchmark was run. Planning timestamps and properties retain offsets from their existing extraction passes; marker and priority ranges are mapped to source only for writes. Logbook access remains on demand; drawer discovery is shared and readers walk visible entries inside closed drawers. |
 | 2026-12-01 | working tree | Expose completed task state timestamps from the existing LOGBOOK drawer parser | **Not measured.** The new accessor scans one block only when explicitly called and uses the same drawer and timestamp scan as the existing clock accessor; normal graph scans, reads, writes and projections do not call it. |
 | 2026-12-01 | working tree | Keep continuation-line task priorities ahead of new logbooks | **Not measured.** Drawer placement counts line breaks in the leading whitespace after the task marker when a priority is present. No read, parse, or projection pass is added. |

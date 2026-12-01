@@ -15,7 +15,8 @@ pub(crate) use facts::normalized_property_key;
 pub(crate) use facts::RenameDocument;
 pub use facts::{
     extract_block_refs, extract_page_refs, extract_tags, BlockFacts, BlockTimestamps, ClockEntry,
-    Embed, Links, PageFacts, Property, PropertyFacts, PropertyRules, PropertyValue, TaskTimestamp,
+    Embed, Links, PageFacts, Property, PropertyFacts, PropertyRules, PropertyValue,
+    StructuredClockEntry, TaskTimestamp,
 };
 pub use line::{LineEnding, LineSpan, SourceLine};
 pub use parser::{parse, Block, PageDocument};

@@ -26,6 +26,16 @@ impl TaskTime {
         }
     }
 
+    /// The local calendar date.
+    pub const fn day(self) -> JournalDate {
+        self.day
+    }
+
+    /// The local hour, minute, and second, in that order.
+    pub const fn time(self) -> (u8, u8, u8) {
+        (self.hour, self.minute, self.second)
+    }
+
     pub(crate) fn date_stamp(self) -> String {
         format!("{} {}", self.day, WEEKDAYS[self.day.weekday()])
     }
