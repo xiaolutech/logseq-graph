@@ -276,6 +276,27 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
     }
 }
 
+#[test]
+fn completion_stamps_come_only_from_closed_logbook_drawers() {
+    let page = PageDocument::parse(concat!(
+        "- DONE target\n",
+        "  * State \"DONE\" from \"DOING\" [2026-08-13 Thu 09:30]\n",
+        "  :LOGBOOK:\n",
+        "  * State \"DONE\" from \"DOING\" [2026-08-13 Thu 10:30]\n",
+        "  * State \"DOING\" from \"TODO\" [2026-08-13 Thu 11:30]\n",
+        "  * State \"DONE\" from \"NOW\" [2026-08-13 Thu 12:30:10]\n",
+        "  * State \"DONE\" from \"DOING\" [2026-08-13 Thu 99:30]\n",
+        "  :END:\n",
+        "  :LOGBOOK:\n",
+        "  * State \"DONE\" from \"NOW\" [2026-08-13 Thu 13:30]\n",
+    ));
+    let facts = PageFacts::extract(&page);
+    assert_eq!(
+        facts.blocks()[0].completion_stamps(),
+        ["2026-08-13 Thu 10:30", "2026-08-13 Thu 12:30:10"]
+    );
+}
+
 fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
     TaskTime::new(
         JournalDate::new(2025, 2, 10).expect("day"),

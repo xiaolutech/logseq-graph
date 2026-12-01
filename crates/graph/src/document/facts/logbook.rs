@@ -15,6 +15,16 @@ pub struct ClockEntry<'a> {
 impl BlockFacts {
     /// Read open and closed clock entries in source order, excluding code, quotes and children.
     pub fn clock_entries(&self) -> Vec<ClockEntry<'_>> {
+        self.logbook_entries(clock_entry)
+    }
+
+    /// Read the local timestamps of `State "DONE"` entries in closed LOGBOOK drawers.
+    /// Timestamps are returned without square brackets, in source order.
+    pub fn completion_stamps(&self) -> Vec<&str> {
+        self.logbook_entries(completion_stamp)
+    }
+
+    fn logbook_entries<'a, T>(&'a self, parse: fn(&'a str) -> Option<T>) -> Vec<T> {
         let mut entries = Vec::new();
         let mut pending = Vec::new();
         let mut in_logbook = false;
@@ -33,13 +43,21 @@ impl BlockFacts {
                 }
                 in_logbook = false;
             } else if in_logbook {
-                if let Some(entry) = clock_entry(line) {
+                if let Some(entry) = parse(line) {
                     pending.push(entry);
                 }
             }
         }
         entries
     }
+}
+
+fn completion_stamp(line: &str) -> Option<&str> {
+    let (previous, tail) = line
+        .strip_prefix("* State \"DONE\" from \"")?
+        .split_once('"')?;
+    let (stamp, tail) = clock_stamp(tail.trim_start())?;
+    (!previous.is_empty() && tail.trim().is_empty()).then_some(stamp)
 }
 
 pub(in crate::document) fn clock_entry(line: &str) -> Option<ClockEntry<'_>> {

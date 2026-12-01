@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Expose completed task state timestamps from the existing LOGBOOK drawer parser | **Not measured.** The new accessor scans one block only when explicitly called and uses the same drawer and timestamp scan as the existing clock accessor; normal graph scans, reads, writes and projections do not call it. |
 | 2026-12-01 | working tree | Keep continuation-line task priorities ahead of new logbooks | **Not measured.** Drawer placement counts line breaks in the leading whitespace after the task marker when a priority is present. No read, parse, or projection pass is added. |
 | 2026-12-01 | working tree | Advance hourly task repeats across daylight saving changes | **Not measured.** Hourly repeats use the system time zone to advance by elapsed hours. Advancement still uses a constant number of calculations regardless of the number of missed hourly occurrences. |
 | 2026-12-01 | working tree | Read task clock settings from the write's current source | **Not measured.** The write reads the same two configuration flags after acquiring its existing lock; no scan, parse, or index query is added. |
