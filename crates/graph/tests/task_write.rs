@@ -277,6 +277,73 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
 }
 
 #[test]
+fn structured_clock_entries_follow_the_logseq_0109_drawer_probe() {
+    struct ProbeClock<'a> {
+        written: logseq_graph::document::ClockEntry<'a>,
+        start: TaskTime,
+        end: Option<TaskTime>,
+        duration_seconds: Option<u64>,
+    }
+    trait ClockProbe {
+        fn structured_clock_entries(&self) -> Vec<ProbeClock<'_>>;
+    }
+    impl ClockProbe for logseq_graph::document::BlockFacts {
+        fn structured_clock_entries(&self) -> Vec<ProbeClock<'_>> {
+            Vec::new()
+        }
+    }
+
+    let source = concat!(
+        "- TODO task\r\n",
+        "  CLOCK: [2025-02-10 Mon 09:00:10]\n",
+        "  :LOGBOOK:\r\n",
+        "  CLOCK: [2025-02-10 Mon 09:00:10]--[2025-02-10 Mon 10:11:12] =>  00:00:30\n",
+        "  CLOCK: [2025-02-10 Mon 09:00:10]\r\n",
+        "  CLOCK: [2025-02-10 Mon 23:58]--[2025-02-11 Tue 00:03]\r\n",
+        "  CLOCK:\t[2025-02-10  Mon\t9:05]  --  [2025-02-10 Mon 10:11]  => \t01:06  \n",
+        "  CLOCK: [2025-02-10 Mon 99:00]\n",
+        "  * State \"DONE\" from \"DOING\" [2025-02-10 Mon 10:11]\n",
+        "  CLOCK: [2025-02-10 Mon 10:11]--[2025-02-10 Mon 09:05] => 01:06\n",
+        "  :END:\n",
+        "  :LOGBOOK:\n",
+        "  CLOCK: [2025-02-10 Mon 09:00:10]\n",
+    );
+    let facts = PageFacts::extract(&PageDocument::parse(source));
+    let block = &facts.blocks()[0];
+    let structured = block.structured_clock_entries();
+    assert_eq!(structured.len(), 5);
+    assert_eq!(
+        structured
+            .iter()
+            .map(|entry| entry.written)
+            .collect::<Vec<_>>(),
+        block.clock_entries()
+    );
+    assert_eq!(
+        structured
+            .iter()
+            .map(|entry| entry.duration_seconds)
+            .collect::<Vec<_>>(),
+        [Some(4262), None, Some(300), Some(3960), None]
+    );
+    assert_eq!(structured[0].start, task_time(9, 0, 10));
+    assert_eq!(structured[0].end, Some(task_time(10, 11, 12)));
+    assert_eq!(structured[0].written.duration, Some("00:00:30"));
+    assert_eq!(structured[1].start, task_time(9, 0, 10));
+    assert_eq!(structured[1].end, None);
+    assert_eq!(structured[1].written.duration, None);
+    assert_eq!(structured[2].start, task_time(23, 58, 0));
+    let midnight = TaskTime::new(JournalDate::new(2025, 2, 11).expect("day"), 0, 3, 0);
+    assert_eq!(structured[2].end, midnight);
+    assert_eq!(structured[2].written.duration, None);
+    assert_eq!(structured[3].start, task_time(9, 5, 0));
+    assert_eq!(structured[3].end, Some(task_time(10, 11, 0)));
+    assert_eq!(structured[3].written.start, "2025-02-10  Mon\t9:05");
+    assert_eq!(structured[4].end, Some(task_time(9, 5, 0)));
+    assert_eq!(block.completion_stamps(), ["2025-02-10 Mon 10:11"]);
+}
+
+#[test]
 fn completion_stamps_come_only_from_closed_logbook_drawers() {
     let page = PageDocument::parse(concat!(
         "- DONE target\n",
