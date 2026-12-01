@@ -8,6 +8,7 @@ use crate::document::{BlockLocator, PageDocument};
 use crate::domain::{BlockSelector, BlockView, JournalDate, Read, ReadMeta, TaskEdit, TaskTime};
 use crate::engine::snapshot::{collapsed_value, COLLAPSED_PROPERTY};
 use crate::engine::Graph;
+use crate::source::GraphSource;
 
 impl Graph {
     /// Set the block's `collapsed::` property to `collapsed`, and answer the block as the
@@ -119,7 +120,7 @@ impl Graph {
         selector: &BlockSelector,
         text: &str,
     ) -> Result<Read<BlockView>, WriteError> {
-        self.write_block_content(selector, |document, locator| {
+        self.write_block_content(selector, |document, locator, _| {
             Ok(document.update_block_text(locator, text)?)
         })
     }
@@ -156,8 +157,8 @@ impl Graph {
         edit: TaskEdit<'_>,
         now: TaskTime,
     ) -> Result<Read<BlockView>, WriteError> {
-        let (tracking, seconds) = self.source.task_clock_settings();
-        self.write_block_content(selector, |document, locator| {
+        self.write_block_content(selector, |document, locator, source| {
+            let (tracking, seconds) = source.task_clock_settings();
             Ok(document.edit_task_text_at(locator, edit, now, tracking, seconds)?)
         })
     }
@@ -165,7 +166,7 @@ impl Graph {
     fn write_block_content(
         &mut self,
         selector: &BlockSelector,
-        edit: impl FnOnce(&PageDocument, BlockLocator<'_>) -> Result<String, WriteError>,
+        edit: impl FnOnce(&PageDocument, BlockLocator<'_>, &GraphSource) -> Result<String, WriteError>,
     ) -> Result<Read<BlockView>, WriteError> {
         // Step 1: serialise with every other writer of this graph before anything is observed.
         let _lock = self.begin_selector_write(&[selector])?;
@@ -189,7 +190,11 @@ impl Graph {
         // is stated in the bytes the edit reads.
         let original = file.read_text()?;
         check_ephemeral_freshness(file.name(), &original, target.page_fingerprint())?;
-        let candidate = edit(&PageDocument::parse(&original), target.locator())?;
+        let candidate = edit(
+            &PageDocument::parse(&original),
+            target.locator(),
+            &self.source,
+        )?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
         let committed = self.commit_page_edit(&file, candidate)?;
