@@ -16,6 +16,63 @@ mod support;
 
 use support::TempGraph;
 
+#[test]
+fn task_planning_ranges_match_written_dates_on_pages_and_journals() {
+    let fixture = TempGraph::new("task-planning-ranges");
+    fixture.write(
+        "pages/work.md",
+        concat!(
+            "- parent\n",
+            "  - TODO [#A] nested\n",
+            "    SCHEDULED: <2026-08-13 Thu 09:30 .+1d> DEADLINE: <2026-08-17 Mon ++1w>\n",
+            "  - TODO [#B] beside\n",
+            "    SCHEDULED: <2026-08-13 Thu>\n",
+            "- WAIT on an answer\n",
+            "- CANCELLED with two letters\n",
+            "- IN-PROGRESS existing work\n",
+            "- > TODO quoted\n",
+        ),
+    );
+    fixture.write(
+        "journals/2026_08_14.md",
+        "- DOING [#A] journal\n  DEADLINE: <2026-08-14 Fri +1m>\n",
+    );
+    let mut graph = fixture.open();
+    // These are distinct heading markers in mldoc 1.5.7 (Logseq 0.10.9).
+    for (marker, preorder) in [("WAIT", 3), ("CANCELLED", 4), ("IN-PROGRESS", 5)] {
+        let matching = blocks(&mut graph, &format!("(task {marker})"), 10);
+        assert_eq!(matching.len(), 1);
+        assert_eq!(matching[0].preorder(), preorder);
+        assert_eq!(matching[0].task_marker().expect("task").as_str(), marker);
+    }
+    let scheduled = blocks(
+        &mut graph,
+        "(task TODO DOING) (priority A) (between scheduled tomorrow today)",
+        10,
+    );
+    assert_eq!(scheduled.len(), 1);
+    assert_eq!((scheduled[0].page(), scheduled[0].depth()), ("work", 1));
+    assert_eq!(
+        blocks(
+            &mut graph,
+            "(task TODO DOING) (between deadline tomorrow +4d)",
+            10
+        )
+        .len(),
+        2
+    );
+    assert_eq!(
+        blocks(
+            &mut graph,
+            "(journal) (between deadline tomorrow tomorrow)",
+            10
+        )
+        .len(),
+        1
+    );
+    assert!(blocks(&mut graph, "(between scheduled tomorrow +4d)", 10).is_empty());
+}
+
 /// The day every relative date in these tests counts from.
 fn today() -> JournalDate {
     JournalDate::new(2026, 8, 13).expect("a day of the calendar")
