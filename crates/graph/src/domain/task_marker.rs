@@ -242,6 +242,13 @@ pub enum TaskEdit<'a> {
         /// For example, `<2026-08-13 Thu 09:30 .+1d>`; the label is not included.
         timestamp: &'a str,
     },
+    /// Change the calendar day without replacing a written time, time range, or repeater.
+    SetPlanningDay {
+        /// The field to edit.
+        kind: super::PlanningKind,
+        /// New day, or `None` to remove this planning field.
+        day: Option<super::JournalDate>,
+    },
     /// Complete a non-repeating task, or reopen a done task with the caller's workflow marker.
     ToggleDone {
         /// Marker to restore when the current marker is `DONE`.

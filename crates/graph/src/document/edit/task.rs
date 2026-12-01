@@ -4,7 +4,7 @@ use super::render::indent_of;
 use crate::document::facts::read_planning_value;
 use crate::document::parser::{marker_content_start, trim_indent, Fence};
 use crate::document::{BlockFacts, PageDocument, PageFacts};
-use crate::domain::{PlanningKind, Priority, TaskEdit, TaskMarker};
+use crate::domain::{JournalDate, PlanningKind, Priority, TaskEdit, TaskMarker};
 
 impl PageDocument {
     /// Apply a task edit to one block, preserving the original source outside the edited tokens.
@@ -30,6 +30,7 @@ impl PageDocument {
         let mut marker = block.task_marker();
         let mut priority = block.priority();
         let mut planning = block.timestamps();
+        let replacement;
         let source = match edit {
             TaskEdit::SetMarker(value) => {
                 let next = self.replace_task_marker(block, marker, value);
@@ -51,6 +52,27 @@ impl PageDocument {
                     PlanningKind::Deadline => planning.deadline = Some(value),
                 }
                 self.replace_task_planning(block, kind, timestamp)?
+            }
+            TaskEdit::SetPlanningDay { kind, day } => {
+                marker.ok_or(EditError::NotATask)?;
+                replacement = day
+                    .map(|day| self.planning_day_literal(block, kind, day))
+                    .transpose()?;
+                let parsed = replacement
+                    .as_deref()
+                    .map(|literal| {
+                        read_planning_value(literal).ok_or(EditError::InvalidPlanningTimestamp)
+                    })
+                    .transpose()?;
+                match kind {
+                    PlanningKind::Scheduled => planning.scheduled = parsed,
+                    PlanningKind::Deadline => planning.deadline = parsed,
+                }
+                if let Some(literal) = &replacement {
+                    self.replace_task_planning(block, kind, literal)?
+                } else {
+                    self.clear_task_planning(block, kind)?
+                }
             }
             TaskEdit::ToggleDone { reopen_as } => {
                 let before = marker.ok_or(EditError::NotATask)?;
@@ -83,6 +105,84 @@ impl PageDocument {
             return Err(EditError::InvalidTaskEdit);
         }
         Ok(source)
+    }
+
+    fn planning_day_literal(
+        &self,
+        block: &BlockFacts,
+        kind: PlanningKind,
+        day: JournalDate,
+    ) -> Result<String, EditError> {
+        let weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.weekday()];
+        let Some(source) = block.timestamp_source(kind) else {
+            return Ok(format!("<{day} {weekday}>"));
+        };
+        let literal = &self.lines()[source.line].text()[source.bytes.clone()];
+        let (open, tokens) = literal.split_at(1);
+        let inside = &tokens[..tokens.len() - 1];
+        let mut parts = inside.split_ascii_whitespace();
+        let old_day = parts.next().ok_or(EditError::InvalidPlanningTimestamp)?;
+        let old_weekday = parts.next().ok_or(EditError::InvalidPlanningTimestamp)?;
+        let after_day = inside
+            .trim_start_matches(|ch: char| ch.is_ascii_whitespace())
+            .strip_prefix(old_day)
+            .ok_or(EditError::InvalidPlanningTimestamp)?;
+        let after_weekday = after_day
+            .trim_start_matches(|ch: char| ch.is_ascii_whitespace())
+            .strip_prefix(old_weekday)
+            .ok_or(EditError::InvalidPlanningTimestamp)?;
+        let leading = inside.len() - after_day.len() - old_day.len();
+        if old_day == day.to_string() {
+            return Ok(literal.to_owned());
+        }
+        let gap = after_day.len() - after_weekday.len() - old_weekday.len();
+        Ok(format!(
+            "{open}{}{day}{}{weekday}{after_weekday}{}",
+            &inside[..leading],
+            &after_day[..gap],
+            &literal[literal.len() - 1..],
+        ))
+    }
+
+    fn clear_task_planning(
+        &self,
+        block: &BlockFacts,
+        kind: PlanningKind,
+    ) -> Result<String, EditError> {
+        let Some(source) = block.timestamp_source(kind) else {
+            return Ok(self.to_source());
+        };
+        let label = match kind {
+            PlanningKind::Scheduled => "SCHEDULED:",
+            PlanningKind::Deadline => "DEADLINE:",
+        };
+        let raw = self.lines()[source.line].text();
+        let before = raw[..source.bytes.start].trim_end_matches([' ', '\t']);
+        let start = before.len().saturating_sub(label.len());
+        if !before
+            .get(start..)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(label))
+        {
+            return Err(EditError::InvalidPlanningTimestamp);
+        }
+        let head = &before[..start];
+        let tail = &raw[source.bytes.end..];
+        let (head, tail) = if head.trim().is_empty() {
+            (head, tail.trim_start_matches([' ', '\t']))
+        } else {
+            (head.trim_end_matches([' ', '\t']), tail)
+        };
+        if !head.trim().is_empty() || !tail.trim().is_empty() {
+            return Ok(self.splice_line(source.line, Some(&format!("{head}{tail}"))));
+        }
+        let mut edited = self.splice_line(source.line, None);
+        if source.line + 1 == self.lines().len() && self.lines()[source.line].ending().is_none() {
+            let ending = self.lines()[source.line - 1]
+                .ending()
+                .map_or(0, |ending| ending.as_str().len());
+            edited.truncate(edited.len() - ending);
+        }
+        Ok(edited)
     }
 
     fn replace_task_marker(

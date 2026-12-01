@@ -141,6 +141,94 @@ fn task_creation_and_planning_insert_preserve_the_missing_final_newline() {
 }
 
 #[test]
+fn planning_day_preserves_the_written_range_repeater_and_other_field() {
+    let fixture = TempGraph::new("task-planning-day");
+    let path = "pages/work.md";
+    let original = concat!(
+        "- TODO item\r\n",
+        "  owner:: Studio\n",
+        "  scheduled:  [2026-08-13  Thu 09:30-10:45 .+1d] DEADLINE: <2026-08-17 Mon>\r\n",
+        "  :LOGBOOK:\r\n",
+        "  CLOCK: [2026-08-13 Thu 09:30]\r\n",
+        "  :END:\r\n",
+        "  - child"
+    );
+    fixture.write(path, original);
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    let moved = graph
+        .edit_task(
+            &selector,
+            TaskEdit::SetPlanningDay {
+                kind: PlanningKind::Scheduled,
+                day: JournalDate::new(2027, 3, 5),
+            },
+        )
+        .expect("move scheduled day")
+        .into_value();
+    let read = || fs::read_to_string(fixture.graph_root().join(path)).expect("read file");
+    let moved_source = original.replace("2026-08-13  Thu", "2027-03-05  Fri");
+    assert_eq!(read(), moved_source);
+    let cleared = graph
+        .edit_task(
+            moved.selector(),
+            TaskEdit::SetPlanningDay {
+                kind: PlanningKind::Scheduled,
+                day: None,
+            },
+        )
+        .expect("clear only scheduled")
+        .into_value();
+    let cleared_source =
+        moved_source.replace("scheduled:  [2027-03-05  Fri 09:30-10:45 .+1d] ", "");
+    assert_eq!(read(), cleared_source);
+    graph
+        .edit_task(
+            cleared.selector(),
+            TaskEdit::SetPlanningDay {
+                kind: PlanningKind::Deadline,
+                day: None,
+            },
+        )
+        .expect("clear standalone deadline");
+    assert_eq!(
+        read(),
+        cleared_source.replace("  DEADLINE: <2026-08-17 Mon>\r\n", "")
+    );
+}
+
+#[test]
+fn planning_day_can_insert_and_clear_at_end_without_adding_a_newline() {
+    let fixture = TempGraph::new("task-planning-day-eof");
+    let path = "pages/work.md";
+    fixture.write(path, "- TODO item");
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    let dated = graph
+        .edit_task(
+            &selector,
+            TaskEdit::SetPlanningDay {
+                kind: PlanningKind::Deadline,
+                day: JournalDate::new(2028, 2, 29),
+            },
+        )
+        .expect("insert deadline")
+        .into_value();
+    let read = || fs::read_to_string(fixture.graph_root().join(path)).expect("read file");
+    assert_eq!(read(), "- TODO item\n  DEADLINE: <2028-02-29 Tue>");
+    graph
+        .edit_task(
+            dated.selector(),
+            TaskEdit::SetPlanningDay {
+                kind: PlanningKind::Deadline,
+                day: None,
+            },
+        )
+        .expect("remove deadline");
+    assert_eq!(read(), "- TODO item");
+}
+
+#[test]
 fn a_task_marker_preserves_the_fenced_code_and_durable_id() {
     let source = "- ```rust\r\n  code()\n  ```\r\n  id:: 12345678-1234-1234-1234-123456789abc";
     let page = PageDocument::parse(source);
