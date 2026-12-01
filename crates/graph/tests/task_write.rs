@@ -1,12 +1,13 @@
 //! Lossless task edits across the document, file, and indexed-query boundaries.
 
 use std::fs;
+use std::sync::Arc;
 
 use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
 use logseq_graph::domain::{
     JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome, TaskEdit, TaskMarker, TaskTime,
 };
-use logseq_graph::engine::WriteError;
+use logseq_graph::engine::{Graph, OpenOptions, ScanState, WriteError};
 
 mod support;
 
@@ -282,6 +283,35 @@ fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
         second,
     )
     .expect("local time")
+}
+
+#[test]
+fn task_clock_uses_the_configuration_published_by_a_rescan() {
+    let fixture = TempGraph::new("task-clock-config-rescan");
+    let path = "pages/work.md";
+    fixture.write(path, "- TODO work\n");
+    let state = Arc::new(ScanState::new());
+    let mut scanner =
+        Graph::open(fixture.options().with_scan_state(Arc::clone(&state))).expect("scanner");
+    let mut writer = Graph::open(
+        OpenOptions::new(fixture.graph_root(), fixture.root().join("writer.db"))
+            .with_scan_state(state),
+    )
+    .expect("writer");
+    let selector = selector_at(&mut writer, "work", 0);
+    fixture.write_config("{:feature/enable-timetracking? false}");
+    scanner.rescan().expect("publish clock configuration");
+    writer
+        .edit_task_at(
+            &selector,
+            TaskEdit::SetMarker(TaskMarker::Doing),
+            task_time(10, 11, 12),
+        )
+        .expect("write marker with the published clock configuration");
+    assert_eq!(
+        fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+        "- DOING work\n"
+    );
 }
 
 #[test]
