@@ -771,11 +771,8 @@ pub(super) fn write_prepared_page(
     let name_key = page_name_key(name);
     let relative_path = baseline::path_key(relative_path)?;
     let reusable = match tx
-        .query_row(
-            "SELECT id FROM pages WHERE relative_path = ?1",
-            [&relative_path],
-            |row| row.get(0),
-        )
+        .prepare_cached("SELECT id FROM pages WHERE relative_path = ?1")?
+        .query_row([&relative_path], |row| row.get(0))
         .optional()?
     {
         Some(existing) => {
@@ -797,20 +794,20 @@ pub(super) fn write_prepared_page(
         value: relative_path.clone(),
     })?;
 
-    tx.execute(
+    tx.prepare_cached(
         "INSERT INTO pages (name, name_key, kind, journal_date, relative_path, block_count,
                             revision)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        params![
-            name,
-            name_key,
-            kind.as_str(),
-            journal_date.map(|date| date.to_string()),
-            relative_path,
-            page.block_count(),
-            revision,
-        ],
-    )?;
+    )?
+    .execute(params![
+        name,
+        name_key,
+        kind.as_str(),
+        journal_date.map(|date| date.to_string()),
+        relative_path,
+        page.block_count(),
+        revision,
+    ])?;
     let page_id = tx.last_insert_rowid();
     write_properties(tx, page_id, page.properties(), PAGE_PROPERTY_INSERTS)?;
     super::identity::write_claims(tx, page_id, name, page)?;
@@ -883,30 +880,30 @@ fn insert_block(
     heading_level: Option<u8>,
     ephemeral_id: Option<EphemeralId>,
 ) -> Result<i64, IndexError> {
+    let mut insert = tx.prepare_cached(
+        "INSERT INTO blocks (page_id, parent_id, preorder, depth, sibling_index,
+                             marker_kind, heading_level, text, durable_id, ephemeral_id,
+                             task_marker, priority)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+    )?;
     let mut ephemeral_id = ephemeral_id;
     let mut minted_once = false;
     loop {
         let stored = ephemeral_id.as_ref().map(EphemeralId::as_str);
-        let inserted = tx.execute(
-            "INSERT INTO blocks (page_id, parent_id, preorder, depth, sibling_index,
-                                 marker_kind, heading_level, text, durable_id, ephemeral_id,
-                                 task_marker, priority)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-            params![
-                page_id,
-                parent_id,
-                block.preorder,
-                block.depth,
-                block.sibling_index,
-                marker_kind,
-                heading_level,
-                block.text,
-                block.durable_id.as_ref().map(BlockId::as_str),
-                stored,
-                block.task_marker.map(TaskMarker::as_str),
-                block.priority.map(Priority::as_str),
-            ],
-        );
+        let inserted = insert.execute(params![
+            page_id,
+            parent_id,
+            block.preorder,
+            block.depth,
+            block.sibling_index,
+            marker_kind,
+            heading_level,
+            block.text,
+            block.durable_id.as_ref().map(BlockId::as_str),
+            stored,
+            block.task_marker.map(TaskMarker::as_str),
+            block.priority.map(Priority::as_str),
+        ]);
         match inserted {
             Ok(_rows) => return Ok(tx.last_insert_rowid()),
             Err(error) if !minted_once && stored.is_some() && is_unique_violation(&error) => {

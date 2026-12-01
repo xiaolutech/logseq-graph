@@ -157,6 +157,39 @@ mod tests {
     }
 
     #[test]
+    fn a_batch_indexes_children_under_their_own_pages_and_advances_each_revision() {
+        let mut index = Index::open_in_memory().expect("index");
+        let before = index.metadata().expect("metadata").revision();
+        index
+            .commit_scan(
+                "config",
+                false,
+                &[],
+                &[
+                    page("alpha", "- TODO parent\n\t- DONE searchable child\n"),
+                    page("beta", "- searchable root\n"),
+                ],
+            )
+            .expect("initial batch");
+
+        let alpha = index.page_tree("alpha").expect("tree").expect("alpha");
+        let beta = index.page_tree("beta").expect("tree").expect("beta");
+        assert_eq!(alpha.page().revision(), before + 1);
+        assert_eq!(beta.page().revision(), before + 2);
+        assert_eq!(index.metadata().expect("metadata").revision(), before + 2);
+        assert_eq!(alpha.blocks()[0].children()[0].preorder(), 1);
+        assert!(beta.blocks()[0].children().is_empty());
+
+        let hits = index.search("searchable", 10).expect("search");
+        let mut locations: Vec<_> = hits
+            .iter()
+            .map(|hit| (hit.page(), hit.preorder()))
+            .collect();
+        locations.sort_unstable();
+        assert_eq!(locations, [("alpha", 1), ("beta", 0)]);
+    }
+
+    #[test]
     fn a_late_failure_rolls_back_earlier_pages_and_the_configuration() {
         let mut index = Index::open_in_memory().expect("index");
         index

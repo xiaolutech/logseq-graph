@@ -228,19 +228,18 @@ pub(super) fn read_metadata(conn: &Connection) -> Result<GraphMetadata, IndexErr
 
 fn read_stored(conn: &Connection) -> Result<Option<StoredMetadata>, IndexError> {
     let stored = conn
-        .query_row(
+        .prepare_cached(
             "SELECT instance_id, schema_version, parser_version, revision
                FROM graph WHERE id = 1",
-            [],
-            |row| {
-                Ok(StoredMetadata {
-                    instance_id: row.get(0)?,
-                    schema_version: row.get(1)?,
-                    parser_version: row.get(2)?,
-                    revision: row.get(3)?,
-                })
-            },
-        )
+        )?
+        .query_row([], |row| {
+            Ok(StoredMetadata {
+                instance_id: row.get(0)?,
+                schema_version: row.get(1)?,
+                parser_version: row.get(2)?,
+                revision: row.get(3)?,
+            })
+        })
         .optional()?;
     Ok(stored)
 }

@@ -126,7 +126,8 @@ impl Index {
 pub(crate) fn advance_revision(tx: &Transaction<'_>) -> Result<GraphMetadata, IndexError> {
     let current = schema::read_metadata(tx)?;
     let revision = current.revision() + 1;
-    tx.execute("UPDATE graph SET revision = ?1 WHERE id = 1", [revision])?;
+    tx.prepare_cached("UPDATE graph SET revision = ?1 WHERE id = 1")?
+        .execute([revision])?;
     Ok(GraphMetadata::new(
         current.instance_id().to_owned(),
         revision,

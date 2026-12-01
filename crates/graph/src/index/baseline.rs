@@ -61,18 +61,17 @@ pub(super) fn read(
 ) -> Result<Option<FileBaseline>, IndexError> {
     let key = path_key(relative_path)?;
     let row = conn
-        .query_row(
+        .prepare_cached(
             "SELECT size, modified_ns, content_hash
                FROM file_baseline WHERE relative_path = ?1",
-            [&key],
-            |row| {
-                Ok((
-                    row.get::<_, u64>(0)?,
-                    row.get::<_, Option<i64>>(1)?,
-                    row.get::<_, i64>(2)?,
-                ))
-            },
-        )
+        )?
+        .query_row([&key], |row| {
+            Ok((
+                row.get::<_, u64>(0)?,
+                row.get::<_, Option<i64>>(1)?,
+                row.get::<_, i64>(2)?,
+            ))
+        })
         .optional()?;
 
     let Some((size, modified_ns, content_hash)) = row else {
@@ -91,22 +90,22 @@ pub(super) fn write(
     baseline: FileBaseline,
 ) -> Result<(), IndexError> {
     let key = path_key(relative_path)?;
-    conn.execute(
+    conn.prepare_cached(
         "INSERT INTO file_baseline (relative_path, size, modified_ns, content_hash)
          VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT (relative_path) DO UPDATE SET
              size = excluded.size,
              modified_ns = excluded.modified_ns,
              content_hash = excluded.content_hash",
-        params![
-            key,
-            baseline.metadata.size(),
-            modified_to_ns(baseline.metadata.modified()),
-            // SQLite integers are signed, so the fingerprint is stored as its two's-complement bit
-            // pattern. The cast is lossless in both directions.
-            baseline.content_hash as i64,
-        ],
-    )?;
+    )?
+    .execute(params![
+        key,
+        baseline.metadata.size(),
+        modified_to_ns(baseline.metadata.modified()),
+        // SQLite integers are signed, so the fingerprint is stored as its two's-complement bit
+        // pattern. The cast is lossless in both directions.
+        baseline.content_hash as i64,
+    ])?;
     Ok(())
 }
 
