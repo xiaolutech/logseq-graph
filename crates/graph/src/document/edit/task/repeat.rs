@@ -1,45 +1,47 @@
 use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
 
+use crate::document::facts::{Cadence, PlanningFields, RepeatUnit, Repetition};
 use crate::document::TaskTimestamp;
 use crate::domain::{JournalDate, TaskTime};
 
-pub(super) fn advance(raw: &str, timestamp: TaskTimestamp<'_>, now: TaskTime) -> Option<String> {
-    let repeater = timestamp.repeater()?;
-    let (kind, interval) = if let Some(interval) = repeater.strip_prefix(".+") {
-        (".+", interval)
-    } else if let Some(interval) = repeater.strip_prefix("++") {
-        ("++", interval)
-    } else {
-        ("+", repeater.strip_prefix('+')?)
-    };
-    let (count, unit) = interval.split_at(interval.len().checked_sub(1)?);
-    let count = count.parse::<i64>().ok()?;
+pub(super) fn advance<'a>(
+    raw: &str,
+    fields: &PlanningFields,
+    timestamp: TaskTimestamp<'a>,
+    now: TaskTime,
+) -> Option<(String, TaskTimestamp<'a>)> {
+    let &Repetition {
+        cadence,
+        count,
+        unit,
+        ..
+    } = fields.repetition.as_ref()?;
     let day = timestamp.day();
     let day = JournalDate::new(i64::from(day / 10000), day / 100 % 100, day % 100)?;
     let (hour, minute) = timestamp.time().unwrap_or_default();
     let start = TaskTime::new(day, hour, minute, 0)?;
     let add = |time: TaskTime, count: i64| -> Option<TaskTime> {
         let day = match unit {
-            "d" => time.day.checked_add_days(count)?,
-            "w" => time.day.checked_add_days(count.checked_mul(7)?)?,
-            "m" => time.day.checked_add_months(count)?,
-            "y" => time.day.checked_add_months(count.checked_mul(12)?)?,
-            _ => return None,
+            RepeatUnit::Day => time.day.checked_add_days(count)?,
+            RepeatUnit::Week => time.day.checked_add_days(count.checked_mul(7)?)?,
+            RepeatUnit::Month => time.day.checked_add_months(count)?,
+            RepeatUnit::Year => time.day.checked_add_months(count.checked_mul(12)?)?,
+            RepeatUnit::Hour => return None,
         };
         TaskTime::new(day, time.hour, time.minute, 0)
     };
-    let next = if unit == "h" {
-        advance_hours(start, now, kind, count)?
+    let next = if unit == RepeatUnit::Hour {
+        advance_hours(start, now, cadence, count)?
     } else {
-        match kind {
-            "++" if start > now => start,
-            ".+" => {
+        match cadence {
+            Cadence::IfDue if start > now => start,
+            Cadence::UntilFuture => {
                 if count == 0 {
                     return None;
                 }
                 if let Some(seconds) = match unit {
-                    "d" => Some(86_400),
-                    "w" => Some(604_800),
+                    RepeatUnit::Day => Some(86_400),
+                    RepeatUnit::Week => Some(604_800),
                     _ => None,
                 } {
                     let elapsed = now.seconds_since_epoch() - start.seconds_since_epoch();
@@ -56,24 +58,37 @@ pub(super) fn advance(raw: &str, timestamp: TaskTimestamp<'_>, now: TaskTime) ->
             _ => add(start, count)?,
         }
     };
-    let text = |time: TaskTime| {
-        let stamp = if timestamp.time().is_some() {
-            time.stamp(false)
-        } else {
-            time.date_stamp()
-        };
-        format!("{stamp} {kind}{count}{unit}")
-    };
-    Some(raw.replace(&text(start), &text(next)))
+    let mut edited = raw.to_owned();
+    if let Some(time) = &fields.time {
+        let minutes = |(hour, minute)| i32::from(hour) * 60 + i32::from(minute);
+        let shift = minutes((next.hour, next.minute)) - minutes(time.value);
+        if shift != 0 {
+            if let Some(end) = &fields.end_time {
+                let end_minute = (minutes(end.value) + shift).rem_euclid(1440);
+                edited.replace_range(
+                    end.bytes.clone(),
+                    &format!("{:02}:{:02}", end_minute / 60, end_minute % 60),
+                );
+            }
+            edited.replace_range(
+                time.bytes.clone(),
+                &format!("{:02}:{:02}", next.hour, next.minute),
+            );
+        }
+    }
+    if start.day != next.day {
+        super::replace_planning_day(&mut edited, fields, next.day);
+    }
+    Some((edited, timestamp.at(next.day, next.hour, next.minute)))
 }
 
-fn advance_hours(start: TaskTime, now: TaskTime, kind: &str, count: i64) -> Option<TaskTime> {
+fn advance_hours(start: TaskTime, now: TaskTime, cadence: Cadence, count: i64) -> Option<TaskTime> {
     let zone = TimeZone::system();
     let start_instant = timestamp(start, &zone)?;
     let seconds = count.checked_mul(3600)?;
-    let steps = match kind {
-        "++" if start_instant > timestamp(now, &zone)? => return Some(start),
-        ".+" => {
+    let steps = match cadence {
+        Cadence::IfDue if start_instant > timestamp(now, &zone)? => return Some(start),
+        Cadence::UntilFuture => {
             let elapsed = timestamp(now, &zone)?
                 .duration_since(start_instant)
                 .as_secs();

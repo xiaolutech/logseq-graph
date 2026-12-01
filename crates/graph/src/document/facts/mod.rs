@@ -21,18 +21,20 @@ mod links;
 mod logbook;
 mod properties;
 mod rename;
+mod task_syntax;
 mod timestamps;
 
 pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
 use links::property_list_targets;
 pub use links::{extract_block_refs, extract_page_refs, extract_tags, Embed, Links};
-pub(super) use logbook::clock_entry;
 pub use logbook::ClockEntry;
+pub(super) use logbook::{parse_logbook_entry, LogbookEntry};
 pub(crate) use properties::normalized_property_key;
 pub(super) use properties::ID_PROPERTY;
 pub use properties::{Property, PropertyFacts, PropertyRules};
 pub(crate) use rename::RenameDocument;
+pub(super) use task_syntax::{Cadence, PlanningFields, RepeatUnit, Repetition};
 pub use timestamps::{BlockTimestamps, TaskTimestamp};
 
 pub(super) fn read_planning_value(text: &str) -> Option<TaskTimestamp<'_>> {

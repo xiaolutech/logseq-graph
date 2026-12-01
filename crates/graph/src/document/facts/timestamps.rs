@@ -3,6 +3,7 @@ mod inline;
 use std::ops::Range;
 
 use super::super::parser::marker_content_start;
+use super::task_syntax::{delimited_stamp, planning, PlanningFields, PlanningStamp};
 use super::{consume, trim_indent, Property};
 use crate::document::SourceLine;
 use crate::domain::{JournalDate, PlanningKind};
@@ -10,9 +11,9 @@ use crate::domain::{JournalDate, PlanningKind};
 /// A calendar-validated planning timestamp, as written rather than advanced to a future date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TaskTimestamp<'a> {
-    day: u32,
-    time: Option<(u8, u8)>,
-    repeater: Option<&'a str>,
+    pub(super) day: u32,
+    pub(super) time: Option<(u8, u8)>,
+    pub(super) repeater: Option<&'a str>,
 }
 
 impl<'a> TaskTimestamp<'a> {
@@ -29,6 +30,14 @@ impl<'a> TaskTimestamp<'a> {
     /// The repeater in its source spelling, including its prefix and unit (e.g. `.+1d`).
     pub const fn repeater(self) -> Option<&'a str> {
         self.repeater
+    }
+
+    pub(in crate::document) fn at(self, day: JournalDate, hour: u8, minute: u8) -> Self {
+        Self {
+            day: (day.year() as u32) * 10_000 + day.month() * 100 + day.day(),
+            time: self.time.map(|_| (hour, minute)),
+            ..self
+        }
     }
 }
 
@@ -82,6 +91,8 @@ impl StoredTimestamp {
 pub(in crate::document) struct TimestampSource {
     pub(in crate::document) line: usize,
     pub(in crate::document) bytes: Range<usize>,
+    pub(in crate::document) label_start: usize,
+    pub(in crate::document) fields: PlanningFields,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -203,18 +214,20 @@ fn store(
     if facts.scheduled.is_none() && facts.deadline.is_none() {
         return None;
     }
-    let locate = |(stamp, bytes): (TaskTimestamp<'_>, Range<usize>)| {
+    let locate = |(stamp, label_start, bytes): (PlanningStamp<'_>, usize, Range<usize>)| {
         let location = locations
             .iter()
             .rev()
-            .find(|location| location.offset <= bytes.start)?;
+            .find(|location| location.offset <= label_start)?;
         let start = location.column + (bytes.start - location.offset);
         let end = location.column + (bytes.end - location.offset);
         Some(StoredTimestamp::new(
-            stamp,
+            stamp.value,
             TimestampSource {
                 line: location.line,
                 bytes: start..end,
+                label_start: location.column + (label_start - location.offset),
+                fields: stamp.fields,
             },
         ))
     };
@@ -229,90 +242,5 @@ pub(super) fn read_planning_value(text: &str) -> Option<TaskTimestamp<'_>> {
     if !tail.is_empty() || body.contains(['\n', '\r', '<', '>', '[', ']']) {
         return None;
     }
-    let mut has_time = false;
-    let mut has_repeater = false;
-    for token in body.split_ascii_whitespace().skip(2) {
-        if !has_time && !has_repeater && valid_time_token(token) {
-            has_time = true;
-        } else if !has_repeater && parse_repeater(token).is_some() {
-            has_repeater = true;
-        } else {
-            return None;
-        }
-    }
-    parse_timestamp(body)?
-}
-
-fn valid_time_token(token: &str) -> bool {
-    token.split_once('-').map_or_else(
-        || parse_time(token).is_some(),
-        |(start, end)| {
-            !end.contains('-') && parse_time(start).is_some() && parse_time(end).is_some()
-        },
-    )
-}
-
-fn delimited_stamp(text: &str) -> Option<(&str, &str)> {
-    if let Some(body) = text.strip_prefix('<') {
-        body.split_once('>')
-    } else {
-        text.strip_prefix('[')?.split_once(']')
-    }
-}
-
-fn parse_timestamp(body: &str) -> Option<Option<TaskTimestamp<'_>>> {
-    let mut parts = body.split_ascii_whitespace();
-    let (year, rest) = parts.next()?.split_once('-')?;
-    let (month, day) = rest.split_once('-')?;
-    let year = decimal(year, 4)?;
-    let month = decimal(month, 2)?;
-    let day = decimal(day, 2)?;
-    let weekday = parts.next()?;
-    if !weekday.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-        return None;
-    }
-    if JournalDate::new(i64::from(year), month, day).is_none() {
-        return Some(None);
-    }
-
-    let mut time = None;
-    let mut repeater = None;
-    for part in parts {
-        if let Some(value) = parse_repeater(part) {
-            repeater = Some(value);
-        } else if let Some(value) = parse_time(part) {
-            time = Some(value);
-        }
-    }
-
-    Some(Some(TaskTimestamp {
-        day: year * 10_000 + month * 100 + day,
-        time,
-        repeater,
-    }))
-}
-
-fn parse_time(part: &str) -> Option<(u8, u8)> {
-    let start = part.split_once('-').map_or(part, |(start, _)| start);
-    let (hour, minute) = start.split_once(':')?;
-    let (hour, minute) = (decimal(hour, 2)?, decimal(minute, 2)?);
-    (hour < 24 && minute < 60).then_some((hour as u8, minute as u8))
-}
-
-fn parse_repeater(part: &str) -> Option<&str> {
-    let token = part.split_once('/').map_or(part, |(token, _)| token);
-    let interval = token
-        .strip_prefix("++")
-        .or_else(|| token.strip_prefix(".+"))
-        .or_else(|| token.strip_prefix('+'))?;
-    let (count, unit) = interval.split_at_checked(interval.len().checked_sub(1)?)?;
-    decimal(count, 10)?;
-    matches!(unit, "h" | "d" | "w" | "m" | "y").then_some(token)
-}
-
-fn decimal(digits: &str, max_width: usize) -> Option<u32> {
-    if digits.len() > max_width || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
+    Some(planning(body, true)??.value)
 }

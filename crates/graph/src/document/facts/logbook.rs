@@ -1,5 +1,8 @@
-use super::{consume, BlockFacts};
-use crate::domain::JournalDate;
+use std::ops::Range;
+
+use super::task_syntax::{clock_time, delimited_stamp};
+use super::{consume, BlockFacts, VisibleLines};
+use crate::domain::TaskTime;
 
 /// One running or completed `CLOCK:` entry from a Markdown `:LOGBOOK:` drawer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,90 +18,130 @@ pub struct ClockEntry<'a> {
 impl BlockFacts {
     /// Read open and closed clock entries in source order, excluding code, quotes and children.
     pub fn clock_entries(&self) -> Vec<ClockEntry<'_>> {
-        self.logbook_entries(clock_entry)
+        self.logbook_entries()
+            .filter_map(|entry| match entry {
+                LogbookEntry::Clock(clock) => Some(clock.entry),
+                _ => None,
+            })
+            .collect()
     }
 
     /// Read the local timestamps of `State "DONE"` entries in closed LOGBOOK drawers.
     /// Timestamps are returned without square brackets, in source order.
     pub fn completion_stamps(&self) -> Vec<&str> {
-        self.logbook_entries(completion_stamp)
+        self.logbook_entries()
+            .filter_map(|entry| match entry {
+                LogbookEntry::StateChange {
+                    next: "DONE",
+                    stamp,
+                } => Some(stamp),
+                _ => None,
+            })
+            .collect()
     }
 
-    fn logbook_entries<'a, T>(&'a self, parse: fn(&'a str) -> Option<T>) -> Vec<T> {
-        let mut entries = Vec::new();
-        let mut pending = Vec::new();
-        let mut in_logbook = false;
-        let mut fence = None;
-        for line in self.text().lines() {
+    fn logbook_entries(&self) -> impl Iterator<Item = LogbookEntry<'_>> {
+        drawers(self.text())
+            .flat_map(|drawer| VisibleLines::new(drawer.lines.enumerate()))
+            .filter_map(|(_, line)| parse_logbook_entry(line))
+    }
+
+    pub(in crate::document) fn first_logbook(&self) -> Option<Range<usize>> {
+        let body = drawers(self.text()).next()?.body;
+        let start = self.first_content_line();
+        Some(start + body.start..start + body.end)
+    }
+}
+
+struct Drawer<'a> {
+    body: Range<usize>,
+    lines: std::iter::Take<std::str::Lines<'a>>,
+}
+
+fn drawers(text: &str) -> impl Iterator<Item = Drawer<'_>> {
+    let mut lines = text.lines();
+    let mut index = 0;
+    let mut fence = None;
+    std::iter::from_fn(move || {
+        let mut open = None;
+        while let Some(line) = lines.next() {
+            index += 1;
             if !consume(&mut fence, line) {
                 continue;
             }
             let line = line.trim();
             if line.eq_ignore_ascii_case(":LOGBOOK:") {
-                pending.clear();
-                in_logbook = true;
+                open = Some((index, lines.clone()));
             } else if line.eq_ignore_ascii_case(":END:") {
-                if in_logbook {
-                    entries.append(&mut pending);
-                }
-                in_logbook = false;
-            } else if in_logbook {
-                if let Some(entry) = parse(line) {
-                    pending.push(entry);
+                if let Some((start, body)) = open {
+                    let end = index - 1;
+                    return Some(Drawer {
+                        body: start..end,
+                        lines: body.take(end - start),
+                    });
                 }
             }
         }
-        entries
-    }
-}
-
-fn completion_stamp(line: &str) -> Option<&str> {
-    let (previous, tail) = line
-        .strip_prefix("* State \"DONE\" from \"")?
-        .split_once('"')?;
-    let (stamp, tail) = clock_stamp(tail.trim_start())?;
-    (!previous.is_empty() && tail.trim().is_empty()).then_some(stamp)
-}
-
-pub(in crate::document) fn clock_entry(line: &str) -> Option<ClockEntry<'_>> {
-    let (start, tail) = clock_stamp(line.strip_prefix("CLOCK:")?.trim_start())?;
-    if tail.trim().is_empty() {
-        return Some(ClockEntry {
-            start,
-            end: None,
-            duration: None,
-        });
-    }
-    let (end, tail) = clock_stamp(tail.trim_start().strip_prefix("--")?.trim_start())?;
-    let duration = if tail.trim().is_empty() {
         None
-    } else {
-        let duration = tail.trim_start().strip_prefix("=>")?.trim();
-        (!duration.is_empty()).then_some(duration)
-    };
-    Some(ClockEntry {
-        start,
-        end: Some(end),
-        duration,
     })
 }
 
-fn clock_stamp(text: &str) -> Option<(&str, &str)> {
-    let (stamp, tail) = text.strip_prefix('[')?.split_once(']')?;
-    let mut fields = stamp.split_ascii_whitespace();
-    JournalDate::parse_stored(fields.next()?)?;
-    let weekday = fields.next()?;
-    let mut time = fields.next()?.split(':');
-    let hour = time.next()?.parse::<u8>().ok()?;
-    let minute = time.next()?.parse::<u8>().ok()?;
-    let second = time
-        .next()
-        .map_or(Some(0), |part| part.parse::<u8>().ok())?;
-    (weekday.bytes().all(|byte| byte.is_ascii_alphabetic())
-        && hour < 24
-        && minute < 60
-        && second < 60
-        && time.next().is_none()
-        && fields.next().is_none())
-    .then_some((stamp, tail))
+pub(in crate::document) enum LogbookEntry<'a> {
+    Clock(ParsedClock<'a>),
+    StateChange { next: &'a str, stamp: &'a str },
+}
+
+pub(in crate::document) fn parse_logbook_entry(line: &str) -> Option<LogbookEntry<'_>> {
+    let text = line.trim_start();
+    if let Some(tail) = text.strip_prefix("CLOCK:") {
+        return parse_clock_entry(tail, line.len()).map(LogbookEntry::Clock);
+    }
+    let (next, tail) = text.strip_prefix("* State \"")?.split_once('"')?;
+    let (previous, tail) = tail.strip_prefix(" from \"")?.split_once('"')?;
+    let (stamp, _, _, tail) = clock_stamp(tail.trim_start())?;
+    (!previous.is_empty() && tail.trim().is_empty())
+        .then_some(LogbookEntry::StateChange { next, stamp })
+}
+
+pub(in crate::document) struct ParsedClock<'a> {
+    pub(in crate::document) entry: ClockEntry<'a>,
+    pub(in crate::document) started: TaskTime,
+    pub(in crate::document) start_end: usize,
+    pub(in crate::document) seconds: bool,
+}
+
+fn parse_clock_entry(text: &str, line_len: usize) -> Option<ParsedClock<'_>> {
+    let (start, started, seconds, tail) = clock_stamp(text.trim_start())?;
+    let start_end = line_len - tail.len();
+    let (end, duration) = if tail.trim().is_empty() {
+        (None, None)
+    } else {
+        let (end, _, _, tail) = clock_stamp(tail.trim_start().strip_prefix("--")?.trim_start())?;
+        let duration = if tail.trim().is_empty() {
+            None
+        } else {
+            let duration = tail.trim_start().strip_prefix("=>")?.trim();
+            (!duration.is_empty()).then_some(duration)
+        };
+        (Some(end), duration)
+    };
+    Some(ParsedClock {
+        entry: ClockEntry {
+            start,
+            end,
+            duration,
+        },
+        started,
+        start_end,
+        seconds,
+    })
+}
+
+fn clock_stamp(text: &str) -> Option<(&str, TaskTime, bool, &str)> {
+    if !text.starts_with('[') {
+        return None;
+    }
+    let (stamp, tail) = delimited_stamp(text)?;
+    let (time, seconds) = clock_time(stamp)?;
+    Some((stamp, time, seconds, tail))
 }

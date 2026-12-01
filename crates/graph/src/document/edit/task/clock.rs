@@ -1,9 +1,9 @@
-use super::{priority_line, Changes, ClockSettings};
+use super::{Changes, ClockSettings};
 use crate::document::edit::render::indent_of;
-use crate::document::facts::{clock_entry, consume};
+use crate::document::facts::{parse_logbook_entry, LogbookEntry};
 use crate::document::parser::{marker_content_start, trim_indent, Fence};
 use crate::document::{BlockFacts, PageDocument};
-use crate::domain::{JournalDate, PlanningKind, TaskMarker, TaskTime};
+use crate::domain::{PlanningKind, TaskMarker, TaskTime};
 
 impl PageDocument {
     pub(super) fn change_task_clock(
@@ -35,7 +35,7 @@ impl PageDocument {
         if !open && !close {
             return;
         }
-        let drawer = logbook_range(block);
+        let drawer = block.first_logbook();
         if close {
             if let Some(last) = drawer
                 .as_ref()
@@ -43,18 +43,18 @@ impl PageDocument {
                 .map(|range| range.end - 1)
             {
                 let line = self.lines()[last].text();
-                if let Some(entry) = clock_entry(line.trim()).filter(|entry| entry.end.is_none()) {
-                    if let Some(duration) = clock_duration(entry.start, now, seconds) {
-                        let end = line.trim_end().len();
+                if let Some(LogbookEntry::Clock(clock)) = parse_logbook_entry(line) {
+                    if let Some(duration) = (clock.entry.end.is_none() && clock.seconds == seconds)
+                        .then(|| clock_duration(clock.started, now, seconds))
+                        .flatten()
+                    {
                         let clock_end = now.stamp(seconds);
-                        changes.replace(
-                            last,
-                            format!(
-                                "{}--[{clock_end}] =>  {duration}{}",
-                                &line[..end],
-                                &line[end..]
-                            ),
+                        let mut edited = line.to_owned();
+                        edited.insert_str(
+                            clock.start_end,
+                            &format!("--[{clock_end}] =>  {duration}"),
                         );
+                        changes.replace(last, edited);
                     }
                 }
             }
@@ -94,8 +94,11 @@ impl PageDocument {
         let title = block.first_content_line();
         let end = block.own_span().end();
         let mut at = title + 1;
-        if let Some(marker) = block.task_marker().filter(|_| block.priority().is_some()) {
-            at = priority_line(block, marker) + 1;
+        if let Some(priority) = block
+            .priority_source(self)
+            .filter(|_| block.task_marker().is_some())
+        {
+            at = priority.line + 1;
         }
         if let Some(fence) = block
             .text()
@@ -126,42 +129,7 @@ impl PageDocument {
     }
 }
 
-fn logbook_range(block: &BlockFacts) -> Option<std::ops::Range<usize>> {
-    let mut start = None;
-    let mut fence = None;
-    for (offset, line) in block.text().lines().enumerate() {
-        if !consume(&mut fence, line) {
-            continue;
-        }
-        let line = line.trim();
-        let source = block.first_content_line() + offset;
-        if line.eq_ignore_ascii_case(":LOGBOOK:") {
-            start = Some(source + 1);
-        } else if line.eq_ignore_ascii_case(":END:") {
-            if let Some(start) = start {
-                return Some(start..source);
-            }
-        }
-    }
-    None
-}
-
-fn clock_duration(start: &str, now: TaskTime, seconds: bool) -> Option<String> {
-    let mut fields = start.split_ascii_whitespace();
-    let day = JournalDate::parse_stored(fields.next()?)?;
-    fields.next()?;
-    let mut time = fields.next()?.split(':');
-    let hour = time.next()?.parse().ok()?;
-    let minute = time.next()?.parse().ok()?;
-    let second = if seconds {
-        time.next()?.parse().ok()?
-    } else {
-        0
-    };
-    if time.next().is_some() {
-        return None;
-    }
-    let start = TaskTime::new(day, hour, minute, second)?;
+fn clock_duration(start: TaskTime, now: TaskTime, seconds: bool) -> Option<String> {
     let elapsed = now.seconds_since_epoch() - start.seconds_since_epoch();
     if elapsed < 0 {
         return None;
