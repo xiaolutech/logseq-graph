@@ -123,6 +123,9 @@ pub enum QueryExpr {
     /// 2020]]`: that spelling is a journal page title and only a graph can say which day it names,
     /// so the parser keeps it as [`DateOperand::JournalPage`] and the executor resolves it.
     Between(DateOperand, DateOperand),
+    /// `(between scheduled start end)` or `(between deadline start end)`: a block with that
+    /// planning date in the closed interval. Dates are compared as written, not advanced.
+    PlanningBetween(PlanningKind, DateOperand, DateOperand),
     /// A bare word or a double-quoted string: text the block's own text must contain.
     Content(String),
     /// `(and p… (sort-by key order))`: `query`'s answer ordered by one property's latest value.
@@ -194,7 +197,26 @@ impl QueryExpr {
             | Self::Page(_)
             | Self::Journal
             | Self::Between(..)
+            | Self::PlanningBetween(..)
             | Self::Content(_) => false,
+        }
+    }
+}
+
+/// Which of a block's two independent planning timestamps to read or edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlanningKind {
+    /// When work is planned to begin.
+    Scheduled,
+    /// When work is due.
+    Deadline,
+}
+
+impl PlanningKind {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Scheduled => "scheduled",
+            Self::Deadline => "deadline",
         }
     }
 }
@@ -321,6 +343,34 @@ pub struct QueryBlock {
     pub(crate) task_marker: Option<TaskMarker>,
     pub(crate) priority: Option<Priority>,
     pub(crate) selector: BlockSelector,
+    pub(crate) scheduled: Option<PlanningTimestamp>,
+    pub(crate) deadline: Option<PlanningTimestamp>,
+}
+
+/// The written date, optional local time and repeater of a planning field in a query result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlanningTimestamp {
+    pub(crate) day: u32,
+    pub(crate) minute_of_day: Option<u16>,
+    pub(crate) repeater: Option<String>,
+}
+
+impl PlanningTimestamp {
+    /// The calendar day in Logseq's numeric YYYYMMDD representation.
+    pub const fn day(&self) -> u32 {
+        self.day
+    }
+
+    /// The optional local hour and minute (start time for a range).
+    pub fn time(&self) -> Option<(u8, u8)> {
+        self.minute_of_day
+            .map(|minute| ((minute / 60) as u8, (minute % 60) as u8))
+    }
+
+    /// Repeater in its written spelling, such as `.+1d`.
+    pub fn repeater(&self) -> Option<&str> {
+        self.repeater.as_deref()
+    }
 }
 
 impl QueryBlock {
@@ -365,6 +415,14 @@ impl QueryBlock {
     /// The priority the block carries, when it carries one.
     pub fn priority(&self) -> Option<Priority> {
         self.priority
+    }
+
+    /// The written timestamp of this planning field, when the block states one.
+    pub fn planning(&self, kind: PlanningKind) -> Option<&PlanningTimestamp> {
+        match kind {
+            PlanningKind::Scheduled => self.scheduled.as_ref(),
+            PlanningKind::Deadline => self.deadline.as_ref(),
+        }
     }
 
     /// The selector that names this block, durable or ephemeral (ADR-0005, ADR-0012).

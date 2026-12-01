@@ -1,12 +1,12 @@
 use super::{QueryExecError, Sub};
 use crate::document::normalized_property_key;
 use crate::domain::{
-    BlockId, BlockSelector, EphemeralId, JournalDate, Priority, QueryBlock, QueryOutcome,
-    QueryPage, QueryResult, SortOrder, TaskMarker,
+    BlockId, BlockSelector, EphemeralId, JournalDate, PlanningTimestamp, Priority, QueryBlock,
+    QueryOutcome, QueryPage, QueryResult, SortOrder, TaskMarker,
 };
 use crate::index::{decode_marker, decode_page_kind, IndexError};
 use rusqlite::types::Value;
-use rusqlite::{params_from_iter, Connection};
+use rusqlite::{params_from_iter, Connection, Row};
 
 /// A `(sort-by …)` as SQL: a join of each row's latest value under the key, and the ordering terms
 /// that run before the default order.
@@ -53,9 +53,15 @@ pub(super) fn answer_blocks(
     let sql = format!(
         "SELECT pages.name, blocks.preorder, blocks.depth, blocks.marker_kind, \
                 blocks.heading_level, blocks.text, blocks.task_marker, blocks.priority, \
-                blocks.durable_id, blocks.ephemeral_id \
+                blocks.durable_id, blocks.ephemeral_id, \
+                scheduled.day, scheduled.minute_of_day, scheduled.repeater, \
+                deadline.day, deadline.minute_of_day, deadline.repeater \
            FROM blocks \
            JOIN pages ON pages.id = blocks.page_id{join} \
+           LEFT JOIN block_timestamps AS scheduled ON scheduled.block_id = blocks.id \
+                   AND scheduled.kind = 'scheduled' \
+           LEFT JOIN block_timestamps AS deadline ON deadline.block_id = blocks.id \
+                   AND deadline.kind = 'deadline' \
           WHERE blocks.id IN ({}) \
           ORDER BY {terms}pages.name_key, blocks.preorder \
           LIMIT ?",
@@ -87,6 +93,8 @@ pub(super) fn answer_blocks(
             task_marker,
             priority,
             selector,
+            scheduled: planning_timestamp(row, 10)?,
+            deadline: planning_timestamp(row, 13)?,
         });
     }
     let truncated = blocks.len() > limit as usize;
@@ -95,6 +103,17 @@ pub(super) fn answer_blocks(
         outcome: QueryOutcome::Blocks(blocks),
         truncated,
     })
+}
+
+fn planning_timestamp(row: &Row<'_>, column: usize) -> rusqlite::Result<Option<PlanningTimestamp>> {
+    let Some(day) = row.get(column)? else {
+        return Ok(None);
+    };
+    Ok(Some(PlanningTimestamp {
+        day,
+        minute_of_day: row.get(column + 1)?,
+        repeater: row.get(column + 2)?,
+    }))
 }
 
 pub(super) fn answer_pages(

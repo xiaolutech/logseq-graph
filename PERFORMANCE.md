@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Recognize alternate task markers and add task planning reads and edits | **Not measured.** Planning range filters use an index on timestamp kind and day, and block query results look up two timestamp rows by primary key. Projection maintains the new index only for blocks with planning dates and rebuilds once to recognize the additional marker spellings. Task edits use the existing single-page commit path. |
 | 2026-11-29 | working tree | Align outgoing task, macro, callout and labeled block references with Logseq | **Not measured.** Projection indexes task page refs and labeled UUID refs, skips non-embed macro arguments, and scans callout prose for links. Derived indexes rebuild once for the parser-version bump. |
 | 2026-11-29 | working tree | Assert partial startup scan counts in RPC responses | None. Only a test changes; production paths are unchanged. |
 | 2026-11-29 | working tree | Accept unpadded journal-title day/month fields and full English month names in short-month query patterns | **Not measured.** Only journal-title endpoint parsing changes; it tries the additional field widths or names before SQL execution. File-name parsing and projection are unchanged. |

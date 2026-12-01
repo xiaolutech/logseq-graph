@@ -541,8 +541,6 @@ fn sort_by_orders_the_top_level_answer() {
 fn an_argument_a_form_does_not_denote_is_refused_by_form_and_argument() {
     let cases: Vec<(&str, &str, &str)> = vec![
         ("(task NOTAMARKER)", "task", "NOTAMARKER"),
-        // Two L's is `CANCELED` misspelled, not a marker Logseq has.
-        ("(task CANCELLED)", "task", "CANCELLED"),
         ("(priority 7)", "priority", "7"),
         ("(priority D)", "priority", "D"),
         ("(priority AB)", "priority", "AB"),
@@ -582,7 +580,7 @@ fn a_refused_word_names_every_word_the_domain_lists() {
     }
     // The shape is pinned once: an Oxford comma before the last word, and the case note after it.
     assert!(
-        task.contains(", or CANCELED, in any casing"),
+        task.contains(", or IN-PROGRESS, in any casing"),
         "task message: {task}"
     );
     assert!(

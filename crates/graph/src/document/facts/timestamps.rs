@@ -1,9 +1,11 @@
 mod inline;
 
+use std::ops::Range;
+
 use super::super::parser::marker_content_start;
 use super::{consume, trim_indent, Property};
 use crate::document::SourceLine;
-use crate::domain::JournalDate;
+use crate::domain::{JournalDate, PlanningKind};
 
 /// A calendar-validated planning timestamp, as written rather than advanced to a future date.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,14 +56,16 @@ struct StoredTimestamp {
     day: u32,
     time: Option<(u8, u8)>,
     repeater: Option<Box<str>>,
+    source: TimestampSource,
 }
 
 impl StoredTimestamp {
-    fn new(timestamp: TaskTimestamp<'_>) -> Self {
+    fn new(timestamp: TaskTimestamp<'_>, source: TimestampSource) -> Self {
         Self {
             day: timestamp.day,
             time: timestamp.time,
             repeater: timestamp.repeater.map(Box::from),
+            source,
         }
     }
 
@@ -72,6 +76,12 @@ impl StoredTimestamp {
             repeater: self.repeater.as_deref(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::document) struct TimestampSource {
+    pub(in crate::document) line: usize,
+    pub(in crate::document) bytes: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -87,6 +97,20 @@ impl StoredTimestamps {
             deadline: self.deadline.as_ref().map(StoredTimestamp::borrow),
         }
     }
+
+    pub(super) fn source(&self, kind: PlanningKind) -> Option<&TimestampSource> {
+        match kind {
+            PlanningKind::Scheduled => self.scheduled.as_ref(),
+            PlanningKind::Deadline => self.deadline.as_ref(),
+        }
+        .map(|stamp| &stamp.source)
+    }
+}
+
+struct ParagraphLine {
+    offset: usize,
+    line: usize,
+    column: usize,
 }
 
 pub(super) fn extract(
@@ -109,6 +133,7 @@ pub(super) fn extract(
         .filter(|property| property.line() > own_start)
         .peekable();
     let mut paragraph = String::new();
+    let mut locations = Vec::new();
     for (offset, line) in lines.iter().enumerate().skip(1) {
         let line = line.text();
         let is_property = properties
@@ -119,24 +144,35 @@ pub(super) fn extract(
         let html = inline::html_len(trimmed);
         if !visible || is_property || paragraph_boundary(trimmed) || html.is_some() {
             if let Some(facts) = inline::paragraph_timestamps(&paragraph) {
-                return store(facts);
+                return store(facts, &locations);
             }
             paragraph.clear();
+            locations.clear();
             if visible && !is_property {
                 if let Some(html) = html {
                     let tail = &trimmed[html..];
                     if !tail.trim().is_empty() {
+                        locations.push(ParagraphLine {
+                            offset: paragraph.len(),
+                            line: own_start + offset,
+                            column: line.len() - tail.len(),
+                        });
                         paragraph.push_str(tail);
                         paragraph.push('\n');
                     }
                 }
             }
         } else {
+            locations.push(ParagraphLine {
+                offset: paragraph.len(),
+                line: own_start + offset,
+                column: 0,
+            });
             paragraph.push_str(line);
             paragraph.push('\n');
         }
     }
-    inline::paragraph_timestamps(&paragraph).and_then(store)
+    inline::paragraph_timestamps(&paragraph).and_then(|facts| store(facts, &locations))
 }
 
 pub(super) fn may_have_planning(text: &str) -> bool {
@@ -160,14 +196,60 @@ fn paragraph_boundary(line: &str) -> bool {
             }))
 }
 
-fn store(facts: BlockTimestamps<'_>) -> Option<Box<StoredTimestamps>> {
+fn store(
+    facts: inline::ParagraphTimestamps<'_>,
+    locations: &[ParagraphLine],
+) -> Option<Box<StoredTimestamps>> {
     if facts.scheduled.is_none() && facts.deadline.is_none() {
         return None;
     }
+    let locate = |(stamp, bytes): (TaskTimestamp<'_>, Range<usize>)| {
+        let location = locations
+            .iter()
+            .rev()
+            .find(|location| location.offset <= bytes.start)?;
+        let start = location.column + (bytes.start - location.offset);
+        let end = location.column + (bytes.end - location.offset);
+        Some(StoredTimestamp::new(
+            stamp,
+            TimestampSource {
+                line: location.line,
+                bytes: start..end,
+            },
+        ))
+    };
     Some(Box::new(StoredTimestamps {
-        scheduled: facts.scheduled.map(StoredTimestamp::new),
-        deadline: facts.deadline.map(StoredTimestamp::new),
+        scheduled: facts.scheduled.and_then(locate),
+        deadline: facts.deadline.and_then(locate),
     }))
+}
+
+pub(super) fn read_planning_value(text: &str) -> Option<TaskTimestamp<'_>> {
+    let (body, tail) = delimited_stamp(text)?;
+    if !tail.is_empty() || body.contains(['\n', '\r', '<', '>', '[', ']']) {
+        return None;
+    }
+    let mut has_time = false;
+    let mut has_repeater = false;
+    for token in body.split_ascii_whitespace().skip(2) {
+        if !has_time && !has_repeater && valid_time_token(token) {
+            has_time = true;
+        } else if !has_repeater && parse_repeater(token).is_some() {
+            has_repeater = true;
+        } else {
+            return None;
+        }
+    }
+    parse_timestamp(body)?
+}
+
+fn valid_time_token(token: &str) -> bool {
+    token.split_once('-').map_or_else(
+        || parse_time(token).is_some(),
+        |(start, end)| {
+            !end.contains('-') && parse_time(start).is_some() && parse_time(end).is_some()
+        },
+    )
 }
 
 fn delimited_stamp(text: &str) -> Option<(&str, &str)> {

@@ -3,7 +3,7 @@ use super::target::{check_ephemeral_freshness, AnswerAddress, WriteTarget};
 #[cfg(doc)]
 use crate::document::EditError;
 use crate::document::{BlockLocator, PageDocument};
-use crate::domain::{BlockSelector, BlockView, Read, ReadMeta};
+use crate::domain::{BlockSelector, BlockView, Read, ReadMeta, TaskEdit};
 use crate::engine::snapshot::{collapsed_value, COLLAPSED_PROPERTY};
 use crate::engine::Graph;
 
@@ -117,6 +117,30 @@ impl Graph {
         selector: &BlockSelector,
         text: &str,
     ) -> Result<Read<BlockView>, WriteError> {
+        self.write_block_content(selector, |document, locator| {
+            Ok(document.update_block_text(locator, text)?)
+        })
+    }
+
+    /// Edit the task metadata of a block and return its newly committed view.
+    ///
+    /// This uses the same selector validation and file-first commit as [`Self::update_block`].
+    /// Obtain a fresh selector from the result before editing an id-less block again.
+    pub fn edit_task(
+        &mut self,
+        selector: &BlockSelector,
+        edit: TaskEdit<'_>,
+    ) -> Result<Read<BlockView>, WriteError> {
+        self.write_block_content(selector, |document, locator| {
+            Ok(document.edit_task_text(locator, edit)?)
+        })
+    }
+
+    fn write_block_content(
+        &mut self,
+        selector: &BlockSelector,
+        edit: impl FnOnce(&PageDocument, BlockLocator<'_>) -> Result<String, WriteError>,
+    ) -> Result<Read<BlockView>, WriteError> {
         // Step 1: serialise with every other writer of this graph before anything is observed.
         let _lock = self.begin_selector_write(&[selector])?;
 
@@ -139,7 +163,7 @@ impl Graph {
         // is stated in the bytes the edit reads.
         let original = file.read_text()?;
         check_ephemeral_freshness(file.name(), &original, target.page_fingerprint())?;
-        let candidate = PageDocument::parse(&original).update_block_text(target.locator(), text)?;
+        let candidate = edit(&PageDocument::parse(&original), target.locator())?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
         let committed = self.commit_page_edit(&file, candidate)?;

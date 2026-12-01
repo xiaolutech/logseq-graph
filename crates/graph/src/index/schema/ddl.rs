@@ -138,7 +138,8 @@ CREATE TABLE IF NOT EXISTS blocks (
     ephemeral_id  TEXT             CHECK (ephemeral_id IS NULL OR length(ephemeral_id) = 36),
     task_marker   TEXT             CHECK (task_marker IS NULL
                                       OR task_marker IN ('TODO', 'DOING', 'DONE', 'NOW', 'LATER',
-                                                         'WAITING', 'CANCELED')),
+                                                         'WAITING', 'WAIT', 'CANCELED', 'CANCELLED',
+                                                         'IN-PROGRESS')),
     priority      TEXT             CHECK (priority IS NULL OR priority IN ('A', 'B', 'C')),
     UNIQUE (page_id, preorder),
     CHECK (depth BETWEEN 0 AND 255),
@@ -385,6 +386,7 @@ CREATE TRIGGER IF NOT EXISTS block_search_update AFTER UPDATE OF text ON blocks 
 END;
 CREATE INDEX IF NOT EXISTS blocks_by_task_marker ON blocks (task_marker) WHERE task_marker IS NOT NULL;
 CREATE INDEX IF NOT EXISTS blocks_by_priority ON blocks (priority) WHERE priority IS NOT NULL;
+CREATE INDEX IF NOT EXISTS block_timestamps_by_kind_day ON block_timestamps (kind, day);
 CREATE INDEX IF NOT EXISTS page_properties_by_name
     ON page_properties (normalized_key, page_id, ordinal);
 CREATE INDEX IF NOT EXISTS block_properties_by_name

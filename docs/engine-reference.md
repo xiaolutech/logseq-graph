@@ -143,6 +143,20 @@ raw-text projection loses the upstream value kind, so quoted/config-excluded pla
 fold too ([`parse-property`](https://github.com/logseq/logseq/blob/03bcefbdf87458f87499abb988ac3b9fac2c07d8/deps/graph-parser/src/logseq/graph_parser/text.cljs#L165-L187)).
 Only page predicates return pages; a block predicate lifts page filters to their blocks.
 
+The graph's own `(between scheduled start end)` and `(between deadline start end)` forms
+filter a block's written planning day, on ordinary pages as well as journals. The inclusive
+endpoints accept the same operands as the journal form. To restrict this to tasks, combine it
+with `(task TODO DOING)` or any other marker list. `QueryBlock::planning` returns the matching
+block's written date, local time and repeater. Repeaters do not shift query results.
+
+Library callers can pass the result's selector to `Graph::edit_task` with a `TaskEdit` to
+change the leading marker or priority, set a planning timestamp, or toggle a non-repeating
+task. Reopening requires the caller's workflow marker (for example, `TODO` or `LATER`).
+Completing a repeating task via the toggle is refused rather than dropping its recurrence.
+The edit preserves existing logbooks; it does not clock tasks in or out. Document callers can
+use `BlockFacts::timestamps` and `BlockFacts::clock_entries` for the written planning and clock
+details.
+
 `QueryContext` supplies today, so no executor clock is read. The engine reads `[[title]]`
 endpoints with the configuration of the scan the answer comes from; a title none of the four
 formats reads falls back to an indexed journal page name. `(sort-by k)` orders numeric values

@@ -132,6 +132,9 @@ fn with_journal_titles_read(expr: &QueryExpr, source: &GraphSource) -> QueryExpr
     };
     match expr {
         QueryExpr::Between(start, end) => QueryExpr::Between(read(start), read(end)),
+        QueryExpr::PlanningBetween(kind, start, end) => {
+            QueryExpr::PlanningBetween(*kind, read(start), read(end))
+        }
         QueryExpr::And(children) => QueryExpr::And(all(children)),
         QueryExpr::Or(children) => QueryExpr::Or(all(children)),
         QueryExpr::Not(inner) => QueryExpr::Not(Box::new(with_journal_titles_read(inner, source))),

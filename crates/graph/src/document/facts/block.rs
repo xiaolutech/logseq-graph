@@ -3,7 +3,7 @@ use super::super::parser::{marker_content_start, trim_indent, Block, PageDocumen
 use super::links::{extract_line_links, extract_links, Embed, Links};
 use super::properties::{extract_properties, lookup};
 use super::{timestamps, BlockTimestamps, Property, ID_PROPERTY};
-use crate::domain::{BlockId, Priority, TaskMarker};
+use crate::domain::{BlockId, PlanningKind, Priority, TaskMarker};
 
 /// Facts about one block.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +98,17 @@ impl BlockFacts {
             BlockTimestamps::default,
             timestamps::StoredTimestamps::borrow,
         )
+    }
+
+    pub(in crate::document) fn timestamp_source(
+        &self,
+        kind: PlanningKind,
+    ) -> Option<&timestamps::TimestampSource> {
+        self.timestamps.as_ref()?.source(kind)
+    }
+
+    pub(in crate::document) const fn first_content_line(&self) -> usize {
+        self.text_start
     }
 
     pub(crate) fn may_have_planning(&self) -> bool {

@@ -101,7 +101,8 @@ use super::IndexError;
 /// Version 19 stores property kinds and their typed reference values.
 /// Version 20 stores block planning timestamps independently of journal-page dates.
 /// Version 21 stores unresolved block embeds and graph-relative asset targets.
-pub(super) const SCHEMA_VERSION: i64 = 21;
+/// Version 22 stores additional task markers and indexes planning dates by kind and day.
+pub(super) const SCHEMA_VERSION: i64 = 22;
 
 /// Version of the page projection in this build.
 ///
@@ -157,7 +158,8 @@ pub(super) const SCHEMA_VERSION: i64 = 21;
 /// Version 11 includes block embed UUIDs in the projected page refs.
 /// Version 12 interprets quotes in configured journal titles as literal delimiters.
 /// Version 13 changes outgoing references from tasks, macros, callouts and labeled block links.
-pub(super) const PARSER_VERSION: i64 = 13;
+/// Version 14 recognizes the alternate Logseq task markers.
+pub(super) const PARSER_VERSION: i64 = 14;
 
 /// Marker written to the database header so a file can be recognized as this project's index.
 ///
