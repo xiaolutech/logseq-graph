@@ -172,7 +172,9 @@ pub(super) const APPLICATION_ID: i32 = 0x4C53_4752;
 
 mod ddl;
 use ddl::SCHEMA;
-pub(super) use ddl::{DURABLE_ID_INDEX, EPHEMERAL_ID_INDEX, QUERY_INDEXES};
+pub(super) use ddl::{
+    DURABLE_ID_INDEX, EPHEMERAL_ID_INDEX, QUERY_INDEXES, SEARCH_PROJECTION_TRIGGERS,
+};
 
 /// The raw metadata row, including the versions that decide compatibility.
 struct StoredMetadata {
@@ -204,6 +206,7 @@ pub(super) fn init(conn: &Connection) -> Result<GraphMetadata, IndexError> {
     conn.execute_batch(DURABLE_ID_INDEX)?;
     conn.execute_batch(EPHEMERAL_ID_INDEX)?;
     conn.execute_batch(QUERY_INDEXES)?;
+    conn.execute_batch(SEARCH_PROJECTION_TRIGGERS)?;
 
     let Some(stored) = stored else {
         conn.execute(

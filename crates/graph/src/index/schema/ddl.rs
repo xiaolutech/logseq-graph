@@ -370,14 +370,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS block_search_cjk USING fts5(
     text, content='', contentless_delete=1,
     tokenize='unicode61 remove_diacritics 0 categories ''L* M* N* P* S* Z* C*'' separators '' '''
 );
-CREATE TRIGGER IF NOT EXISTS block_search_insert AFTER INSERT ON blocks BEGIN
-    INSERT INTO block_search(rowid, text) VALUES (new.id, search_key(new.text));
-    INSERT INTO block_search_cjk(rowid, text) VALUES (new.id, search_cjk_tokens(new.text));
-END;
-CREATE TRIGGER IF NOT EXISTS block_search_delete AFTER DELETE ON blocks BEGIN
-    DELETE FROM block_search WHERE rowid = old.id;
-    DELETE FROM block_search_cjk WHERE rowid = old.id;
-END;
 CREATE TRIGGER IF NOT EXISTS block_search_update AFTER UPDATE OF text ON blocks BEGIN
     DELETE FROM block_search WHERE rowid = old.id;
     INSERT INTO block_search(rowid, text) VALUES (new.id, search_key(new.text));
@@ -392,4 +384,15 @@ CREATE INDEX IF NOT EXISTS page_properties_by_name
 CREATE INDEX IF NOT EXISTS block_properties_by_name
     ON block_properties (normalized_key, block_id, ordinal);
 CREATE INDEX IF NOT EXISTS pages_by_journal_date ON pages (journal_date) WHERE journal_date IS NOT NULL;
+";
+
+pub(in crate::index) const SEARCH_PROJECTION_TRIGGERS: &str = "\
+CREATE TRIGGER IF NOT EXISTS block_search_insert AFTER INSERT ON blocks BEGIN
+    INSERT INTO block_search(rowid, text) VALUES (new.id, search_key(new.text));
+    INSERT INTO block_search_cjk(rowid, text) VALUES (new.id, search_cjk_tokens(new.text));
+END;
+CREATE TRIGGER IF NOT EXISTS block_search_delete AFTER DELETE ON blocks BEGIN
+    DELETE FROM block_search WHERE rowid = old.id;
+    DELETE FROM block_search_cjk WHERE rowid = old.id;
+END;
 ";

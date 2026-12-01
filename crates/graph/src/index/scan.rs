@@ -92,6 +92,12 @@ impl Index {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         if clear {
+            tx.execute_batch(
+                "DROP TRIGGER block_search_insert;
+                 DROP TRIGGER block_search_delete;
+                 INSERT INTO block_search(block_search) VALUES ('delete-all');
+                 INSERT INTO block_search_cjk(block_search_cjk) VALUES ('delete-all');",
+            )?;
             let pages = tx.execute("DELETE FROM pages", [])?;
             let baselines = tx.execute("DELETE FROM file_baseline", [])?;
             if pages != 0 || baselines != 0 {
@@ -124,6 +130,17 @@ impl Index {
             } else {
                 baseline::write(&tx, &page.path, page.baseline)?;
             }
+        }
+        if clear {
+            // FTS5 flushes pending terms at statement savepoints. In a full replacement, one
+            // statement per search index can accumulate terms across blocks instead.
+            tx.execute_batch(
+                "INSERT INTO block_search(rowid, text)
+                     SELECT id, search_key(text) FROM blocks ORDER BY id;
+                 INSERT INTO block_search_cjk(rowid, text)
+                     SELECT id, search_cjk_tokens(text) FROM blocks ORDER BY id;",
+            )?;
+            tx.execute_batch(super::schema::SEARCH_PROJECTION_TRIGGERS)?;
         }
         tx.execute(
             "UPDATE graph SET config_signature = ?1 WHERE id = 1",
@@ -190,6 +207,32 @@ mod tests {
     }
 
     #[test]
+    fn a_full_replacement_rebuilds_both_search_indexes_and_resumes_incremental_search() {
+        let mut index = Index::open_in_memory().expect("index");
+        index
+            .commit_scan("before", false, &[], &[page("alpha", "- obsolete 中文\n")])
+            .expect("initial batch");
+        index
+            .commit_scan("after", true, &[], &[page("beta", "- replacement 日本\n")])
+            .expect("full replacement");
+        for term in ["obsolete", "中文"] {
+            assert!(index.search(term, 10).expect("search").is_empty());
+        }
+        for term in ["replacement", "日本"] {
+            assert_eq!(index.search(term, 10).expect("search")[0].page(), "beta");
+        }
+        index
+            .commit_scan("after", false, &[], &[page("beta", "- incremental 韓国\n")])
+            .expect("incremental batch");
+        for term in ["replacement", "日本"] {
+            assert!(index.search(term, 10).expect("search").is_empty());
+        }
+        for term in ["incremental", "韓国"] {
+            assert_eq!(index.search(term, 10).expect("search")[0].page(), "beta");
+        }
+    }
+
+    #[test]
     fn a_late_failure_rolls_back_earlier_pages_and_the_configuration() {
         let mut index = Index::open_in_memory().expect("index");
         index
@@ -226,5 +269,6 @@ mod tests {
             .configuration_matches("before")
             .expect("old signature"));
         assert!(!index.configuration_matches("after").expect("new signature"));
+        assert_eq!(index.search("old", 10).expect("search").len(), 2);
     }
 }
