@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use super::{baseline, query, schema, BlockReferenceFacts, FileBaseline, Index, IndexError};
 use crate::domain::{
-    Backlink, BlockProperties, BlockSiblings, BlockView, GraphMetadata, PageCandidate,
-    PageMetadata, PageProperty, PageSummary, PageTree, SearchHit, TagUsage,
+    Backlink, BlockProperties, BlockSelector, BlockSiblings, BlockView, GraphMetadata,
+    PageCandidate, PageMetadata, PageProperty, PageSummary, PageTree, SearchHit, TagUsage,
 };
 use rusqlite::OptionalExtension;
 
@@ -104,6 +104,13 @@ impl Index {
     /// answers structure only and a search hit answers one block plus a snippet.
     pub fn page_blocks(&self, page: &str) -> Result<Option<Vec<BlockView>>, IndexError> {
         query::page_block_views(&self.conn, page)
+    }
+
+    pub(crate) fn block_ancestor_texts(
+        &self,
+        blocks: &[(&str, u32, &BlockSelector)],
+    ) -> Result<Vec<Vec<String>>, IndexError> {
+        query::block_ancestor_texts(&self.conn, blocks)
     }
 
     /// Metadata of one page, or `None` when the page has no derived rows.
@@ -279,6 +286,45 @@ mod tests {
     use super::*;
     use crate::domain::page_name_key;
     use crate::index::test_support::*;
+
+    #[test]
+    fn batched_ancestor_paths_keep_request_order_and_match_block_identity() {
+        let mut index = Index::open_in_memory().expect("open index");
+        project(
+            &mut index,
+            "Ä",
+            "- project\n  - TODO parent\n    - topic\n      - TODO child\n        id:: 61111111-1111-1111-1111-111111111111\n",
+        )
+        .expect("project nested page");
+        project(&mut index, "B", "- second page\n  - TODO another child\n")
+            .expect("project second page");
+        let a = index.page_blocks("Ä").expect("read").expect("first page");
+        let b = index.page_blocks("B").expect("read").expect("second page");
+
+        let paths = index
+            .block_ancestor_texts(&[
+                ("B", 1, b[1].selector()),
+                ("ä", 3, a[3].selector()),
+                ("Ä", 0, a[0].selector()),
+                ("Ä", 1, a[3].selector()),
+                ("missing", 1, b[1].selector()),
+                ("Ä", 1, a[1].selector()),
+                ("B", 1, b[1].selector()),
+            ])
+            .expect("read paths");
+        assert_eq!(
+            paths,
+            [
+                vec!["second page"],
+                vec!["project", "TODO parent", "topic"],
+                vec![],
+                vec![],
+                vec![],
+                vec!["project"],
+                vec!["second page"],
+            ],
+        );
+    }
 
     #[test]
     fn search_returns_page_preorder_and_a_bounded_verbatim_snippet() {

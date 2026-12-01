@@ -1,6 +1,6 @@
 use crate::domain::{
-    Backlink, BlockView, Favorite, GraphMetadata, PageMetadata, PageProperty, PageSummary,
-    PageTree, Read, TagUsage,
+    Backlink, BlockSelector, BlockView, Favorite, GraphMetadata, PageMetadata, PageProperty,
+    PageSummary, PageTree, Read, TagUsage,
 };
 use crate::engine::{EngineError, Freshness, Graph, Reads};
 use crate::index::{Index, StorageUsage};
@@ -84,6 +84,17 @@ impl Graph {
     /// without a second read in between.
     pub fn page_blocks(&mut self, page: &str) -> Result<Read<Option<Vec<BlockView>>>, EngineError> {
         self.read(|index| index.page_blocks(page))
+    }
+
+    /// Ancestor texts in root-to-parent order for each (page, preorder, selector), in input order.
+    ///
+    /// The page name is matched by its folded key. A root block, or a position no longer occupied
+    /// by the given selector, has an empty path. All paths describe the same index revision.
+    pub fn block_ancestor_texts(
+        &mut self,
+        blocks: &[(&str, u32, &BlockSelector)],
+    ) -> Result<Read<Vec<Vec<String>>>, EngineError> {
+        self.read(|index| index.block_ancestor_texts(blocks))
     }
 
     /// Metadata of one page, or `None` when the page has no derived rows.
@@ -214,6 +225,15 @@ impl Reads<'_> {
     pub fn page_blocks(&mut self, page: &str) -> Result<Read<Option<Vec<BlockView>>>, EngineError> {
         self.graph
             .read_with(self.freshness, |index| index.page_blocks(page))
+    }
+
+    /// [`Graph::block_ancestor_texts`] under the chosen freshness policy.
+    pub fn block_ancestor_texts(
+        &mut self,
+        blocks: &[(&str, u32, &BlockSelector)],
+    ) -> Result<Read<Vec<Vec<String>>>, EngineError> {
+        self.graph
+            .read_with(self.freshness, |index| index.block_ancestor_texts(blocks))
     }
 
     /// Metadata of one page, or `None` when the page has no derived rows.

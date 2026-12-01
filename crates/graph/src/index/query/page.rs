@@ -4,8 +4,8 @@ use super::block::BLOCK_BY_DURABLE_ID;
 use super::facts::{backlinks, pages_with_tag};
 use super::row_selector;
 use crate::domain::{
-    page_name_key, BlockMarker, BlockNode, BlockView, JournalDate, PageMetadata, PageSummary,
-    PageTree,
+    page_name_key, BlockMarker, BlockNode, BlockSelector, BlockView, JournalDate, PageMetadata,
+    PageSummary, PageTree,
 };
 use crate::index::{decode_marker, decode_page_kind, IndexError, MAX_BLOCK_DEPTH};
 use rusqlite::{Connection, OptionalExtension};
@@ -166,6 +166,52 @@ fn block_views(
         ));
     }
     Ok(out)
+}
+
+pub(in crate::index) fn block_ancestor_texts(
+    conn: &Connection,
+    blocks: &[(&str, u32, &BlockSelector)],
+) -> Result<Vec<Vec<String>>, IndexError> {
+    let mut paths = vec![Vec::new(); blocks.len()];
+    if blocks.is_empty() {
+        return Ok(paths);
+    }
+    let targets: Vec<_> = blocks
+        .iter()
+        .map(|&(page, preorder, selector)| {
+            (
+                page_name_key(page),
+                preorder,
+                selector.durable_id().map(|id| id.as_str()),
+                selector.ephemeral_id().map(|id| id.as_str()),
+            )
+        })
+        .collect();
+    let targets = serde_json::json!(targets).to_string();
+    let mut stmt = conn.prepare_cached(
+        "WITH RECURSIVE ancestors(target, block, distance) AS (
+             SELECT request.key, child.parent_id, 1
+               FROM json_each(?1) AS request
+               JOIN pages AS page ON page.name_key = request.value ->> 0
+               JOIN blocks AS child ON child.page_id = page.id
+                                   AND child.preorder = request.value ->> 1
+              WHERE child.durable_id IS (request.value ->> 2)
+                AND child.ephemeral_id IS (request.value ->> 3)
+                AND child.parent_id IS NOT NULL
+             UNION ALL
+             SELECT ancestors.target, parent.parent_id, ancestors.distance + 1
+               FROM ancestors JOIN blocks AS parent ON parent.id = ancestors.block
+              WHERE parent.parent_id IS NOT NULL
+         )
+         SELECT ancestors.target, parent.text
+           FROM ancestors JOIN blocks AS parent ON parent.id = ancestors.block
+          ORDER BY ancestors.target, ancestors.distance DESC",
+    )?;
+    let mut rows = stmt.query([targets])?;
+    while let Some(row) = rows.next()? {
+        paths[row.get::<_, usize>(0)?].push(row.get(1)?);
+    }
+    Ok(paths)
 }
 
 /// Every stored page name, ordered by name.

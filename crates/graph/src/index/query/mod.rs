@@ -51,7 +51,9 @@ pub(super) use candidates::page_candidates;
 pub use facts::BlockReferenceFacts;
 pub(super) use facts::{backlinks, block_reference_facts, page_properties, pages_with_tag, tags};
 pub(super) use namespace::{pages_from_namespace, pages_tree_from_namespace};
-pub(super) use page::{page_block_views, page_file, page_metadata, page_names, page_tree, pages};
+pub(super) use page::{
+    block_ancestor_texts, page_block_views, page_file, page_metadata, page_names, page_tree, pages,
+};
 pub(super) use search::search;
 
 // The selector one block row carries, from the two identity columns it stores.
