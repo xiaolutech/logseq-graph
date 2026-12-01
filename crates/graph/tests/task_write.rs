@@ -4,10 +4,9 @@ use std::fs;
 
 use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
 use logseq_graph::domain::{
-    BlockSelector, BlockView, JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome,
-    Read, TaskEdit, TaskMarker,
+    JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome, TaskEdit, TaskMarker, TaskTime,
 };
-use logseq_graph::engine::{Graph, WriteError};
+use logseq_graph::engine::WriteError;
 
 mod support;
 
@@ -275,35 +274,14 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
     }
 }
 
-type TaskTime = (JournalDate, u8, u8, u8);
-
-trait TaskEditAt {
-    fn edit_task_at(
-        &mut self,
-        selector: &BlockSelector,
-        edit: TaskEdit<'_>,
-        time: TaskTime,
-    ) -> Result<Read<BlockView>, WriteError>;
-}
-
-impl TaskEditAt for Graph {
-    fn edit_task_at(
-        &mut self,
-        selector: &BlockSelector,
-        edit: TaskEdit<'_>,
-        _time: TaskTime,
-    ) -> Result<Read<BlockView>, WriteError> {
-        self.edit_task(selector, edit)
-    }
-}
-
 fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
-    (
+    TaskTime::new(
         JournalDate::new(2025, 2, 10).expect("day"),
         hour,
         minute,
         second,
     )
+    .expect("local time")
 }
 
 #[test]

@@ -9,8 +9,8 @@ pub enum EditError {
     NotATask,
     /// The supplied task edit would not leave the requested task metadata in the block.
     InvalidTaskEdit,
-    /// A toggle would complete a recurring task without advancing it.
-    RepeatingTask,
+    /// Completing a repeating task requires a local completion time.
+    TaskTimeRequired,
     /// The supplied value is not one valid planning timestamp literal.
     InvalidPlanningTimestamp,
     /// The endpoints of a removal range have different parents.
@@ -134,7 +134,7 @@ impl fmt::Display for EditError {
         match self {
             Self::NotATask => formatter.write_str("the block is not a task"),
             Self::InvalidTaskEdit => formatter.write_str("the requested task change cannot be applied"),
-            Self::RepeatingTask => formatter.write_str("completing a repeating task requires advancing its timestamps"),
+            Self::TaskTimeRequired => formatter.write_str("completing a repeating task requires a local completion time"),
             Self::InvalidPlanningTimestamp => formatter.write_str("expected one valid Logseq planning timestamp"),
             Self::RangeNotSiblings => formatter.write_str("range endpoints are not siblings"),
             Self::RangeReversed => formatter.write_str("range last endpoint precedes first"),

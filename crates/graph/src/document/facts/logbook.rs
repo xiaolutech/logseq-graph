@@ -42,7 +42,7 @@ impl BlockFacts {
     }
 }
 
-fn clock_entry(line: &str) -> Option<ClockEntry<'_>> {
+pub(in crate::document) fn clock_entry(line: &str) -> Option<ClockEntry<'_>> {
     let (start, tail) = clock_stamp(line.strip_prefix("CLOCK:")?.trim_start())?;
     if tail.trim().is_empty() {
         return Some(ClockEntry {

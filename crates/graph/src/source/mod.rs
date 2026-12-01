@@ -95,6 +95,10 @@ impl GraphSource {
         self.config.property_rules()
     }
 
+    pub(crate) fn task_clock_settings(&self) -> (bool, bool) {
+        self.config.task_clock_settings()
+    }
+
     /// List every Markdown page and journal in the graph.
     ///    ///
     /// Pages come before journals, and each group is sorted by relative path, so repeated calls on

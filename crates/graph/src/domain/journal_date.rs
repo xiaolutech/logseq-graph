@@ -108,8 +108,12 @@ impl JournalDate {
     /// question nobody asked with a day that is silently wrong. An offset large enough to overflow
     /// `i64` is out of range for the same reason and answers `None` too.
     pub fn checked_add_days(self, days: i64) -> Option<Self> {
-        let target = days_from_civil(self.year, self.month, self.day).checked_add(days)?;
+        let target = self.days_since_epoch().checked_add(days)?;
         Self::from_days(target)
+    }
+
+    pub(crate) fn days_since_epoch(self) -> i64 {
+        days_from_civil(self.year, self.month, self.day)
     }
 
     /// This day shifted by `months`, which may be negative, or `None` when the result is not a day

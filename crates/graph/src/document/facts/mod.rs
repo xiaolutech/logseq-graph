@@ -27,6 +27,7 @@ pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
 use links::property_list_targets;
 pub use links::{extract_block_refs, extract_page_refs, extract_tags, Embed, Links};
+pub(super) use logbook::clock_entry;
 pub use logbook::ClockEntry;
 pub(crate) use properties::normalized_property_key;
 pub(super) use properties::ID_PROPERTY;
@@ -158,7 +159,7 @@ fn is_callout_delimiter(line: &str) -> bool {
 }
 
 /// Feed one line to the opaque-region tracker and report whether the line is visible.
-fn consume(fence: &mut Option<Fence>, line: &str) -> bool {
+pub(super) fn consume(fence: &mut Option<Fence>, line: &str) -> bool {
     let trimmed = trim_indent(line);
     if let Some(active) = *fence {
         if active.closes(trimmed) {

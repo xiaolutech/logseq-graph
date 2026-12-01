@@ -249,7 +249,7 @@ pub enum TaskEdit<'a> {
         /// New day, or `None` to remove this planning field.
         day: Option<super::JournalDate>,
     },
-    /// Complete a non-repeating task, or reopen a done task with the caller's workflow marker.
+    /// Complete a task (advancing any recurrence), or reopen it with the caller's workflow marker.
     ToggleDone {
         /// Marker to restore when the current marker is `DONE`.
         reopen_as: TaskMarker,
