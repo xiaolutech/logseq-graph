@@ -381,15 +381,7 @@ impl PageDocument {
         next: Option<Priority>,
     ) -> Result<String, EditError> {
         let marker_len = marker.as_str().len();
-        let mut line = block.first_content_line();
-        if current.is_some() {
-            let tail = &block.text()[marker_len..];
-            let leading_whitespace = &tail[..tail.len() - tail.trim_start().len()];
-            line += leading_whitespace
-                .bytes()
-                .filter(|byte| *byte == b'\n')
-                .count();
-        }
+        let line = current.map_or(block.first_content_line(), |_| priority_line(block, marker));
         let raw = self.lines()[line].text();
         let tail = if line == block.first_content_line() {
             &raw[content_column(block, line, raw) + marker_len..]
@@ -457,4 +449,14 @@ fn content_column(block: &BlockFacts, line: usize, raw: &str) -> usize {
     } else {
         0
     }
+}
+
+fn priority_line(block: &BlockFacts, marker: TaskMarker) -> usize {
+    let tail = &block.text()[marker.as_str().len()..];
+    let leading_whitespace = &tail[..tail.len() - tail.trim_start().len()];
+    block.first_content_line()
+        + leading_whitespace
+            .bytes()
+            .filter(|byte| *byte == b'\n')
+            .count()
 }

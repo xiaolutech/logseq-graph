@@ -157,8 +157,9 @@ the written occurrence until it is in the future. Hourly repeaters advance by el
 the system time zone. Repeating completion resets `DOING` to `TODO`
 or `NOW` to `LATER` and records completion in `:LOGBOOK:`. Ordinary marker edits clock compatible
 workflow transitions when enabled (`:feature/enable-timetracking?`, on by default). Clock timestamps
-include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. Document callers
-can read the written planning and clock details through `BlockFacts::timestamps` and
+include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. If the task
+priority is on a continuation line, a new drawer goes after it so the priority stays attached to
+the marker. Document callers can read the written planning and clock details through `BlockFacts::timestamps` and
 `BlockFacts::clock_entries`.
 
 `QueryContext` supplies today, so no executor clock is read. The engine reads `[[title]]`

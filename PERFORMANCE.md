@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Keep continuation-line task priorities ahead of new logbooks | **Not measured.** Drawer placement counts line breaks in the leading whitespace after the task marker when a priority is present. No read, parse, or projection pass is added. |
 | 2026-12-01 | working tree | Advance hourly task repeats across daylight saving changes | **Not measured.** Hourly repeats use the system time zone to advance by elapsed hours. Advancement still uses a constant number of calculations regardless of the number of missed hourly occurrences. |
 | 2026-12-01 | working tree | Read task clock settings from the write's current source | **Not measured.** The write reads the same two configuration flags after acquiring its existing lock; no scan, parse, or index query is added. |
 | 2026-12-01 | working tree | Complete repeating tasks and track task clocks | **Not measured.** Marker writes inspect the selected block for a logbook and splice its entries and any planning changes into the existing single-page commit. Queries, projection and index size are unchanged. |
