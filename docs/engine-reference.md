@@ -149,13 +149,16 @@ endpoints accept the same operands as the journal form. To restrict this to task
 with `(task TODO DOING)` or any other marker list. `QueryBlock::planning` returns the matching
 block's written date, local time and repeater. Repeaters do not shift query results.
 
-Library callers can pass the result's selector to `Graph::edit_task` with a `TaskEdit` to
-change the leading marker or priority, set a planning timestamp, or toggle a non-repeating
-task. Reopening requires the caller's workflow marker (for example, `TODO` or `LATER`).
-Completing a repeating task via the toggle is refused rather than dropping its recurrence.
-The edit preserves existing logbooks; it does not clock tasks in or out. Document callers can
-use `BlockFacts::timestamps` and `BlockFacts::clock_entries` for the written planning and clock
-details.
+Library callers can use `Graph::edit_task` to change a marker or priority, set a planning timestamp,
+or complete or reopen a task. `Graph::edit_task_at` accepts a local `TaskTime` for deterministic
+writes. Reopening takes the workflow marker from the caller. Repeating completion follows Logseq
+0.10.9: `+` advances once, `++` advances once unless already in the future, and `.+` advances from
+the written occurrence until it is in the future. Repeating completion resets `DOING` to `TODO`
+or `NOW` to `LATER` and records completion in `:LOGBOOK:`. Ordinary marker edits clock compatible
+workflow transitions when enabled (`:feature/enable-timetracking?`, on by default). Clock timestamps
+include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. Document callers
+can read the written planning and clock details through `BlockFacts::timestamps` and
+`BlockFacts::clock_entries`.
 
 `QueryContext` supplies today, so no executor clock is read. The engine reads `[[title]]`
 endpoints with the configuration of the scan the answer comes from; a title none of the four

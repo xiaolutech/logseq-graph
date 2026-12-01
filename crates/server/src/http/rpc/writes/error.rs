@@ -42,7 +42,7 @@ fn edit_data(error: &EditError) -> Value {
     let (kind, detail) = match error {
         EditError::NotATask => ("not-a-task", json!({})),
         EditError::InvalidTaskEdit => ("invalid-task-edit", json!({})),
-        EditError::RepeatingTask => ("repeating-task", json!({})),
+        EditError::TaskTimeRequired => ("task-time-required", json!({})),
         EditError::InvalidPlanningTimestamp => ("invalid-planning-timestamp", json!({})),
         EditError::EmptyContent => ("empty-content", json!({})),
         EditError::RangeNotSiblings => ("range-not-siblings", json!({})),

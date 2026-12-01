@@ -1,9 +1,11 @@
+use jiff::ZonedDateTime;
+
 use super::error::WriteError;
 use super::target::{check_ephemeral_freshness, AnswerAddress, WriteTarget};
 #[cfg(doc)]
 use crate::document::EditError;
 use crate::document::{BlockLocator, PageDocument};
-use crate::domain::{BlockSelector, BlockView, Read, ReadMeta, TaskEdit};
+use crate::domain::{BlockSelector, BlockView, JournalDate, Read, ReadMeta, TaskEdit, TaskTime};
 use crate::engine::snapshot::{collapsed_value, COLLAPSED_PROPERTY};
 use crate::engine::Graph;
 
@@ -125,14 +127,38 @@ impl Graph {
     /// Edit the task metadata of a block and return its newly committed view.
     ///
     /// This uses the same selector validation and file-first commit as [`Self::update_block`].
+    /// Recurrences and clock entries use the system's local time.
     /// Obtain a fresh selector from the result before editing an id-less block again.
     pub fn edit_task(
         &mut self,
         selector: &BlockSelector,
         edit: TaskEdit<'_>,
     ) -> Result<Read<BlockView>, WriteError> {
+        let now = ZonedDateTime::now();
+        let day = JournalDate::new(i64::from(now.year()), now.month() as u32, now.day() as u32);
+        let now = day
+            .and_then(|day| {
+                TaskTime::new(
+                    day,
+                    now.hour() as u8,
+                    now.minute() as u8,
+                    now.second() as u8,
+                )
+            })
+            .ok_or(crate::document::EditError::TaskTimeRequired)?;
+        self.edit_task_at(selector, edit, now)
+    }
+
+    /// Like [`Self::edit_task`], taking the local completion or clock time from the caller.
+    pub fn edit_task_at(
+        &mut self,
+        selector: &BlockSelector,
+        edit: TaskEdit<'_>,
+        now: TaskTime,
+    ) -> Result<Read<BlockView>, WriteError> {
+        let (tracking, seconds) = self.source.task_clock_settings();
         self.write_block_content(selector, |document, locator| {
-            Ok(document.edit_task_text(locator, edit)?)
+            Ok(document.edit_task_text_at(locator, edit, now, tracking, seconds)?)
         })
     }
 

@@ -8,7 +8,8 @@
 //! Honoured keys: `:file/name-format`, `:journal/file-name-format`, `:journal/page-title-format`,
 //! `:preferred-format`, `:text-formats` (empty only), `:favorites`, `:default-home` (page only),
 //! `:property-pages/enabled?`, `:property-pages/excludelist`, `:ignored-page-references-keywords`,
-//! and `:property/separated-by-commas`.
+//! `:property/separated-by-commas`, `:feature/enable-timetracking?`, and
+//! `:logbook/settings` (only `:with-second-support?`).
 //!
 //! `:favorites` is sidebar data, not a discovery rule. It lists the page names a person
 //! pinned in Logseq's sidebar, so it is a graph fact a reader displays rather than a rule that
@@ -85,6 +86,8 @@ pub(crate) struct GraphConfig {
     favorites: Vec<String>,
     home: Option<String>,
     property_rules: PropertyRules,
+    time_tracking: bool,
+    clock_seconds: bool,
 }
 
 impl Default for GraphConfig {
@@ -116,11 +119,17 @@ impl Default for GraphConfig {
             favorites: Vec::new(),
             home: None,
             property_rules: PropertyRules::default(),
+            time_tracking: true,
+            clock_seconds: true,
         }
     }
 }
 
 impl GraphConfig {
+    pub(super) fn task_clock_settings(&self) -> (bool, bool) {
+        (self.time_tracking, self.clock_seconds)
+    }
+
     pub(crate) fn signature(&self) -> String {
         let mut signature = match self.name_format {
             NameFormat::TripleLowbar => String::from("v2;triple-lowbar;"),
@@ -347,6 +356,30 @@ impl GraphConfig {
             }
             ("property/separated-by-commas", value) => {
                 self.property_rules.comma_keys = read_property_keys(key, value, path)?;
+            }
+            ("feature/enable-timetracking?", value) => {
+                self.time_tracking = !matches!(value, Value::Boolean(false));
+            }
+            ("logbook/settings", Value::Collection { source, .. }) => {
+                let mut reader = Reader::new(&source);
+                if reader.peek() == Some(b'{') {
+                    reader.bump();
+                    loop {
+                        reader.skip_trivia();
+                        if reader.peek() != Some(b':') {
+                            break;
+                        }
+                        let key = reader.read_keyword();
+                        reader.skip_trivia();
+                        let value = reader
+                            .read_value()
+                            .map_err(|detail| invalid(path, &detail))?;
+                        if key == "with-second-support?" {
+                            self.clock_seconds =
+                                !matches!(value, Value::Boolean(false) | Value::Nil);
+                        }
+                    }
+                }
             }
             ("default-home", Value::Collection { source, .. }) => {
                 let mut reader = Reader::new(&source);

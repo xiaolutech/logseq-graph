@@ -1,20 +1,106 @@
+mod clock;
+mod repeat;
+
+use std::collections::BTreeMap;
+
 use super::error::EditError;
 use super::locator::{block_path, block_shapes, facts_of, BlockLocator};
 use super::render::indent_of;
 use crate::document::facts::read_planning_value;
-use crate::document::parser::{marker_content_start, trim_indent, Fence};
+use crate::document::parser::{marker_content_start, trim_indent, Fence, UTF8_BOM};
 use crate::document::{BlockFacts, PageDocument, PageFacts};
-use crate::domain::{JournalDate, PlanningKind, Priority, TaskEdit, TaskMarker};
+use crate::domain::{JournalDate, PlanningKind, Priority, TaskEdit, TaskMarker, TaskTime};
+
+type ClockSettings = (TaskTime, bool, bool);
+
+#[derive(Default)]
+struct Changes {
+    lines: BTreeMap<usize, String>,
+    insertion: Option<(usize, Vec<String>)>,
+}
+
+impl Changes {
+    fn replace(&mut self, line: usize, text: String) {
+        self.lines.insert(line, text);
+    }
+
+    fn insert(&mut self, at: usize, lines: Vec<String>) {
+        self.insertion = Some((at, lines));
+    }
+
+    fn render(self, document: &PageDocument) -> String {
+        if let Some((&line, text)) = self
+            .lines
+            .first_key_value()
+            .filter(|_| self.lines.len() == 1 && self.insertion.is_none())
+        {
+            return document.splice_line(line, Some(text));
+        }
+        let mut out = String::new();
+        if document.has_bom() {
+            out.push(UTF8_BOM);
+        }
+        let lines = document.lines();
+        for at in 0..=lines.len() {
+            if let Some((_, added)) = self.insertion.as_ref().filter(|(line, _)| *line == at) {
+                let ending = document.line_ending(at).as_str();
+                let unterminated =
+                    at == lines.len() && lines.last().is_some_and(|line| !line.has_ending());
+                if unterminated {
+                    out.push_str(ending);
+                }
+                for (index, line) in added.iter().enumerate() {
+                    out.push_str(line);
+                    if !unterminated || index + 1 < added.len() {
+                        out.push_str(ending);
+                    }
+                }
+            }
+            if let Some(line) = lines.get(at) {
+                if let Some(text) = self.lines.get(&at) {
+                    out.push_str(text);
+                    if let Some(ending) = line.ending() {
+                        out.push_str(ending.as_str());
+                    }
+                } else {
+                    line.write_to(&mut out);
+                }
+            }
+        }
+        out
+    }
+}
 
 impl PageDocument {
     /// Apply a task edit to one block, preserving the original source outside the edited tokens.
     ///
-    /// Existing planning fields keep their labels and spacing. The toggle does not complete
-    /// repeating tasks.
+    /// Existing planning fields keep their labels and spacing. This clock-free form does not
+    /// write a logbook and requires [`Self::edit_task_text_at`] for repeating completion.
     pub fn edit_task_text(
         &self,
         locator: BlockLocator<'_>,
         edit: TaskEdit<'_>,
+    ) -> Result<String, EditError> {
+        self.edit_task_text_with_clock(locator, edit, None)
+    }
+
+    /// Apply a task edit with a supplied local time and Logseq clock settings.
+    pub fn edit_task_text_at(
+        &self,
+        locator: BlockLocator<'_>,
+        edit: TaskEdit<'_>,
+        now: TaskTime,
+        track_time: bool,
+        clock_seconds: bool,
+    ) -> Result<String, EditError> {
+        self.edit_task_text_with_clock(locator, edit, Some((now, track_time, clock_seconds)))
+    }
+
+    fn edit_task_text_with_clock(
+        &self,
+        locator: BlockLocator<'_>,
+        edit: TaskEdit<'_>,
+        clock: Option<ClockSettings>,
     ) -> Result<String, EditError> {
         let facts = PageFacts::extract(self);
         let span = Self::block_span(&facts, self, &locator)?;
@@ -31,11 +117,18 @@ impl PageDocument {
         let mut priority = block.priority();
         let mut planning = block.timestamps();
         let replacement;
+        let mut changes = Changes::default();
+        let mut advanced = Vec::new();
         let source = match edit {
             TaskEdit::SetMarker(value) => {
-                let next = self.replace_task_marker(block, marker, value);
+                let before = marker;
+                let (line, text) = self.task_marker_line(block, marker, value);
+                changes.replace(line, text);
+                if let Some(clock) = clock {
+                    self.change_task_clock(block, before, value, false, clock, &mut changes);
+                }
                 marker = Some(value);
-                next
+                changes.render(self)
             }
             TaskEdit::SetPriority(value) => {
                 let task = marker.ok_or(EditError::NotATask)?;
@@ -76,19 +169,78 @@ impl PageDocument {
             }
             TaskEdit::ToggleDone { reopen_as } => {
                 let before = marker.ok_or(EditError::NotATask)?;
+                let repeated = before != TaskMarker::Done && planning.repeated();
                 let after = if before == TaskMarker::Done {
                     if reopen_as == TaskMarker::Done {
                         return Err(EditError::InvalidTaskEdit);
                     }
                     reopen_as
-                } else {
-                    if planning.repeated() {
-                        return Err(EditError::RepeatingTask);
+                } else if repeated {
+                    let (now, _, _) = clock.ok_or(EditError::TaskTimeRequired)?;
+                    for (kind, stamp) in [
+                        (PlanningKind::Scheduled, planning.scheduled),
+                        (PlanningKind::Deadline, planning.deadline),
+                    ] {
+                        let Some(stamp) = stamp.filter(|stamp| stamp.repeater().is_some()) else {
+                            continue;
+                        };
+                        let span = block
+                            .timestamp_source(kind)
+                            .ok_or(EditError::InvalidPlanningTimestamp)?;
+                        let raw = &self.lines()[span.line].text()[span.bytes.clone()];
+                        let next = repeat::advance(raw, stamp, now)
+                            .ok_or(EditError::InvalidPlanningTimestamp)?;
+                        advanced.push((kind, span, next));
                     }
+                    advanced.sort_by_key(|(_, span, _)| std::cmp::Reverse(span.bytes.start));
+                    for (kind, span, next) in &advanced {
+                        let raw = self.lines()[span.line].text();
+                        let line = changes
+                            .lines
+                            .entry(span.line)
+                            .or_insert_with(|| raw.to_owned());
+                        line.replace_range(span.bytes.clone(), next);
+                        let value = if next == &raw[span.bytes.clone()] {
+                            match kind {
+                                PlanningKind::Scheduled => planning.scheduled,
+                                PlanningKind::Deadline => planning.deadline,
+                            }
+                        } else {
+                            Some(
+                                read_planning_value(next)
+                                    .ok_or(EditError::InvalidPlanningTimestamp)?,
+                            )
+                        };
+                        match kind {
+                            PlanningKind::Scheduled => planning.scheduled = value,
+                            PlanningKind::Deadline => planning.deadline = value,
+                        }
+                    }
+                    match before {
+                        TaskMarker::Doing => TaskMarker::Todo,
+                        TaskMarker::Now => TaskMarker::Later,
+                        _ => before,
+                    }
+                } else {
                     TaskMarker::Done
                 };
                 marker = Some(after);
-                self.replace_task_marker(block, Some(before), after)
+                let line = block.first_content_line();
+                let raw = self.lines()[line].text();
+                let start = content_column(block, line, raw);
+                let edited = changes.lines.entry(line).or_insert_with(|| raw.to_owned());
+                replace_marker(edited, start, before, after);
+                if let Some(clock) = clock {
+                    self.change_task_clock(
+                        block,
+                        Some(before),
+                        after,
+                        repeated,
+                        clock,
+                        &mut changes,
+                    );
+                }
+                changes.render(self)
             }
         };
         let after = Self::parse(&source);
@@ -185,24 +337,24 @@ impl PageDocument {
         Ok(edited)
     }
 
-    fn replace_task_marker(
+    fn task_marker_line(
         &self,
         block: &BlockFacts,
         current: Option<TaskMarker>,
         next: TaskMarker,
-    ) -> String {
+    ) -> (usize, String) {
         let line = block.first_content_line();
         let raw = self.lines()[line].text();
         let start = content_column(block, line, raw);
         let value = next.as_str();
         let mut replacement = raw.to_owned();
         if let Some(current) = current {
-            replacement.replace_range(start..start + current.as_str().len(), value);
+            replace_marker(&mut replacement, start, current, next);
         } else if Fence::open(trim_indent(&raw[start..])).is_some() {
             let marker_line = block.own_span().start();
             if line != marker_line {
                 let marker = self.lines()[marker_line].text();
-                return self.splice_line(marker_line, Some(&format!("{marker} {value} ")));
+                return (marker_line, format!("{marker} {value} "));
             }
             let indent = &raw[..raw.len() - trim_indent(raw).len()];
             let continuation = " ".repeat(start - indent.len());
@@ -218,7 +370,7 @@ impl PageDocument {
         } else {
             replacement.insert_str(start, &format!("{value} "));
         }
-        self.splice_line(line, Some(&replacement))
+        (line, replacement)
     }
 
     fn replace_task_priority(
@@ -293,6 +445,10 @@ impl PageDocument {
             &format!("{indent}{label}: {value}"),
         ))
     }
+}
+
+fn replace_marker(line: &mut String, start: usize, before: TaskMarker, after: TaskMarker) {
+    line.replace_range(start..start + before.as_str().len(), after.as_str());
 }
 
 fn content_column(block: &BlockFacts, line: usize, raw: &str) -> usize {

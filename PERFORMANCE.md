@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-01 | working tree | Complete repeating tasks and track task clocks | **Not measured.** Marker writes inspect the selected block for a logbook and splice its entries and any planning changes into the existing single-page commit. Queries, projection and index size are unchanged. |
 | 2026-12-01 | working tree | Set or clear a task planning day without replacing its written time range or repeater | **Not measured.** The new edit uses the timestamp span already located by the document layer and the existing single-page write and validation path. No read, projection, or parse pass is added to existing operations. |
 | 2026-12-01 | working tree | Edit task priorities that follow a marker on a continuation | **Not measured.** Priority writes locate the source line from the leading whitespace after the marker in the existing block text. No read, projection, or parse pass is added. |
 | 2026-12-01 | working tree | Write task markers above leading code fences | **Not measured.** Task-marker writes check one line for a fence and replace that line with two when needed. No read, projection, or parse pass is added. |
