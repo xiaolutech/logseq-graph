@@ -318,6 +318,47 @@ clock time. The last recognized occurrence of each label within the planning par
 The `document_facts` tests replay the date clauses from the public examples and the synthetic
 placement cases.
 
+### LOGBOOK and CLOCK probe (Logseq 0.10.9)
+
+Ran the official `mldoc@1.5.7` parser with the Markdown defaults from Logseq
+[`0.10.9` (`c67b8b5f`)](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/deps/graph-parser/src/logseq/graph_parser/mldoc.cljc#L57-L74).
+This is the parser behind [`get-drawer-ast`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/drawer.cljs#L24-L30),
+the frontend's LOGBOOK reader. The synthetic source (including its exact whitespace) is the
+`source` in `structured_clock_entries_follow_the_logseq_0109_drawer_probe` in
+[`task_write.rs`](../crates/graph/tests/task_write.rs).
+
+| Source case | Official Markdown AST | This library's LOGBOOK reading |
+| --- | --- | --- |
+| Closed clock, with seconds and a conflicting `=> 00:00:30` | One literal line inside `Drawer("logbook")` | Typed endpoints; 4,262 seconds. Written duration is still `00:00:30`. |
+| Open clock | Literal drawer line | Typed start; no end or duration. |
+| Minute-only clock crossing midnight; no `=>` | Literal drawer line | Seconds default to zero; 300 seconds. |
+| Tabs, extra spaces, and `9:05` | Literal drawer line; whitespace retained | Typed endpoints; 3,960 seconds. Written timestamp retains its spacing. |
+| Invalid hour `99:00` | Literal drawer line | Not a clock entry. |
+| `State "DONE"` line | Literal drawer line | Completion timestamp only, not a clock entry. |
+| End before start | Literal drawer line | Both endpoints, but no computed duration. |
+| CLOCK outside a drawer or below an unclosed `:LOGBOOK:` | Paragraph with inline `Timestamp/Clock/Started`, not a drawer | Not a LOGBOOK clock entry. |
+
+The official parser identifies the drawer and leaves its entries as strings. Logseq's frontend
+[`clock-summary`](https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/util/clock.cljs#L95-L118)
+uses written duration text; the structured Rust API instead subtracts the local civil endpoints
+without assuming a time zone. It does not aggregate across entries.
+
+To reproduce, save the test's source bytes to `probe.md` and run this with Node and `mldoc@1.5.7`
+installed:
+
+```js
+const { readFileSync } = require("node:fs");
+const { Mldoc } = require("mldoc");
+const config = JSON.stringify({
+  toc: false, parse_outline_only: false, heading_number: false,
+  keep_line_break: true, format: "Markdown", heading_to_list: false
+});
+const source = readFileSync("probe.md", "utf8");
+for (const [node] of JSON.parse(Mldoc.parseJson(source, config))) {
+  console.log(JSON.stringify(node));
+}
+```
+
 ### Continuation and fence probe
 
 Captured from `logseq/og` at `6e7afa8eb040686ff057156ee877193b581dd369` using
