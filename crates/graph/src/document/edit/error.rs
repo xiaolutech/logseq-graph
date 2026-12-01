@@ -5,6 +5,14 @@ use std::fmt;
 /// Failure of a local edit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum EditError {
+    /// The block does not state a leading task marker.
+    NotATask,
+    /// The supplied task edit would not leave the requested task metadata in the block.
+    InvalidTaskEdit,
+    /// A toggle would complete a recurring task without advancing it.
+    RepeatingTask,
+    /// The supplied value is not one valid planning timestamp literal.
+    InvalidPlanningTimestamp,
     /// The endpoints of a removal range have different parents.
     RangeNotSiblings,
     /// The last endpoint precedes the first among their siblings.
@@ -124,6 +132,10 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::NotATask => formatter.write_str("the block is not a task"),
+            Self::InvalidTaskEdit => formatter.write_str("the requested task change cannot be applied"),
+            Self::RepeatingTask => formatter.write_str("completing a repeating task requires advancing its timestamps"),
+            Self::InvalidPlanningTimestamp => formatter.write_str("expected one valid Logseq planning timestamp"),
             Self::RangeNotSiblings => formatter.write_str("range endpoints are not siblings"),
             Self::RangeReversed => formatter.write_str("range last endpoint precedes first"),
             Self::EmptyContent => formatter.write_str("block content is empty or only whitespace"),

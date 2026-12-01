@@ -47,12 +47,12 @@ pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use query::{
-    DateOperand, QueryBlock, QueryContext, QueryError, QueryExpr, QueryOutcome, QueryPage,
-    QueryResult, SortOrder,
+    DateOperand, PlanningKind, PlanningTimestamp, QueryBlock, QueryContext, QueryError, QueryExpr,
+    QueryOutcome, QueryPage, QueryResult, SortOrder,
 };
 pub use read::{Read, ReadMeta};
 pub use search::{search_key, search_key_char, SearchHit};
 pub use snapshot::{
     BlockRefResolution, PageSnapshot, PageVersion, PageVersions, RootedSnapshot, SnapshotBlock,
 };
-pub use task_marker::{Priority, TaskMarker};
+pub use task_marker::{Priority, TaskEdit, TaskMarker};

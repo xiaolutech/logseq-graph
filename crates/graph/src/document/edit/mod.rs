@@ -57,6 +57,7 @@ mod property;
 mod render;
 mod structure;
 mod subtree;
+mod task;
 mod text;
 mod verify;
 

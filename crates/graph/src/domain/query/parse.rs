@@ -11,7 +11,9 @@
 //! of one reference, that `+2w` is fourteen days, and that `(sample …)` is a form this build
 //! refuses. Everything else is somebody else's question.
 
-use super::{DateOperand, JournalDate, Priority, QueryError, QueryExpr, SortOrder, TaskMarker};
+use super::{
+    DateOperand, JournalDate, PlanningKind, Priority, QueryError, QueryExpr, SortOrder, TaskMarker,
+};
 
 /// The query text the rest of this module reads, and how far it has been read.
 struct Parser<'a> {
@@ -557,11 +559,24 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
             }
             Ok(QueryExpr::Journal)
         }
-        // Logseq's three-operand form compares a `created-at` or `last-modified-at` timestamp, a
-        // fact this projection does not keep.
-        "between" if args.len() == 3 => Err(QueryError::Unsupported {
-            form: format!("({name} {} …)", text_of(&args[0]).unwrap_or("(…)")),
-        }),
+        "between" if args.len() == 3 => {
+            let field = text_of(&args[0]).unwrap_or("(…)");
+            let kind = if field.eq_ignore_ascii_case("scheduled") {
+                PlanningKind::Scheduled
+            } else if field.eq_ignore_ascii_case("deadline") {
+                PlanningKind::Deadline
+            } else {
+                return Err(QueryError::Unsupported {
+                    form: format!("({name} {field} …)"),
+                });
+            };
+            let operands = arguments(position, name, &args[1..], 2, Some(2))?;
+            Ok(QueryExpr::PlanningBetween(
+                kind,
+                date_operand(&form, &args[1], &operands[0])?,
+                date_operand(&form, &args[2], &operands[1])?,
+            ))
+        }
         "between" => {
             let operands = arguments(position, name, args, 2, Some(2))?;
             Ok(QueryExpr::Between(
@@ -575,7 +590,7 @@ fn lower_form(position: usize, name: &str, args: &[Sexp]) -> Result<QueryExpr, Q
         // deliberately leaves out is here: `sort-by` below the top level (it would reorder an
         // answer from inside an `or` or a `not`), `sample` (a random order cannot be pinned by a
         // test), `all-page-tags` (the semantics of what it returns are undecided), and `scheduled`
-        // / `deadline` (no query operator is defined over the planning facts). Naming them is
+        // / `deadline` as standalone operators (use `between` instead). Naming them is
         // better than calling them unknown, because a caller that wrote `(sample 3)` has a
         // different problem from one that wrote `(samples 3)`.
         _ => Err(QueryError::Unsupported {

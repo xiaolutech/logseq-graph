@@ -499,6 +499,7 @@ fn a_task_marker_or_priority_this_build_could_not_decode_is_refused() {
         (None, None),
         (Some("TODO"), None),
         (Some("CANCELED"), Some("C")),
+        (Some("CANCELLED"), None),
         (None, Some("B")),
     ] {
         store(0, task, priority).expect("a value this build decodes is stored");
@@ -507,7 +508,6 @@ fn a_task_marker_or_priority_this_build_could_not_decode_is_refused() {
 
     for (task, priority) in [
         (Some("todo"), None),
-        (Some("CANCELLED"), None),
         (Some(""), None),
         (Some("TODO"), Some("D")),
         (Some("TODO"), Some("a")),

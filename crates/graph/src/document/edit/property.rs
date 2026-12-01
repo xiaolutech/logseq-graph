@@ -153,7 +153,7 @@ impl PageDocument {
     /// A document with no lines has no insertion point at all, so `at` must name a line there. No
     /// caller reaches it: every edit that inserts a line resolves a block first, and a block needs a
     /// line.
-    fn splice_in(&self, at: usize, line: &str) -> String {
+    pub(super) fn splice_in(&self, at: usize, line: &str) -> String {
         let lines = self.lines();
 
         let mut out = String::new();
@@ -192,7 +192,7 @@ impl PageDocument {
     /// The replaced line keeps its own ending — including none, when it was the file's last — and
     /// the BOM and a missing final newline survive, which is what makes this the one primitive both
     /// property writes render their edit through.
-    fn splice_line(&self, at: usize, line: Option<&str>) -> String {
+    pub(super) fn splice_line(&self, at: usize, line: Option<&str>) -> String {
         let lines = self.lines();
 
         let mut out = String::new();

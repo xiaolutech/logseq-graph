@@ -1,7 +1,8 @@
 use super::{QueryExecError, Set, Sub};
 use crate::document::normalized_property_key;
 use crate::domain::{
-    page_name_key, search_key, DateOperand, JournalDate, QueryContext, QueryError, QueryExpr,
+    page_name_key, search_key, DateOperand, JournalDate, PlanningKind, QueryContext, QueryError,
+    QueryExpr,
 };
 #[cfg(test)]
 use rusqlite::params_from_iter;
@@ -127,6 +128,9 @@ pub(super) fn leaf(
         QueryExpr::PageProperty { key, value } => page_property(conn, key, value.as_deref(), set),
         QueryExpr::PageTags(tags) => page_tags(conn, tags, set),
         QueryExpr::Between(start, end) => between(conn, start, end, set, ctx),
+        QueryExpr::PlanningBetween(kind, start, end) => {
+            planning_between(conn, *kind, start, end, set, ctx)
+        }
         // The parser builds a sort only at the root, where `execute` takes it off; a tree built by
         // hand with one further down is refused rather than silently unsorted.
         QueryExpr::Sorted { .. } => Err(QueryError::Unsupported {
@@ -361,6 +365,35 @@ fn page_tags(conn: &Connection, tags: &[String], set: Set) -> Result<Sub, QueryE
             params,
         )),
     }
+}
+
+fn planning_between(
+    conn: &Connection,
+    kind: PlanningKind,
+    start: &DateOperand,
+    end: &DateOperand,
+    set: Set,
+    ctx: &QueryContext,
+) -> Result<Sub, QueryExecError> {
+    let start = resolve_day(conn, start, ctx)?;
+    let end = resolve_day(conn, end, ctx)?;
+    let day_key = |day: JournalDate| {
+        day.year() * 10_000 + i64::from(day.month()) * 100 + i64::from(day.day())
+    };
+    Ok(Sub::new(
+        match set {
+            Set::Blocks => {
+                "SELECT block_id AS id FROM block_timestamps WHERE kind = ? AND day BETWEEN ? AND ?"
+            }
+            Set::Pages => "SELECT id FROM pages WHERE 0",
+        }
+        .to_owned(),
+        vec![
+            Value::Text(kind.as_str().to_owned()),
+            Value::Integer(day_key(start.min(end))),
+            Value::Integer(day_key(start.max(end))),
+        ],
+    ))
 }
 
 fn between(

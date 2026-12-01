@@ -7,8 +7,8 @@
 //! matches, and a block with no `id::` beside one that states an id.
 
 use logseq_graph::domain::{
-    BlockIdentityKind, BlockSelector, JournalDate, PageKind, QueryBlock, QueryContext, QueryError,
-    QueryExpr, QueryOutcome, QueryResult,
+    BlockIdentityKind, BlockSelector, JournalDate, PageKind, PlanningKind, QueryBlock,
+    QueryContext, QueryError, QueryExpr, QueryOutcome, QueryResult,
 };
 use logseq_graph::engine::{EngineError, Freshness, Graph};
 
@@ -52,6 +52,20 @@ fn task_planning_ranges_match_written_dates_on_pages_and_journals() {
     );
     assert_eq!(scheduled.len(), 1);
     assert_eq!((scheduled[0].page(), scheduled[0].depth()), ("work", 1));
+    let stamp = scheduled[0]
+        .planning(PlanningKind::Scheduled)
+        .expect("schedule");
+    assert_eq!(
+        (stamp.day(), stamp.time(), stamp.repeater()),
+        (20_260_813, Some((9, 30)), Some(".+1d"))
+    );
+    let deadline = scheduled[0]
+        .planning(PlanningKind::Deadline)
+        .expect("deadline");
+    assert_eq!(
+        (deadline.day(), deadline.time(), deadline.repeater()),
+        (20_260_817, None, Some("++1w"))
+    );
     assert_eq!(
         blocks(
             &mut graph,

@@ -1,4 +1,6 @@
-use super::{delimited_stamp, parse_timestamp, BlockTimestamps, TaskTimestamp};
+use std::ops::Range;
+
+use super::{delimited_stamp, parse_timestamp, TaskTimestamp};
 use crate::document::facts::links::{closing_run, run_length};
 
 #[derive(Clone, Copy)]
@@ -11,21 +13,35 @@ enum Kind {
 struct Stamp<'a> {
     kind: Kind,
     value: Option<TaskTimestamp<'a>>,
+    start: usize,
+}
+
+#[derive(Default)]
+pub(super) struct ParagraphTimestamps<'a> {
+    pub(super) scheduled: Option<(TaskTimestamp<'a>, Range<usize>)>,
+    pub(super) deadline: Option<(TaskTimestamp<'a>, Range<usize>)>,
 }
 
 /// Logseq only reads top-level timestamps, and only from a paragraph whose first
 /// or second inline node is a timestamp. Adjacent plain tokens form one node.
-pub(super) fn paragraph_timestamps(mut text: &str) -> Option<BlockTimestamps<'_>> {
-    let mut facts = BlockTimestamps::default();
+pub(super) fn paragraph_timestamps(mut text: &str) -> Option<ParagraphTimestamps<'_>> {
+    let length = text.len();
+    let mut facts = ParagraphTimestamps::default();
     let mut qualifies = false;
     let mut nodes = 0;
     let mut plain = false;
     while !text.is_empty() {
         if let Some((stamp, rest)) = timestamp(text) {
             qualifies = true;
+            let located = stamp.value.map(|value| {
+                (
+                    value,
+                    length - text.len() + stamp.start..length - rest.len(),
+                )
+            });
             match stamp.kind {
-                Kind::Scheduled => facts.scheduled = stamp.value,
-                Kind::Deadline => facts.deadline = stamp.value,
+                Kind::Scheduled => facts.scheduled = located,
+                Kind::Deadline => facts.deadline = located,
                 Kind::Other => {}
             }
             text = rest;
@@ -56,6 +72,7 @@ fn timestamp(text: &str) -> Option<(Stamp<'_>, &str)> {
             Stamp {
                 kind: Kind::Other,
                 value: None,
+                start: 0,
             },
             tail,
         ));
@@ -90,7 +107,8 @@ fn timestamp_atom(text: &str) -> Option<(Stamp<'_>, &str)> {
         return None;
     }
     let value = parse_timestamp(body)?;
-    Some((Stamp { kind, value }, rest))
+    let start = text.len() - stamp.len();
+    Some((Stamp { kind, value, start }, rest))
 }
 
 fn non_plain_len(text: &str) -> Option<usize> {

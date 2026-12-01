@@ -26,8 +26,8 @@
 //!   marker, so the character after it must be whitespace.
 //! * a marker anywhere but first (`x TODO`): only position zero is the leading position.
 //!
-//! `CANCELLED` — two L's — is not a Logseq task word and is refused; the marker is `CANCELED`. A
-//! block that spells it with two L's is left with no marker rather than being normalized into one.
+//! Logseq's Markdown parser distinguishes the alternate spellings `WAIT`, `CANCELLED` and
+//! `IN-PROGRESS`. Keep the written marker instead of normalizing it to a workflow equivalent.
 //!
 //! All of this is a pure read of a `&str`: no IO, no SQL, no clock, no regular expression. The parser
 //! axis and the facts projection both need the same answer to "is this block a task, and at what
@@ -36,8 +36,7 @@
 /// The task word a block's text leads with.
 ///
 /// The variants are named as Rust types are, and [`as_str`](Self::as_str) is the spelling the file
-/// holds. The seven words are Logseq's whole set; a block with any other leading word has no task
-/// marker.
+/// holds. A block with another leading word has no task marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum TaskMarker {
     /// `TODO`: not started.
@@ -52,21 +51,30 @@ pub enum TaskMarker {
     Later,
     /// `WAITING`: blocked on something else.
     Waiting,
+    /// `WAIT`: alternate waiting marker.
+    Wait,
     /// `CANCELED`: dropped without being done.
     Canceled,
+    /// `CANCELLED`: alternate canceled marker.
+    Cancelled,
+    /// `IN-PROGRESS`: alternate in-progress marker.
+    InProgress,
 }
 
 impl TaskMarker {
     /// Every marker, in no particular order: the order a listing reports them is a presentation that
     /// nothing here fixes.
-    pub const ALL: [TaskMarker; 7] = [
+    pub const ALL: [TaskMarker; 10] = [
         TaskMarker::Todo,
         TaskMarker::Doing,
         TaskMarker::Done,
         TaskMarker::Now,
         TaskMarker::Later,
         TaskMarker::Waiting,
+        TaskMarker::Wait,
         TaskMarker::Canceled,
+        TaskMarker::Cancelled,
+        TaskMarker::InProgress,
     ];
 
     /// The spelling Logseq writes into the file, and the one [`leading`](Self::leading) accepts.
@@ -78,7 +86,10 @@ impl TaskMarker {
             TaskMarker::Now => "NOW",
             TaskMarker::Later => "LATER",
             TaskMarker::Waiting => "WAITING",
+            TaskMarker::Wait => "WAIT",
             TaskMarker::Canceled => "CANCELED",
+            TaskMarker::Cancelled => "CANCELLED",
+            TaskMarker::InProgress => "IN-PROGRESS",
         }
     }
 
@@ -103,8 +114,7 @@ impl TaskMarker {
     /// word is a task word.
     ///
     /// `None` covers every text that is not a task: a different first word, a marker in any casing
-    /// but uppercase, [`CANCELED`](Self::Canceled) spelled with two L's, the marker alone, and a
-    /// marker followed only by whitespace.
+    /// but uppercase, the marker alone, and a marker followed only by whitespace.
     pub fn leading(text: &str) -> Option<Self> {
         let (marker, after) = Self::leading_with_end(text)?;
         text[after..]
@@ -127,11 +137,9 @@ impl TaskMarker {
             // `word` is ASCII, so this offset is a char boundary. The word is the whole first word
             // only when whitespace follows: `TODOS` and `TODO:` are other words.
             let end = word.len();
-            return text[end..]
-                .chars()
-                .next()
-                .filter(|character| character.is_whitespace())
-                .map(|_| (marker, end));
+            if text[end..].starts_with(char::is_whitespace) {
+                return Some((marker, end));
+            }
         }
         None
     }
@@ -220,6 +228,27 @@ impl Priority {
     }
 }
 
+/// A local change to task syntax in a block. The block and its children keep their position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskEdit<'a> {
+    /// Set (or add) the leading task marker.
+    SetMarker(TaskMarker),
+    /// Set or clear the leading priority of a task.
+    SetPriority(Option<Priority>),
+    /// Set either planning timestamp from one Logseq timestamp literal.
+    SetPlanning {
+        /// The field to edit.
+        kind: super::PlanningKind,
+        /// For example, `<2026-08-13 Thu 09:30 .+1d>`; the label is not included.
+        timestamp: &'a str,
+    },
+    /// Complete a non-repeating task, or reopen a done task with the caller's workflow marker.
+    ToggleDone {
+        /// Marker to restore when the current marker is `DONE`.
+        reopen_as: TaskMarker,
+    },
+}
+
 impl std::fmt::Display for TaskMarker {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(self.as_str())
@@ -296,12 +325,9 @@ mod tests {
     }
 
     #[test]
-    fn cancelled_with_two_ls_and_unknown_words_denote_nothing() {
-        assert_eq!(TaskMarker::parse_dsl("CANCELLED"), None);
-        assert_eq!(TaskMarker::parse_dsl("cancelled"), None);
+    fn unknown_words_denote_nothing() {
         assert_eq!(TaskMarker::parse_dsl("LATER2"), None);
         assert_eq!(TaskMarker::parse_dsl(""), None);
-        assert_eq!(TaskMarker::leading("CANCELLED buy milk"), None);
         assert_eq!(Priority::parse_dsl("D"), None);
         assert_eq!(Priority::parse_dsl("AA"), None);
         assert_eq!(Priority::parse_dsl(""), None);
@@ -481,18 +507,15 @@ mod tests {
     }
 
     #[test]
-    fn every_marker_word_is_the_prefix_of_no_other() {
-        // `leading_with_end` returns on the first marker the text starts with, so a word that is a
-        // prefix of another would make the answer depend on `ALL`'s order.
-        for outer in TaskMarker::ALL {
-            for inner in TaskMarker::ALL {
-                assert!(
-                    outer == inner || !inner.as_str().starts_with(outer.as_str()),
-                    "{} prefixes {}",
-                    outer.as_str(),
-                    inner.as_str()
-                );
-            }
-        }
+    fn one_marker_can_prefix_another_but_matches_only_at_a_word_boundary() {
+        assert_eq!(
+            TaskMarker::leading("WAIT for the call"),
+            Some(TaskMarker::Wait)
+        );
+        assert_eq!(
+            TaskMarker::leading("WAITING for the call"),
+            Some(TaskMarker::Waiting)
+        );
+        assert_eq!(TaskMarker::leading("WAITINGS are over"), None);
     }
 }

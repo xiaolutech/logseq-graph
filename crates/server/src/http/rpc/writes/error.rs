@@ -40,6 +40,10 @@ pub(crate) fn error_status(error: &WriteError) -> u16 {
 
 fn edit_data(error: &EditError) -> Value {
     let (kind, detail) = match error {
+        EditError::NotATask => ("not-a-task", json!({})),
+        EditError::InvalidTaskEdit => ("invalid-task-edit", json!({})),
+        EditError::RepeatingTask => ("repeating-task", json!({})),
+        EditError::InvalidPlanningTimestamp => ("invalid-planning-timestamp", json!({})),
         EditError::EmptyContent => ("empty-content", json!({})),
         EditError::RangeNotSiblings => ("range-not-siblings", json!({})),
         EditError::RangeReversed => ("range-reversed", json!({})),
