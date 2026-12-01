@@ -128,10 +128,22 @@ impl PageDocument {
         current: Option<Priority>,
         next: Option<Priority>,
     ) -> Result<String, EditError> {
-        let line = block.first_content_line();
+        let marker_len = marker.as_str().len();
+        let mut line = block.first_content_line();
+        if current.is_some() {
+            let tail = &block.text()[marker_len..];
+            let leading_whitespace = &tail[..tail.len() - tail.trim_start().len()];
+            line += leading_whitespace
+                .bytes()
+                .filter(|byte| *byte == b'\n')
+                .count();
+        }
         let raw = self.lines()[line].text();
-        let after_marker = content_column(block, line, raw) + marker.as_str().len();
-        let tail = &raw[after_marker..];
+        let tail = if line == block.first_content_line() {
+            &raw[content_column(block, line, raw) + marker_len..]
+        } else {
+            raw
+        };
         let start = raw.len() - tail.trim_start().len();
         let mut replacement = raw.to_owned();
         match (current, next) {
@@ -142,8 +154,10 @@ impl PageDocument {
                 let end = raw.len() - raw[start + 4..].trim_start().len();
                 replacement.replace_range(start..end, "");
             }
-            (None, Some(next)) if start < raw.len() => {
-                replacement.insert_str(start, &format!("[#{}] ", next.as_str()));
+            (None, Some(next)) => {
+                let before = if tail.is_empty() { " " } else { "" };
+                let after = if start < raw.len() { " " } else { "" };
+                replacement.insert_str(start, &format!("{before}[#{}]{after}", next.as_str()));
             }
             (None, None) => {}
             _ => return Err(EditError::InvalidTaskEdit),

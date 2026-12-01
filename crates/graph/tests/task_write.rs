@@ -160,6 +160,29 @@ fn a_task_marker_preserves_the_fenced_code_and_durable_id() {
 }
 
 #[test]
+fn task_priority_edits_follow_the_marker_across_lines() {
+    let source = "- TODO\r\n  \n  [#a]  details\r\n  note:: untouched";
+    let page = PageDocument::parse(source);
+    assert_eq!(
+        PageFacts::extract(&page).blocks()[0].priority(),
+        Some(Priority::A)
+    );
+    let locator = BlockLocator::Path(&[0]);
+    let changed = page
+        .edit_task_text(locator.clone(), TaskEdit::SetPriority(Some(Priority::C)))
+        .expect("replace the priority on a continuation");
+    assert_eq!(changed, source.replace("[#a]", "[#C]"));
+    let cleared = PageDocument::parse(&changed)
+        .edit_task_text(locator.clone(), TaskEdit::SetPriority(None))
+        .expect("clear the priority on a continuation");
+    assert_eq!(cleared, source.replace("[#a]  ", ""));
+    let added = PageDocument::parse(&cleared)
+        .edit_task_text(locator, TaskEdit::SetPriority(Some(Priority::B)))
+        .expect("add priority when task content starts on a continuation");
+    assert_eq!(added, cleared.replacen("TODO", "TODO [#B]", 1));
+}
+
+#[test]
 fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
     let page = PageDocument::parse(concat!(
         "- TODO code\n  ```\n  :LOGBOOK:\n",
