@@ -415,7 +415,7 @@ pub(super) fn sync_directory(parent: Option<&Path>) -> Result<(), SourceError> {
 }
 
 #[cfg(not(unix))]
-fn sync_directory(_parent: Option<&Path>) -> Result<(), SourceError> {
+pub(super) fn sync_directory(_parent: Option<&Path>) -> Result<(), SourceError> {
     Ok(())
 }
 
