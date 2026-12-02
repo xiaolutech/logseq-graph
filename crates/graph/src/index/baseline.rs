@@ -178,8 +178,6 @@ fn modified_from_ns(nanos: Option<i64>) -> Option<SystemTime> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
-
     use super::*;
 
     #[test]
@@ -201,6 +199,7 @@ mod tests {
         {
             use std::ffi::OsStr;
             use std::os::unix::ffi::OsStrExt;
+            use std::path::PathBuf;
 
             let path = PathBuf::from(OsStr::from_bytes(b"pages/\xff.md"));
             assert!(matches!(

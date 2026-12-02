@@ -255,6 +255,10 @@ fn a_write_does_not_reproject_a_page_it_does_not_write() {
     );
 }
 
+// Unix-only: the proof is a mode that makes the file unreadable, and Windows has no such mode — a
+// read-only flag does not stop a read. Skipping it there loses this proof on Windows, which is
+// stated rather than simulated by a test that would pass whatever the write path did.
+#[cfg(unix)]
 #[test]
 fn a_write_does_not_read_the_other_files_of_the_graph() {
     // The structural proof that the write path stopped scanning: a file it has no business reading is
