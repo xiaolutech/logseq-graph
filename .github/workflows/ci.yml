@@ -29,7 +29,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Windows is on the list because the `#[cfg(not(unix))]` branches are compiled nowhere
+        # else: a visibility slip in the Windows `sync_directory` stub, and a read-only handle sent
+        # to `FlushFileBuffers`, both shipped from a matrix that only ever built the Unix side.
+        os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,7 +52,16 @@ jobs:
           # replaced. Bump this when a profile change should start a fresh cache.
           key: test-opt-level-1
       - name: Run repository checks
-        # Match the canonical paths returned by the graph on macOS (/private/var).
-        run: TMPDIR="$(cd "$RUNNER_TEMP" && pwd -P)" mise exec -- just check
+        # `bash` on every runner, because the TMPDIR fix below is POSIX shell and Windows defaults
+        # to PowerShell; Git Bash is on the image. macOS reports temporary paths under
+        # /private/var and the graph hands back the canonical form, so the tests only agree once the
+        # variable names the resolved path. Windows names its temporary directory another way, so
+        # the fix does not apply there.
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            export TMPDIR="$(cd "$RUNNER_TEMP" && pwd -P)"
+          fi
+          mise exec -- just check
       - name: Check dependencies
         run: mise exec -- just deny

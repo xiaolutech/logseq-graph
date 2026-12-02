@@ -72,12 +72,16 @@ commit-subject validation against `origin/main...HEAD`. `prek.toml` also enforce
 performance documentation and commit-message shape; its pre-push hook runs workspace tests.
 
 **CI exists:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs on pull requests and pushes
-to `main` or `devin/**`, with an `ubuntu-latest` / `macos-latest` matrix. Each job checks out full
-history at the authored PR head (not the synthetic merge commit), installs mise and Rust lint
-components, restores the Rust cache, then runs `just check` and **`just deny`**. macOS uses a
-canonical `TMPDIR`. Supply-chain checking is separate from local `just check` because it fetches
-advisories; CI runs it even when the lockfile did not change. CI does not provision a private graph
-or running official Logseq service. `just msrv` (`cargo +1.89 check --workspace`) remains manual.
+to `main` or `devin/**`, with an `ubuntu-latest` / `macos-latest` / `windows-latest` matrix. Each job
+checks out full history at the authored PR head (not the synthetic merge commit), installs mise and
+Rust lint components, restores the Rust cache, then runs `just check` and **`just deny`** in `bash`.
+macOS canonicalizes `TMPDIR`; Windows exists here because the `#[cfg(not(unix))]` branches compile
+nowhere else, and it is the only runner that executes the Windows durability path — described as
+weaker than Unix in [ADR-0004](docs/adr/0004-writes-commit-files-before-replacing-index-pages.md),
+with the `#[cfg(unix)]` tests skipping there. Supply-chain checking is separate from local
+`just check` because it fetches advisories; CI runs it even when the lockfile did not change. CI does
+not provision a private graph or running official Logseq service. `just msrv`
+(`cargo +1.89 check --workspace`) remains manual.
 
 Useful commands:
 
