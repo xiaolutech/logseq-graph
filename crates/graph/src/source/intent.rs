@@ -123,7 +123,9 @@ impl MoveJournal {
             if stored != *intent {
                 return Err(invalid(&path, "a different move is already pending"));
             }
-            fs::File::open(&path)
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
                 .and_then(|file| file.sync_all())
                 .map_err(|source| SourceError::Io {
                     path: path.clone(),

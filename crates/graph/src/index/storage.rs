@@ -335,7 +335,12 @@ impl Shadow {
     pub(crate) fn sync(&self) -> Result<(), IndexError> {
         io(
             &self.path,
-            File::open(&self.path).and_then(|file| file.sync_all()),
+            // Windows flushes only writable handles: `FlushFileBuffers` fails with access denied
+            // on a read-only one, where `fsync` on a read-only descriptor succeeds on Unix.
+            OpenOptions::new()
+                .write(true)
+                .open(&self.path)
+                .and_then(|file| file.sync_all()),
         )?;
         if let Some(parent) = self.path.parent() {
             sync_directory(parent)?;
