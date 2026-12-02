@@ -191,6 +191,37 @@ fn refreshing_a_new_file_projects_it() {
 }
 
 #[test]
+#[cfg(windows)]
+fn either_windows_separator_refreshes_created_modified_and_deleted_pages() {
+    let graph = TempGraph::new("refresh-windows-separators");
+    let mut opened = graph.open();
+    let relative = "pages/alpha.md";
+
+    for spelling in [relative, r"pages\alpha.md"] {
+        let paths = [path(spelling)];
+        graph.write(relative, "- first\n");
+        let report = opened.refresh_paths(&paths).expect("refresh creation");
+        assert_eq!(report.projected(), 1);
+        assert_eq!(block_count_without_scan(&mut opened, "alpha"), 1);
+
+        graph.write(relative, "- first\n- second\n");
+        let report = opened.refresh_paths(&paths).expect("refresh modification");
+        assert_eq!(report.projected(), 1);
+        assert_eq!(block_count_without_scan(&mut opened, "alpha"), 2);
+
+        graph.remove(relative);
+        let report = opened.refresh_paths(&paths).expect("refresh deletion");
+        assert_eq!(report.removed(), 1, "{spelling}");
+        assert!(opened
+            .reads(Freshness::LastScan)
+            .page_tree("alpha")
+            .expect("query the removed page")
+            .present()
+            .is_none());
+    }
+}
+
+#[test]
 fn one_call_with_a_changed_and_an_unchanged_path_advances_the_revision_once() {
     let graph = TempGraph::new("refresh-mixed");
     graph.write("pages/alpha.md", "- a\n");

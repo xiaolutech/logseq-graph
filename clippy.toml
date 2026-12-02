@@ -1,0 +1,2 @@
+# WriteError::PartialMove is 136 bytes with the Windows PathBuf layout.
+large-error-threshold = 137

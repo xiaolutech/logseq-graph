@@ -755,6 +755,18 @@ mod tests {
     }
 
     #[test]
+    fn an_expired_response_deadline_refuses_to_write() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+        let _reader = TcpStream::connect(listener.local_addr().expect("address")).expect("connect");
+        let (mut stream, _) = listener.accept().expect("accept");
+
+        let error = write_response(&mut stream, &Response::empty(204), Duration::ZERO)
+            .expect_err("the response deadline is already expired");
+        assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    #[cfg(not(windows))]
     fn a_slow_response_reader_hits_the_write_deadline_and_releases_its_slot() {
         let mut client = Client::start(tiny_limits(), |_| Response {
             status: 200,

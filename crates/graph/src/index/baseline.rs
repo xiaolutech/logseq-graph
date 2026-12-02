@@ -12,6 +12,7 @@
 //! re-parsing files that cannot have changed, so a wrong answer here costs a stale page, never lost
 //! content.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -142,15 +143,19 @@ pub(super) fn delete(conn: &Connection, relative_path: &Path) -> Result<(), Inde
 
 /// Key of a baseline row: the graph-relative path as text.
 ///
+/// Windows accepts either separator, but the stored key uses the native spelling from discovery.
 /// Discovery only returns UTF-8 file names, so this cannot fail for a file the source layer
 /// produced; a caller-supplied path that is not UTF-8 is rejected instead of being stored lossily.
-pub(super) fn path_key(relative_path: &Path) -> Result<String, IndexError> {
-    relative_path
+pub(super) fn path_key(relative_path: &Path) -> Result<Cow<'_, str>, IndexError> {
+    let path = relative_path
         .to_str()
-        .map(str::to_owned)
         .ok_or_else(|| IndexError::NonUtf8Path {
             path: relative_path.to_owned(),
-        })
+        })?;
+    if cfg!(windows) && path.contains('/') {
+        return Ok(Cow::Owned(path.replace('/', std::path::MAIN_SEPARATOR_STR)));
+    }
+    Ok(Cow::Borrowed(path))
 }
 
 /// Store a modification time as signed nanoseconds since the Unix epoch.

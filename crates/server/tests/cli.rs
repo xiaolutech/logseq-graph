@@ -116,7 +116,7 @@ fn collect(base: &Path, directory: &Path, out: &mut Vec<String>) {
                 path.strip_prefix(base)
                     .expect("entry is under the base")
                     .to_string_lossy()
-                    .into_owned(),
+                    .replace(std::path::MAIN_SEPARATOR, "/"),
             );
         }
     }
@@ -215,6 +215,30 @@ fn info_reports_the_graph_it_indexed() {
         .parse::<u64>()
         .expect("the index size is a number");
     assert!(size > 0, "the index file has content");
+}
+
+#[test]
+#[cfg(windows)]
+fn info_opens_a_graph_without_unix_cache_variables() {
+    let sandbox = populated("local-app-data");
+    let output = Command::new(BIN)
+        .arg("--graph")
+        .arg(sandbox.graph_root())
+        .arg("info")
+        .env_remove("HOME")
+        .env_remove("XDG_CACHE_HOME")
+        .env("LOCALAPPDATA", sandbox.cache_root())
+        .output()
+        .expect("run the binary");
+
+    let stdout = stdout_of(&output);
+    let index = stdout
+        .lines()
+        .find_map(|line| line.strip_prefix("index: "))
+        .map(Path::new)
+        .expect("the index path is printed");
+    assert!(index.starts_with(sandbox.cache_root().join("logseq-graph")));
+    assert!(stdout.contains("\npages: 3\n"), "pages: {stdout}");
 }
 
 #[test]

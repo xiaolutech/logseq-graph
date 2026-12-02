@@ -783,7 +783,7 @@ pub(super) fn write_prepared_page(
         None => HashMap::new(),
     };
 
-    let path = Path::new(&relative_path);
+    let path = Path::new(relative_path.as_ref());
     baseline::write(tx, path, baseline)?;
 
     // The kind is a function of the path, and `source` owns which directories hold which kind. A path
@@ -791,7 +791,7 @@ pub(super) fn write_prepared_page(
     // reader could trust.
     let kind = crate::source::kind_of_path(path).ok_or_else(|| IndexError::CorruptRow {
         column: "pages.relative_path",
-        value: relative_path.clone(),
+        value: relative_path.to_string(),
     })?;
 
     tx.prepare_cached(
@@ -1045,9 +1045,10 @@ mod tests {
                 .expect("timestamp rows")
         };
         let expected = |path: &str, journal_date: Option<&str>| {
+            let path = path.replace('/', std::path::MAIN_SEPARATOR_STR);
             [
                 (
-                    path.to_owned(),
+                    path.clone(),
                     journal_date.map(str::to_owned),
                     "deadline".to_owned(),
                     20_240_301,
@@ -1055,7 +1056,7 @@ mod tests {
                     None,
                 ),
                 (
-                    path.to_owned(),
+                    path,
                     journal_date.map(str::to_owned),
                     "scheduled".to_owned(),
                     20_240_229,

@@ -8,7 +8,8 @@
 //!
 //! - `$XDG_CACHE_HOME/logseq-graph/<key>/index.db` when the variable is set;
 //! - `$HOME/Library/Caches/logseq-graph/<key>/index.db` on macOS otherwise;
-//! - `$HOME/.cache/logseq-graph/<key>/index.db` as the last resort.
+//! - `$HOME/.cache/logseq-graph/<key>/index.db` on other platforms when `HOME` is set;
+//! - `%LOCALAPPDATA%\logseq-graph\<key>\index.db` on Windows when neither variable is set.
 //!
 //! The key is the first eight hex digits of an FNV-1a hash of the canonical path. Eight digits can
 //! collide, so the directory also records the canonical root it was derived from in a `graph-root`
@@ -35,7 +36,7 @@ const KEY_DIGITS: usize = 8;
 /// Failure of the cache policy.
 #[derive(Debug)]
 pub(crate) enum CacheError {
-    /// Neither `XDG_CACHE_HOME` nor `HOME` is set, so there is nowhere to keep the index.
+    /// No environment variable names a cache directory on this platform.
     NoCacheDirectory,
     /// The graph root could not be resolved to an absolute path.
     Canonicalize {
@@ -65,10 +66,13 @@ pub(crate) enum CacheError {
 impl std::fmt::Display for CacheError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::NoCacheDirectory => write!(
-                formatter,
-                "no cache directory: set XDG_CACHE_HOME or HOME, or pass --index"
-            ),
+            Self::NoCacheDirectory => {
+                let local_app_data = if cfg!(windows) { ", LOCALAPPDATA," } else { "" };
+                write!(
+                    formatter,
+                    "no cache directory: set XDG_CACHE_HOME{local_app_data} or HOME, or pass --index"
+                )
+            }
             Self::Canonicalize { path, detail } => {
                 write!(formatter, "graph not found: {} ({detail})", path.display())
             }
@@ -147,7 +151,15 @@ pub(crate) fn index_path_in(cache_root: &Path, graph_root: &Path) -> Result<Path
 
 /// The platform cache directory, before the per-graph directory is added.
 fn cache_root() -> Option<PathBuf> {
-    cache_root_from(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME"))
+    cache_root_from(std::env::var_os("XDG_CACHE_HOME"), std::env::var_os("HOME")).or_else(|| {
+        if cfg!(windows) {
+            std::env::var_os("LOCALAPPDATA")
+                .filter(|value| !value.is_empty())
+                .map(PathBuf::from)
+        } else {
+            None
+        }
+    })
 }
 
 /// Cache directory from the two environment values it depends on.

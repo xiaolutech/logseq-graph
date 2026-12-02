@@ -526,7 +526,7 @@ fn project_graph(root: &Path, label: &str) -> (BTreeMap<String, LocalPage>, BTre
             page_tags,
             block_tree,
         };
-        pages.insert(path, page);
+        pages.insert(path.replace(std::path::MAIN_SEPARATOR, "/"), page);
     }
 
     (pages, no_file_entities)

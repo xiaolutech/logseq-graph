@@ -77,11 +77,7 @@ impl Index {
             .conn
             .query_row(
                 "SELECT name FROM pages WHERE relative_path = ?1",
-                [relative_path
-                    .to_str()
-                    .ok_or_else(|| IndexError::NonUtf8Path {
-                        path: relative_path.to_owned(),
-                    })?],
+                [baseline::path_key(relative_path)?],
                 |row| row.get::<_, String>(0),
             )
             .optional()?;

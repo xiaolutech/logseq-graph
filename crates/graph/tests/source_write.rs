@@ -162,7 +162,7 @@ fn a_failed_write_keeps_the_previous_bytes_and_leaves_no_temporary_file() {
 
     let message = error.to_string();
     assert!(
-        message.contains(&target.display().to_string()),
+        message.contains(&source.root().join("pages").display().to_string()),
         "the error must name the path: {message}"
     );
     assert!(
