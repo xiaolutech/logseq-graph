@@ -54,8 +54,12 @@ Three properties are needed at once, and only a value the index owns can have al
   fingerprints mean one text and one parser version, so the block at a preorder is the same block.
   Without this, a scan that re-projects without changing anything (`VerifyContent`, a stat-only
   refresh) would expire every ephemeral id in the graph, which is the granularity ADR-0009 rejected.
+  Amendment (2026-12-03): unchanged bytes are the fast path of a wider rule — a changed page also
+  reuses the id of every block whose own content did not change (see the amendment below).
 - **Any change to a page's bytes invalidates every ephemeral id of that page.** Publication mints
   fresh IDs even for rows retained by the block delta (ADR-0004). Ids of other pages are untouched.
+  Amendment (2026-12-03): superseded — a changed page mints only for the blocks whose own content
+  changed; a block that moved, or whose neighbours were edited, inserted or deleted, keeps its id.
 - **A write addressed by an ephemeral id never scans and never searches.** The lookup is one
   equality on the unique `blocks.ephemeral_id` index. A miss is reported as a miss; no layer looks
   for a block that "must have been" this one.
@@ -84,9 +88,35 @@ Negative:
 
 - An edit invalidates every id a client holds for that page, so a client that spans an edit must
   re-read. This is page granularity, not the graph granularity ADR-0009 rejected.
+  Amendment (2026-12-03): an edit invalidates the ids of the blocks whose content it changed, not
+  the page's, so a client re-reads only what it means to address again.
 - An ephemeral id is meaningless outside the index that minted it: deleting or rebuilding the index
   mints new ones. A client must treat them as expiring values, not as references to persist.
 - The security of a write through an ephemeral id rests on the content fingerprint comparison, which
   costs one hash of the page's bytes per ephemeral write, under the write lock, before the edit.
 - Amendment (2026-11-19): cross-page moves need no `id::` at either end, but their positional intent
   records are coordinates valid only in the bytes bound by their pre hashes, not reusable identities.
+
+## Amendment (2026-12-03, reuse by block content)
+
+A page's bytes changing no longer invalidates every id of that page. Each block is matched against
+the rows the page already had, by marker kind and own text, in document order, and keeps the id of
+the row it matches; a block with no match mints. Unchanged bytes stay the fast path, where every id
+is reused by preorder.
+
+The invariant this preserves is the one that matters: a matched block has the *same own content* by
+construction, so an id never comes to name a block whose text differs. What it no longer preserves is
+position: an id follows its block when the block moves, and survives an insert above it, a deletion
+below it, or an edit to a neighbour. A block is its own content — its children are blocks of their
+own, with ids of their own — so appending a child leaves the parent's id alone.
+
+Two blocks with identical text and marker kind are indistinguishable by content, so they are matched
+in document order, one old id per new block, and a surplus id names nothing. A caller that held the
+id of a deleted twin therefore gets a miss rather than its neighbour: the match is one-to-one, and a
+row is only reused once.
+
+This is what makes an ephemeral id usable as a handle across a session: the id an editor read stays
+valid while the user types in the same block, and only the blocks it actually touched are re-read.
+The cost is that identity is now a content comparison rather than a row lookup at a fixed preorder,
+which is one pass over the page's old rows per changed page — the parse that produced the new blocks
+is already the dominant cost.

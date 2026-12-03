@@ -22,7 +22,7 @@ fn a_blocks_task_facts_are_stored_from_the_same_text_as_the_rest_of_the_row() {
 }
 
 #[test]
-fn replacing_a_page_updates_task_facts_and_reuses_ids_only_for_identical_bytes() {
+fn replacing_a_page_with_identical_bytes_reuses_every_id() {
     let mut index = Index::open_in_memory().expect("open index");
     const BEFORE: &str = "- TODO [#A] buy milk\n- DOING [#C] write it\n";
     const AFTER: &str = "- DONE [#B] buy milk\n- plain\n";
@@ -53,8 +53,9 @@ fn replacing_a_page_updates_task_facts_and_reuses_ids_only_for_identical_bytes()
         ["0|TODO|A", "1|DOING|C"]
     );
 
-    // Different bytes replace the rows and therefore mint new ids, while both columns follow the
-    // new text: the facts and the identity move with the file, not with the previous row.
+    // Every block's text changed here, so every block mints: the facts and the identity follow the
+    // new text, and an id never names a block whose content differs. A page where only one block
+    // changed keeps the other ids — that is `an_edit_replaces_only_the_id_of_the_block_it_changed`.
     project(&mut index, "tasks", AFTER).expect("third projection");
     let replaced_ids = stored_ids(&index);
     assert!(
@@ -64,5 +65,138 @@ fn replacing_a_page_updates_task_facts_and_reuses_ids_only_for_identical_bytes()
     assert_eq!(
         fact_rows(&index, TASK_FACTS, "tasks"),
         ["0|DONE|B", "1|-|-"]
+    );
+}
+
+/// Text → ephemeral id, for the blocks of one page, in document order.
+fn ids_by_text(index: &Index, name: &str) -> Vec<(String, Option<String>)> {
+    all_rows(
+        index,
+        &format!(
+            "SELECT blocks.text || '|' || COALESCE(blocks.ephemeral_id, '-')
+               FROM blocks
+               JOIN pages ON pages.id = blocks.page_id
+              WHERE pages.name = '{name}'
+              ORDER BY blocks.preorder"
+        ),
+    )
+    .into_iter()
+    .map(|row| {
+        let (text, id) = row.rsplit_once('|').expect("text|id");
+        (text.to_owned(), Some(id.to_owned()))
+    })
+    .collect()
+}
+
+fn id_of(rows: &[(String, Option<String>)], text: &str) -> String {
+    rows.iter()
+        .find(|(block, _)| block == text)
+        .and_then(|(_, id)| id.clone())
+        .unwrap_or_else(|| panic!("no block {text:?} in {rows:?}"))
+}
+
+#[test]
+fn an_edit_replaces_only_the_id_of_the_block_it_changed() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(&mut index, "notes", "- one\n- two\n- three\n").expect("first");
+    let before = ids_by_text(&index, "notes");
+
+    project(&mut index, "notes", "- one\n- two edited\n- three\n").expect("second");
+    let after = ids_by_text(&index, "notes");
+
+    // The edited block is a different block; its neighbours are not.
+    assert_eq!(id_of(&after, "one"), id_of(&before, "one"));
+    assert_eq!(id_of(&after, "three"), id_of(&before, "three"));
+    assert_ne!(id_of(&after, "two edited"), id_of(&before, "two"));
+}
+
+#[test]
+fn an_insert_above_keeps_the_ids_of_the_blocks_it_pushed_down() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(&mut index, "notes", "- alpha\n  - child\n- beta\n").expect("first");
+    let before = ids_by_text(&index, "notes");
+
+    project(
+        &mut index,
+        "notes",
+        "- inserted\n- alpha\n  - child\n- beta\n",
+    )
+    .expect("second");
+    let after = ids_by_text(&index, "notes");
+
+    // Every block below the insert sits at a new preorder and keeps the identity it had: an id
+    // names a block's content, not its row number.
+    assert_eq!(id_of(&after, "alpha"), id_of(&before, "alpha"));
+    assert_eq!(id_of(&after, "child"), id_of(&before, "child"));
+    assert_eq!(id_of(&after, "beta"), id_of(&before, "beta"));
+}
+
+#[test]
+fn deleting_a_block_leaves_the_ids_of_the_rest_alone() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(&mut index, "notes", "- one\n- two\n- three\n").expect("first");
+    let before = ids_by_text(&index, "notes");
+
+    project(&mut index, "notes", "- one\n- three\n").expect("second");
+    let after = ids_by_text(&index, "notes");
+
+    assert_eq!(id_of(&after, "one"), id_of(&before, "one"));
+    assert_eq!(id_of(&after, "three"), id_of(&before, "three"));
+}
+
+#[test]
+fn a_moved_block_keeps_its_id() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(&mut index, "notes", "- first\n- second\n- third\n").expect("first");
+    let before = ids_by_text(&index, "notes");
+
+    project(&mut index, "notes", "- third\n- first\n- second\n").expect("second");
+    let after = ids_by_text(&index, "notes");
+
+    for text in ["first", "second", "third"] {
+        assert_eq!(
+            id_of(&after, text),
+            id_of(&before, text),
+            "{text} kept its identity across the move"
+        );
+    }
+}
+
+#[test]
+fn identical_blocks_take_their_previous_ids_in_document_order() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(&mut index, "notes", "- same\n- same\n- same\n").expect("first");
+    let before: Vec<String> = ids_by_text(&index, "notes")
+        .into_iter()
+        .filter_map(|(_, id)| id)
+        .collect();
+
+    // One of the three disappears: the survivors keep the first two ids in order, and the third
+    // id names nothing rather than being handed to a block that already has one.
+    project(&mut index, "notes", "- same\n- same\n").expect("second");
+    let after: Vec<String> = ids_by_text(&index, "notes")
+        .into_iter()
+        .filter_map(|(_, id)| id)
+        .collect();
+
+    assert_eq!(after, before[..2]);
+}
+
+#[test]
+fn a_block_that_states_an_id_takes_none_and_keeps_nothing() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(
+        &mut index,
+        "notes",
+        "- durable\n  id:: 11111111-1111-4111-8111-111111111111\n",
+    )
+    .expect("first");
+
+    let rows = ids_by_text(&index, "notes");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0].1.as_deref(),
+        Some("-"),
+        "a durable block has no ephemeral id"
     );
 }
