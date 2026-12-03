@@ -53,7 +53,7 @@ impl PageDocument {
             (property.normalized_key() == COLLAPSED_PROPERTY || Some(at) == promoted)
                 .then_some((at, marker.as_deref().filter(|_| at == span.start())))
         });
-        Ok(Some(self.splice_lines(edits)))
+        Ok(Some(self.splice_lines(edits, true)))
     }
 
     pub(crate) fn block_durable_id(
@@ -264,10 +264,14 @@ impl PageDocument {
     /// the BOM and a missing final newline survive, which is what makes this the one primitive both
     /// property writes render their edit through.
     pub(super) fn splice_line(&self, at: usize, line: Option<&str>) -> String {
-        self.splice_lines(std::iter::once((at, line)))
+        self.splice_lines(std::iter::once((at, line)), false)
     }
 
-    fn splice_lines<'a>(&self, edits: impl Iterator<Item = (usize, Option<&'a str>)>) -> String {
+    fn splice_lines<'a>(
+        &self,
+        edits: impl Iterator<Item = (usize, Option<&'a str>)>,
+        preserve_final_newline: bool,
+    ) -> String {
         let lines = self.lines();
         let mut out = String::new();
         if self.has_bom() {
@@ -283,6 +287,12 @@ impl PageDocument {
                 if let Some(ending) = lines[at].ending() {
                     out.push_str(ending.as_str());
                 }
+            } else if preserve_final_newline && at + 1 == lines.len() && !lines[at].has_ending() {
+                let bytes = out
+                    .strip_suffix("\r\n")
+                    .or_else(|| out.strip_suffix('\n'))
+                    .map_or(out.len(), str::len);
+                out.truncate(bytes);
             }
             from = at + 1;
         }

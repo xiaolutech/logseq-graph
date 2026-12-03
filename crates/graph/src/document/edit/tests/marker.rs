@@ -3,6 +3,32 @@
 use super::*;
 
 #[test]
+fn unfolding_at_eof_restores_the_original_missing_final_newline() {
+    for (before, folded) in [
+        (
+            "- Parent\n  detail",
+            "- Parent\n  detail\n  collapsed:: true",
+        ),
+        (
+            "- Parent\r\n  detail",
+            "- Parent\r\n  detail\r\n  collapsed:: true",
+        ),
+    ] {
+        let document = parse(before);
+        let output = document
+            .set_block_collapsed_text(BlockLocator::Indices(&[0]), true)
+            .expect("fold")
+            .expect("write collapsed");
+        assert_eq!(output, folded);
+        let unfolded = parse(folded)
+            .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+            .expect("unfold")
+            .expect("remove collapsed");
+        assert_eq!(unfolded, before);
+    }
+}
+
+#[test]
 fn unfolding_the_marker_property_keeps_leading_properties_before_editable_text() {
     let document = parse("- collapsed:: true\n  keep:: value\n  TODO x\n  - Note\n");
     let unfolded = document
