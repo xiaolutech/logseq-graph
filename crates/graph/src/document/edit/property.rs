@@ -1,7 +1,7 @@
 //! Property edits and property line helpers.
 
 use super::super::facts::{consume, BlockFacts, PageFacts};
-use super::super::parser::{marker_content_start, PageDocument, UTF8_BOM};
+use super::super::parser::{marker_content_start, trim_indent, PageDocument, UTF8_BOM};
 use super::error::EditError;
 use super::locator::{block_shapes, facts_of, BlockLocator};
 use super::render::indent_of;
@@ -22,22 +22,37 @@ impl PageDocument {
         let facts = PageFacts::extract(self);
         let span = Self::block_span(&facts, self, &locator)?;
         let lines = self.lines();
-        let mut edits = facts_of(&facts, span)
+        let block = facts_of(&facts, span);
+        let Some(first) = block
             .properties()
             .iter()
-            .filter(|property| property.normalized_key() == COLLAPSED_PROPERTY)
-            .map(|property| {
-                let at = property.line();
-                let replacement = (at == span.start()).then(|| {
-                    let text = lines[at].text();
-                    &text[..marker_content_start(text).unwrap_or(text.len())]
-                });
-                (at, replacement)
-            })
-            .peekable();
-        if edits.peek().is_none() {
+            .find(|property| property.normalized_key() == COLLAPSED_PROPERTY)
+        else {
             return Ok(None);
+        };
+        let mut marker = None;
+        let mut promoted = None;
+        if first.line() == span.start() {
+            let (leading, _) = property_sides(block);
+            promoted = block
+                .properties()
+                .iter()
+                .find(|property| {
+                    property.normalized_key() != COLLAPSED_PROPERTY
+                        && leading.contains(&(property.line() - span.start()))
+                })
+                .map(|property| property.line());
+            let mut prefix = self.marker_prefix(span);
+            if let Some(at) = promoted {
+                prefix.push_str(trim_indent(lines[at].text()));
+            }
+            marker = Some(prefix);
         }
+        let edits = block.properties().iter().filter_map(|property| {
+            let at = property.line();
+            (property.normalized_key() == COLLAPSED_PROPERTY || Some(at) == promoted)
+                .then_some((at, marker.as_deref().filter(|_| at == span.start())))
+        });
         Ok(Some(self.splice_lines(edits)))
     }
 
