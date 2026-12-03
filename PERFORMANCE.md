@@ -802,6 +802,33 @@ target/release/examples/shadow_publish 10000 --work-dir /tmp/shadow-bench-10k
 target/release/examples/shadow_publish 1000000 --work-dir /tmp/shadow-bench-1m
 ```
 
+### Bounded publication verification: macOS M1 Pro
+
+Measured 2026-12-03 on Darwin 27.2.0, Apple M1 Pro (10 CPUs), `rustc 1.100.1`, release, with the
+same `shadow_publish` harness and 100,000 flat synthetic pages. Each run generated a fresh graph
+(before 11,206.5 ms, after 16,140.8 ms), opened it warm, then toggled `logseq/config.edn`. Load
+average at the end was 20.19/16.93/12.81, so these are paired-run directions on a loaded machine,
+not a cross-machine comparison with the Linux VM table above.
+
+| Build | Max lock hold | Total lock busy | Pub-window writer wait | Mid-build writer | Rebuild |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before: per-file stat under lock, DB fsync inside `publish()` | 115.47 ms | 150.46 ms | 145.15 ms (ok) | 12.44 ms | 14,166.0 ms |
+| After: budgeted verification, DB fsync before the lock | **89.28 ms** | **114.28 ms** | **104.37 ms** (ok) | 10.16 ms | 12,321.2 ms |
+
+`publish_shadow` now verifies under the lock with a deadline from
+`OpenOptions::with_publication_budget` (default 5 s). An expired sweep returns `Indeterminate`,
+releases the lock and goes through another unlocked catch-up; eight exhausted rounds retain the
+previous generation and return the existing retryable `StaleIndex`
+(`publication_budget_expires_without_publishing_or_holding_the_lock`). Every observed file is still
+stat'ed under the lock — the rejected directory-metadata-only check would miss an in-place `O_TRUNC`
+overwrite. The improvement at this size comes from moving the DB pragma switch and fsync into
+`Shadow::prepare_publish` before the lock; the deadline checks add no measurable cost here and matter
+only where the sweep cannot finish in the budget. The lock still covers final verification and the
+`.current` pointer swap. The budget caps how long a writer waits, not the O(graph-size) work: beyond
+that budget the scan fails rather than publishing an unverified generation or holding the lock
+longer. Not measured here: 1M pages on this machine, or any hard bound on the pointer's directory
+fsync.
+
 ### Conservative page rename: Linux VM
 
 Release build, rustc 1.100.0, Linux on an 8-vCPU Intel Xeon with ext4. The baseline is

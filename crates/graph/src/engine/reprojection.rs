@@ -2,10 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::document::PageDocument;
 use crate::index::{FileBaseline, PreparedPage, ScanPage, Shadow};
-use crate::source::{GraphSource, PageFile, WriteLock};
+use crate::source::{ChangeCheck, GraphSource, PageFile, WriteLock};
 
 use super::{baseline_for, EngineError, Graph, ScanMode};
 
@@ -284,10 +285,15 @@ impl Graph {
                 .database()?
                 .finish_shadow(&self.index, prepared.source.signature())?;
             shadow.sync()?;
+            // The database half of publication has no lock: readers still select the old generation
+            // until the pointer is swapped below. Moving these fsyncs out of the lock means the time a
+            // writer waits is spent on the source verification, not on device round trips.
+            shadow.prepare_publish()?;
             #[cfg(test)]
             self.pause_shadow_catchup(*remaining, CatchupStage::Verifying);
             let lock =
                 WriteLock::acquire_for_scan(&self.write_lock_dir, Some(self.write_lock_wait))?;
+            let deadline = Instant::now().checked_add(self.publication_budget);
             let state = Arc::clone(&self.scan_state);
             let operation = state.lock_operation();
             self.refresh_index()?;
@@ -300,12 +306,22 @@ impl Graph {
             if GraphSource::open(self.source.root())?.signature() != prepared.source.signature() {
                 return Ok(false);
             }
-            if Self::has_shadow_delta(&prepared.source, &observed, &observed_entries)? {
-                drop(operation);
-                drop(lock);
-                continue;
+            match Self::has_shadow_delta_with_budget(
+                &prepared.source,
+                &observed,
+                &observed_entries,
+                deadline,
+            )? {
+                ChangeCheck::Unchanged => {}
+                // An incomplete sweep is not a clean one. Release the lock and let the unlocked
+                // catch-up try again; never select a generation we have failed to verify.
+                ChangeCheck::Changed | ChangeCheck::Indeterminate => {
+                    drop(operation);
+                    drop(lock);
+                    continue;
+                }
             }
-            self.index = shadow.publish()?;
+            self.index = shadow.publish_prepared()?;
             self.source = prepared.source;
             state.scan_finished(started, None, Some(&self.source));
             return Ok(true);
@@ -333,9 +349,23 @@ impl Graph {
         observed: &HashMap<std::path::PathBuf, FileBaseline>,
         observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
     ) -> Result<bool, EngineError> {
-        Ok(source.has_changes(observed_entries, |relative| {
-            observed.get(relative).map(FileBaseline::metadata)
-        })?)
+        Ok(matches!(
+            Self::has_shadow_delta_with_budget(source, observed, observed_entries, None)?,
+            ChangeCheck::Changed
+        ))
+    }
+
+    fn has_shadow_delta_with_budget(
+        source: &GraphSource,
+        observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
+        deadline: Option<Instant>,
+    ) -> Result<ChangeCheck, EngineError> {
+        Ok(source.has_changes_with_budget(
+            observed_entries,
+            |relative| observed.get(relative).map(FileBaseline::metadata),
+            deadline,
+        )?)
     }
 
     fn shadow_delta(
@@ -713,6 +743,42 @@ mod tests {
         drop(lock);
         scanner.test_shadow_catchup = None;
         scanner.rescan().expect("retry succeeds after edits stop");
+    }
+
+    #[test]
+    fn publication_budget_expires_without_publishing_or_holding_the_lock() {
+        let fixture = Sandbox::new();
+        let mut graph = fixture.open();
+        // An expired budget is set after opening: opening itself runs a scan, and the point here is
+        // the publication at the end of a later reprojection, not the startup one.
+        graph.publication_budget = Duration::ZERO;
+        let original_path = graph.index.storage_path().expect("storage").to_owned();
+        let original_revision = graph.index.metadata().expect("metadata").revision();
+
+        let result = graph
+            .reads(super::super::Freshness::VerifyContent)
+            .metadata();
+        assert!(
+            matches!(result, Err(EngineError::StaleIndex { reason }) if reason.contains("8 catch-up rounds")),
+            "an expired budget must exhaust catch-up instead of publishing an unverified generation"
+        );
+        assert_eq!(graph.index.storage_path(), Some(original_path.as_path()));
+        assert_eq!(
+            graph.index.metadata().expect("metadata").revision(),
+            original_revision
+        );
+        assert!(
+            graph.metadata().is_err(),
+            "failed scan refuses default reads"
+        );
+
+        let lock = WriteLock::acquire_for_scan(&graph.write_lock_dir, Some(Duration::ZERO))
+            .expect("failed scan releases the graph lock");
+        drop(lock);
+
+        drop(graph);
+        let mut graph = fixture.open();
+        graph.rescan().expect("retry succeeds with a normal budget");
     }
 
     #[test]

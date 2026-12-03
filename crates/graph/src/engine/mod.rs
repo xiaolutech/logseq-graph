@@ -116,6 +116,8 @@ pub struct Graph {
     write_lock_dir: PathBuf,
     /// How long a write waits for that lock, from [`OpenOptions`].
     write_lock_wait: Duration,
+    /// Budget for the locked verification at the end of a full reprojection, from [`OpenOptions`].
+    publication_budget: Duration,
     /// How far the scan that is running has got, shared with a caller that kept a handle.
     ///
     /// Every scan this handle runs reports through it, startup and `CheckNow` alike, because the

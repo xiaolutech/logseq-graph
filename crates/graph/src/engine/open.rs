@@ -39,6 +39,7 @@ impl Graph {
             index_path,
             freshness,
             write_lock_wait,
+            publication_budget,
             startup_scan,
             scan_state,
         } = options;
@@ -66,6 +67,7 @@ impl Graph {
             scan_state,
             write_lock_dir,
             write_lock_wait,
+            publication_budget,
             progress,
             #[cfg(test)]
             test_fault: None,

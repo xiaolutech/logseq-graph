@@ -25,6 +25,7 @@ mod write;
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use crate::document::PropertyRules;
 use crate::domain::JournalDate;
@@ -33,6 +34,7 @@ pub use config::journal_page_title_format;
 use config::GraphConfig;
 pub(crate) use config::NameFormat;
 
+pub(crate) use discovery::ChangeCheck;
 pub use discovery::PageFile;
 pub(crate) use discovery::{kind_of_path, JOURNALS_DIR, PAGES_DIR};
 pub use error::SourceError;
@@ -108,15 +110,18 @@ impl GraphSource {
         discovery::discover(&self.root, &self.config)
     }
 
-    pub(crate) fn has_changes<F>(
+    /// Budgeted form used by publication: `Indeterminate` means a caller holding a lock must retry,
+    /// not publish a generation it has not fully verified against the current source files.
+    pub(crate) fn has_changes_with_budget<F>(
         &self,
         observed: &[(PathBuf, FileMetadata)],
         lookup: F,
-    ) -> Result<bool, SourceError>
+        deadline: Option<Instant>,
+    ) -> Result<ChangeCheck, SourceError>
     where
         F: Fn(&Path) -> Option<FileMetadata> + Sync,
     {
-        discovery::has_changes(&self.root, observed, lookup)
+        discovery::has_changes_with_budget(&self.root, observed, lookup, deadline)
     }
 
     /// Rebuild one [`PageFile`] from a graph-relative path, or `None` when no page lives there.

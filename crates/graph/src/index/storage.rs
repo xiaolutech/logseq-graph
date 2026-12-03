@@ -348,15 +348,29 @@ impl Shadow {
         Ok(())
     }
 
-    pub(crate) fn publish(mut self) -> Result<Index, IndexError> {
+    /// Bring the shadow database into its published shape and sync it before the graph lock is taken.
+    ///
+    /// Nothing is selectable yet: readers keep using the current generation until `publish_prepared`
+    /// swaps the pointer. Doing these fsyncs unlocked does not weaken publication — the lock still
+    /// covers the final verification and the pointer swap — but it keeps OS latency out of the time a
+    /// writer waits for the lock.
+    pub(crate) fn prepare_publish(&mut self) -> Result<(), IndexError> {
+        {
+            let index = self.database()?;
+            index.conn.pragma_update(None, "journal_mode", "WAL")?;
+            index.conn.pragma_update(None, "synchronous", "NORMAL")?;
+            let _ = index.metadata()?;
+        }
+        self.sync()
+    }
+
+    /// Select a generation that `prepare_publish` has already synced. The caller holds the lock and
+    /// has verified the live revision, configuration and complete file observations.
+    pub(crate) fn publish_prepared(mut self) -> Result<Index, IndexError> {
         let mut index = self
             .index
             .take()
             .ok_or_else(|| invalid(&self.path, "shadow database is closed"))?;
-        index.conn.pragma_update(None, "journal_mode", "WAL")?;
-        index.conn.pragma_update(None, "synchronous", "NORMAL")?;
-        let _ = index.metadata()?;
-        self.sync()?;
         let pointer = suffix(&self.logical, ".current");
         regular_or_absent(&pointer)?;
         let temporary = suffix(&self.path, ".current.tmp");
@@ -378,6 +392,12 @@ impl Shadow {
         }
         index.location = Some(Location::open(&self.logical)?);
         Ok(index)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn publish(mut self) -> Result<Index, IndexError> {
+        self.prepare_publish()?;
+        self.publish_prepared()
     }
 }
 

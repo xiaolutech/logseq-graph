@@ -65,6 +65,7 @@ impl SharedGraph {
                     scan_state: Arc::clone(&graph.scan_state),
                     write_lock_dir: graph.write_lock_dir.clone(),
                     write_lock_wait: graph.write_lock_wait,
+                    publication_budget: graph.publication_budget,
                     progress: Arc::clone(&graph.progress),
                     #[cfg(test)]
                     test_fault: None,

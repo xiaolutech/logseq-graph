@@ -22,6 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::thread;
+use std::time::Instant;
 
 use crate::domain::{page_name_key, JournalDate, PageKind};
 
@@ -144,39 +145,70 @@ impl PageFile {
 const PARALLEL_STAT_THRESHOLD: usize = 4_096;
 const MAX_STAT_WORKERS: usize = 8;
 
-/// Check whether the Markdown page and journal files under `root` differ from an observed set.
+/// Outcome of a change check that may run out of time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ChangeCheck {
+    /// Every observed path and both source directories still match.
+    Unchanged,
+    /// At least one addition, removal or metadata change was found.
+    Changed,
+    /// The budget ended before the sweep was complete.
+    ///
+    /// This is deliberately not the same as `Unchanged`: a caller holding a lock must release it and
+    /// re-verify after another catch-up round instead of publishing an unverified generation.
+    Indeterminate,
+}
+
+fn expired(deadline: Option<Instant>) -> bool {
+    deadline.is_some_and(|deadline| Instant::now() >= deadline)
+}
+
+/// Check whether the Markdown page and journal files under `root` differ from an observed set, with
+/// a deadline for the whole sweep.
 ///
 /// Unlike [`discover`], this performs no page-name decoding, journal-date parsing, Unicode case
-/// folding, sorting, or duplicate-name map construction, and exits immediately on the first added,
-/// removed, or modified file. For large graphs (`>= 4,096` observed files), stat checks on the
-/// observed paths run in parallel across scoped worker threads while the calling thread scans the
-/// page and journal directories for newly added files.
-pub(crate) fn has_changes<F>(
+/// folding, sorting, or duplicate-name map construction, and exits on the first added, removed, or
+/// modified file. For large graphs (`>= 4,096` observed files), stat checks on the observed paths
+/// run in parallel across scoped worker threads while the calling thread scans the page and journal
+/// directories for newly added files.
+///
+/// Every observed file is still stat'ed under the caller's lock when there is no budget: dropping
+/// that check would miss an in-place overwrite of an existing file, which does not change parent
+/// directory metadata. A deadline only decides when the caller must stop waiting and retry; it
+/// never turns an incomplete sweep into `Unchanged`.
+pub(crate) fn has_changes_with_budget<F>(
     root: &Path,
     observed: &[(PathBuf, FileMetadata)],
     lookup: F,
-) -> Result<bool, SourceError>
+    deadline: Option<Instant>,
+) -> Result<ChangeCheck, SourceError>
 where
     F: Fn(&Path) -> Option<FileMetadata> + Sync,
 {
     if observed.len() < PARALLEL_STAT_THRESHOLD {
-        return has_changes_serial(root, observed.len(), &lookup);
+        has_changes_serial(root, observed.len(), &lookup, deadline)
+    } else {
+        has_changes_parallel(root, observed, &lookup, deadline)
     }
-    has_changes_parallel(root, observed, &lookup)
 }
 
 fn has_changes_serial<F>(
     root: &Path,
     expected_count: usize,
     lookup: &F,
-) -> Result<bool, SourceError>
+    deadline: Option<Instant>,
+) -> Result<ChangeCheck, SourceError>
 where
     F: Fn(&Path) -> Option<FileMetadata>,
 {
     let mut matched = 0usize;
+    let mut steps = 0usize;
     let mut relative = PathBuf::new();
     let mut full_path = PathBuf::new();
     for directory in [PAGES_DIR, JOURNALS_DIR] {
+        if expired(deadline) {
+            return Ok(ChangeCheck::Indeterminate);
+        }
         let dir = root.join(directory);
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
@@ -186,6 +218,10 @@ where
         full_path.clear();
         full_path.push(&dir);
         for entry in entries {
+            if steps & 63 == 0 && expired(deadline) {
+                return Ok(ChangeCheck::Indeterminate);
+            }
+            steps += 1;
             let entry = entry.map_err(|source| SourceError::Io {
                 path: dir.clone(),
                 source,
@@ -207,19 +243,24 @@ where
             relative.push(directory);
             relative.push(&file_name);
             if lookup(&relative) != Some(file::record(&stat)) {
-                return Ok(true);
+                return Ok(ChangeCheck::Changed);
             }
             matched += 1;
         }
     }
-    Ok(matched != expected_count)
+    Ok(if matched != expected_count {
+        ChangeCheck::Changed
+    } else {
+        ChangeCheck::Unchanged
+    })
 }
 
 fn has_changes_parallel<F>(
     root: &Path,
     observed: &[(PathBuf, FileMetadata)],
     lookup: &F,
-) -> Result<bool, SourceError>
+    deadline: Option<Instant>,
+) -> Result<ChangeCheck, SourceError>
 where
     F: Fn(&Path) -> Option<FileMetadata> + Sync,
 {
@@ -229,6 +270,7 @@ where
         .clamp(1, MAX_STAT_WORKERS);
     let chunk_size = observed.len().div_ceil(workers);
     let changed = AtomicBool::new(false);
+    let indeterminate = AtomicBool::new(false);
     let first_error: Mutex<Option<SourceError>> = Mutex::new(None);
     let record_error = |error: SourceError| {
         let mut slot = first_error
@@ -243,12 +285,20 @@ where
     thread::scope(|scope| {
         for chunk in observed.chunks(chunk_size) {
             let changed = &changed;
+            let indeterminate = &indeterminate;
             let record_error = &record_error;
             scope.spawn(move || {
                 let mut full_path = PathBuf::with_capacity(root.as_os_str().len() + 64);
                 for (index, (relative, expected)) in chunk.iter().enumerate() {
-                    if index & 63 == 0 && changed.load(Ordering::Relaxed) {
-                        return;
+                    if index & 63 == 0 {
+                        if changed.load(Ordering::Relaxed) || indeterminate.load(Ordering::Relaxed)
+                        {
+                            return;
+                        }
+                        if expired(deadline) {
+                            indeterminate.store(true, Ordering::Relaxed);
+                            return;
+                        }
                     }
                     full_path.clear();
                     full_path.push(root);
@@ -280,7 +330,11 @@ where
         let mut full_path = PathBuf::new();
         let mut scanned = 0usize;
         'dirs: for directory in [PAGES_DIR, JOURNALS_DIR] {
-            if changed.load(Ordering::Relaxed) {
+            if changed.load(Ordering::Relaxed) || indeterminate.load(Ordering::Relaxed) {
+                break;
+            }
+            if expired(deadline) {
+                indeterminate.store(true, Ordering::Relaxed);
                 break;
             }
             let dir = root.join(directory);
@@ -295,8 +349,14 @@ where
             full_path.clear();
             full_path.push(&dir);
             for entry in entries {
-                if scanned & 63 == 0 && changed.load(Ordering::Relaxed) {
-                    break 'dirs;
+                if scanned & 63 == 0 {
+                    if changed.load(Ordering::Relaxed) || indeterminate.load(Ordering::Relaxed) {
+                        break 'dirs;
+                    }
+                    if expired(deadline) {
+                        indeterminate.store(true, Ordering::Relaxed);
+                        break 'dirs;
+                    }
                 }
                 scanned += 1;
                 let entry = match entry {
@@ -345,7 +405,13 @@ where
     {
         return Err(error);
     }
-    Ok(changed.load(Ordering::Relaxed))
+    Ok(if changed.load(Ordering::Relaxed) {
+        ChangeCheck::Changed
+    } else if indeterminate.load(Ordering::Relaxed) {
+        ChangeCheck::Indeterminate
+    } else {
+        ChangeCheck::Unchanged
+    })
 }
 
 /// List every Markdown page and journal under the graph root.
@@ -693,47 +759,117 @@ mod tests {
                           map: &HashMap<PathBuf, FileMetadata>,
                           entries: &[(PathBuf, FileMetadata)]| {
             let lookup = |rel: &Path| map.get(rel).copied();
-            let serial = has_changes_serial(dir, entries.len(), &lookup).expect("serial");
-            let parallel = has_changes_parallel(dir, entries, &lookup).expect("parallel");
+            let serial = has_changes_serial(dir, entries.len(), &lookup, None).expect("serial");
+            let parallel = has_changes_parallel(dir, entries, &lookup, None).expect("parallel");
             assert_eq!(serial, parallel, "serial and parallel must agree");
             serial
         };
 
         let (map, entries) = snapshot(&root);
-        assert!(!check_both(&root, &map, &entries), "unchanged graph");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Unchanged,
+            "unchanged graph"
+        );
 
         // In-place overwrite (O_TRUNC) of an existing page.
         fs::write(root.join("pages/alpha.md"), "- one\n- rewritten in place\n").expect("rewrite");
-        assert!(check_both(&root, &map, &entries), "in-place rewrite");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Changed,
+            "in-place rewrite"
+        );
 
         let (map, entries) = snapshot(&root);
-        assert!(!check_both(&root, &map, &entries));
+        assert_eq!(check_both(&root, &map, &entries), ChangeCheck::Unchanged);
 
         // External addition of a new page.
         fs::write(root.join("pages/added.md"), "- added\n").expect("add");
-        assert!(check_both(&root, &map, &entries), "external add");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Changed,
+            "external add"
+        );
 
         let (map, entries) = snapshot(&root);
-        assert!(!check_both(&root, &map, &entries));
+        assert_eq!(check_both(&root, &map, &entries), ChangeCheck::Unchanged);
 
         // External deletion of an existing page.
         fs::remove_file(root.join("pages/added.md")).expect("delete");
-        assert!(check_both(&root, &map, &entries), "external delete");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Changed,
+            "external delete"
+        );
 
         let (map, entries) = snapshot(&root);
-        assert!(!check_both(&root, &map, &entries));
+        assert_eq!(check_both(&root, &map, &entries), ChangeCheck::Unchanged);
 
         // External rename of a page.
         fs::rename(root.join("pages/beta.md"), root.join("pages/gamma.md")).expect("rename");
-        assert!(check_both(&root, &map, &entries), "external rename");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Changed,
+            "external rename"
+        );
 
         let (map, entries) = snapshot(&root);
-        assert!(!check_both(&root, &map, &entries));
+        assert_eq!(check_both(&root, &map, &entries), ChangeCheck::Unchanged);
 
         // Existing page replaced with a directory of the same name.
         fs::remove_file(root.join("pages/gamma.md")).expect("remove gamma");
         fs::create_dir_all(root.join("pages/gamma.md")).expect("dir gamma");
-        assert!(check_both(&root, &map, &entries), "file replaced by dir");
+        assert_eq!(
+            check_both(&root, &map, &entries),
+            ChangeCheck::Changed,
+            "file replaced by dir"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn budgeted_check_never_claims_unchanged_after_the_deadline() {
+        use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+        let root = std::env::temp_dir().join(format!(
+            "graph-has-changes-budget-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        ));
+        fs::create_dir_all(root.join(PAGES_DIR)).expect("pages");
+        let deadline = Some(
+            Instant::now()
+                .checked_sub(Duration::from_secs(1))
+                .expect("earlier deadline"),
+        );
+        let lookup = |_rel: &Path| None;
+
+        // Small graph: the serial path must stop rather than report "unchanged".
+        let empty: Vec<(PathBuf, FileMetadata)> = Vec::new();
+        assert_eq!(
+            has_changes_with_budget(&root, &empty, lookup, deadline).expect("serial budget"),
+            ChangeCheck::Indeterminate
+        );
+        assert_eq!(
+            has_changes_with_budget(&root, &empty, lookup, None).expect("serial unbounded"),
+            ChangeCheck::Unchanged
+        );
+
+        // Large graph: the parallel path uses the same rule.
+        fs::write(root.join("pages/alpha.md"), "- one\n").expect("alpha");
+        let metadata = file::record(&fs::metadata(root.join("pages/alpha.md")).expect("stat"));
+        let many: Vec<(PathBuf, FileMetadata)> = (0..PARALLEL_STAT_THRESHOLD)
+            .map(|index| (PathBuf::from(format!("pages/page-{index}.md")), metadata))
+            .collect();
+        assert_eq!(
+            has_changes_with_budget(&root, &many, |_| Some(metadata), deadline)
+                .expect("parallel budget"),
+            ChangeCheck::Indeterminate
+        );
 
         let _ = fs::remove_dir_all(&root);
     }

@@ -47,8 +47,15 @@ completed generation. The final repair allowance is zero files and zero bytes: a
 releases the lock for another catch-up, never parsing or bulk SQL under it. At most eight catch-up
 rounds are attempted, including restarts for configuration or instance changes. Failure to converge
 retains the previous generation and returns a retryable scan failure, not a partial publication.
-The metadata sweep remains proportional to graph size; slow metadata IO or fsync cannot have a
-hard real-time guarantee. The bound removes change-volume-dependent locked work, not OS latency.
+The metadata sweep still stats every file and remains proportional to graph size; slow metadata IO
+or fsync cannot have a hard real-time guarantee. A publication verification budget bounds how long
+that sweep may hold the graph lock: on expiry the lock is released for another catch-up round, and
+exhausting the rounds retains the previous generation rather than publishing an unverified one. An
+incomplete sweep is never treated as unchanged; dropping per-file stat would miss an in-place
+overwrite that leaves parent-directory metadata alone. The database half of publication is synced
+before the lock is taken, so the lock covers final verification and the pointer swap, not device
+round trips. The bound removes change-volume-dependent locked work and caps how long a writer waits;
+it does not make OS latency deterministic.
 The graph instance stays the same. Page byte-version tokens remain valid across publication;
 numeric index revisions are freshness hints, not commit preconditions (ADRs 0011/0014).
 An atomic, fsynced `<index>.current` sidecar selects a generation-specific SQLite filename;

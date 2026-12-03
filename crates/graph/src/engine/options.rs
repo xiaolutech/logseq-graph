@@ -44,6 +44,14 @@ pub enum Freshness {
 /// from blocking every other one, and the caller can retry.
 pub const DEFAULT_WRITE_LOCK_WAIT: Duration = Duration::from_secs(5);
 
+/// How long a shadow publication may spend verifying source files while holding the graph lock.
+///
+/// The sweep still stats every file: an in-place overwrite of an existing `.md` does not change
+/// directory metadata, so a cheaper check could publish a stale generation. The budget bounds how
+/// long other writers wait; when it ends the scan releases the lock and runs another catch-up round
+/// instead of publishing what it has not fully verified.
+pub(super) const DEFAULT_PUBLICATION_BUDGET: Duration = DEFAULT_WRITE_LOCK_WAIT;
+
 /// Everything [`crate::engine::Graph::open`] needs: the graph root, the index location, the default freshness,
 /// how long a write waits for the graph write lock, and whether opening scans.
 ///
@@ -55,6 +63,7 @@ pub struct OpenOptions {
     pub(super) index_path: PathBuf,
     pub(super) freshness: Freshness,
     pub(super) write_lock_wait: Duration,
+    pub(super) publication_budget: Duration,
     pub(super) startup_scan: bool,
     pub(super) scan_state: SharedScanState,
 }
@@ -68,6 +77,7 @@ impl OpenOptions {
             index_path: index_path.into(),
             freshness: Freshness::default(),
             write_lock_wait: DEFAULT_WRITE_LOCK_WAIT,
+            publication_budget: DEFAULT_PUBLICATION_BUDGET,
             startup_scan: true,
             scan_state: Arc::new(ScanState::new()),
         }
@@ -141,6 +151,21 @@ impl OpenOptions {
     /// How long a write waits for the graph write lock.
     pub fn write_lock_wait(&self) -> Duration {
         self.write_lock_wait
+    }
+
+    /// How long a full reprojection may verify source files while holding the graph lock.
+    ///
+    /// [`Duration::ZERO`] makes any locked verification end immediately, so the scan keeps catching
+    /// up but never publishes. That is useful for tests that must observe a retryable failure without
+    /// waiting out the default; it is not a production setting.
+    pub fn with_publication_budget(mut self, budget: Duration) -> Self {
+        self.publication_budget = budget;
+        self
+    }
+
+    /// Budget for locked publication verification.
+    pub fn publication_budget(&self) -> Duration {
+        self.publication_budget
     }
 }
 
