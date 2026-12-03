@@ -994,7 +994,7 @@ fn reusable_ephemeral_ids(
     // The parent comes along as its own preorder: siblings are the unit identity is decided in, so
     // the alignment needs to know which blocks share a parent on each side.
     let mut statement = tx.prepare(
-        "SELECT child.preorder, parent.preorder, child.marker_kind,
+        "SELECT child.preorder, parent.preorder, child.marker_kind, child.heading_level,
                 child.text, child.durable_id, child.ephemeral_id
            FROM blocks AS child
            LEFT JOIN blocks AS parent ON parent.id = child.parent_id
@@ -1004,13 +1004,14 @@ fn reusable_ephemeral_ids(
     let mut rows = statement.query([page_id])?;
     let mut stored = Vec::new();
     while let Some(row) = rows.next()? {
-        let ephemeral: Option<String> = row.get(5)?;
+        let ephemeral: Option<String> = row.get(6)?;
         stored.push(StoredIdentity {
             preorder: row.get(0)?,
             parent: row.get(1)?,
             kind: row.get(2)?,
-            text: row.get(3)?,
-            durable: row.get(4)?,
+            level: row.get(3)?,
+            text: row.get(4)?,
+            durable: row.get(5)?,
             ephemeral: ephemeral.map(parse_ephemeral).transpose()?,
         });
     }
@@ -1025,6 +1026,8 @@ pub(super) struct StoredIdentity {
     pub(super) parent: Option<u32>,
     /// The `marker_kind` column: `bullet` or `heading`.
     pub(super) kind: String,
+    /// The `heading_level` column: the `#` count of a heading, `None` for a bullet.
+    pub(super) level: Option<u8>,
     /// The block's own text, without its children.
     pub(super) text: String,
     /// The `id::` UUID the block states, when it states one.
@@ -1035,13 +1038,17 @@ pub(super) struct StoredIdentity {
 
 /// What an alignment compares between one stored block and one fresh one.
 ///
-/// The kind and the text are the block's own. The last element is the evidence its children already
-/// carry: for each child an earlier pass matched, the stored position that child was matched with.
-/// Two blocks that read alike but whose matched children sit in different places are therefore not
-/// the same block, which is what stops a parent from keeping its id while its children moved out and
-/// another block's children moved in. Neither the heading level nor a child's text belongs here: the
-/// `#` count is formatting, and an unmoved child is evidence only through the match that found it.
-type OwnKey = (String, String, Vec<u32>);
+/// The kind, the heading level and the text are the block's own. The level belongs to the key because
+/// two same-text headings of different levels are distinguishable, and a key without it pairs them by
+/// position once they swap; a level change alone is recovered by [`relevelled`], only where the text
+/// leaves no other candidate. The last element is the evidence its children already carry: for each
+/// child an earlier pass matched, the stored position that child was matched with, sorted. Two blocks
+/// that read alike but whose matched children are different children are therefore not the same
+/// block, which is what stops a parent from keeping its id while its children moved out and another
+/// block's children moved in. The evidence is a set, not a sequence: children reordered under one
+/// parent are still that parent's children. A child's text is not evidence: an unmoved child is
+/// evidence only through the match that found it.
+type OwnKey = (String, Option<u8>, String, Vec<u32>);
 
 /// The ids a changed page's blocks keep from its old rows.
 ///
@@ -1146,7 +1153,32 @@ pub(super) fn reuse_by_content<'a>(
     while let Some((stored_parent, fresh_parent)) = pending.pop() {
         let stored_kids = sibling_keys(&rows, &stored_children, &paired_stored, stored_parent);
         let fresh_kids = fresh_sibling_keys(&fresh, &fresh_children, &paired_fresh, fresh_parent);
-        for (stored_preorder, fresh_preorder) in align_siblings(&stored_kids, &fresh_kids) {
+        let mut found = align_siblings(&stored_kids, &fresh_kids);
+        let stored_readings = readings(
+            stored_children
+                .get(&stored_parent)
+                .into_iter()
+                .flatten()
+                .filter_map(|preorder| rows.get(preorder))
+                .map(|row| (row.kind.as_str(), row.text.as_str())),
+        );
+        let fresh_readings = readings(
+            fresh_children
+                .get(&fresh_parent)
+                .into_iter()
+                .flatten()
+                .filter_map(|preorder| fresh.get(preorder))
+                .map(|block| (marker_kind(block.marker).0, block.text.as_str())),
+        );
+        let relevelled = relevelled(
+            &stored_kids,
+            &fresh_kids,
+            &found,
+            &stored_readings,
+            &fresh_readings,
+        );
+        found.extend(relevelled);
+        for (stored_preorder, fresh_preorder) in found {
             if pair(
                 &rows,
                 &fresh,
@@ -1182,6 +1214,7 @@ fn sibling_keys(
                 *preorder,
                 (
                     row.kind.clone(),
+                    row.level,
                     row.text.clone(),
                     stored_child_evidence(*preorder, children, paired),
                 ),
@@ -1204,11 +1237,12 @@ fn fresh_sibling_keys(
         .filter(|preorder| !paired.contains_key(preorder))
         .filter_map(|preorder| {
             let block = fresh.get(preorder)?;
-            let (kind, _) = marker_kind(block.marker);
+            let (kind, level) = marker_kind(block.marker);
             Some((
                 *preorder,
                 (
                     kind.to_owned(),
+                    level,
                     block.text.clone(),
                     fresh_child_evidence(*preorder, children, paired),
                 ),
@@ -1311,8 +1345,14 @@ fn subtree_pairs(
         rows.keys().copied(),
         stored_children,
         |preorder| {
-            rows.get(&preorder)
-                .map(|row| (row.kind.clone(), row.text.clone(), row.durable.clone()))
+            rows.get(&preorder).map(|row| {
+                (
+                    row.kind.clone(),
+                    row.level,
+                    row.text.clone(),
+                    row.durable.clone(),
+                )
+            })
         },
         &mut interner,
     );
@@ -1321,9 +1361,10 @@ fn subtree_pairs(
         fresh_children,
         |preorder| {
             fresh.get(&preorder).map(|block| {
-                let (kind, _) = marker_kind(block.marker);
+                let (kind, level) = marker_kind(block.marker);
                 (
                     kind.to_owned(),
+                    level,
                     block.text.clone(),
                     block.durable_id.as_ref().map(ToString::to_string),
                 )
@@ -1357,13 +1398,14 @@ fn subtree_pairs(
     pairs
 }
 
-/// A block's own key, the `id::` it states, and the stories of its children.
+/// A block's own key (kind, heading level, text), the `id::` it states, and the stories of its
+/// children.
 ///
 /// The stated id is part of the story even though a block that states one carries no ephemeral id of
 /// its own: without it, two subtrees that read the same but hold different `id::` values would be one
 /// story, and the positional walk of a matched pair would pair a child with a block another pass had
 /// already paired differently.
-type Story = (String, String, Option<String>, Vec<u32>);
+type Story = (String, Option<u8>, String, Option<String>, Vec<u32>);
 
 /// Intern one story number per block, bottom-up, so equal numbers mean equal subtrees.
 ///
@@ -1373,14 +1415,14 @@ type Story = (String, String, Option<String>, Vec<u32>);
 fn story_ids(
     preorders: impl Iterator<Item = u32>,
     children: &HashMap<Option<u32>, Vec<u32>>,
-    key_of: impl Fn(u32) -> Option<(String, String, Option<String>)>,
+    key_of: impl Fn(u32) -> Option<(String, Option<u8>, String, Option<String>)>,
     interner: &mut HashMap<Story, u32>,
 ) -> HashMap<u32, u32> {
     let mut order: Vec<u32> = preorders.collect();
     order.sort_unstable();
     let mut stories = HashMap::new();
     for preorder in order.into_iter().rev() {
-        let Some((kind, text, durable)) = key_of(preorder) else {
+        let Some((kind, level, text, durable)) = key_of(preorder) else {
             continue;
         };
         let kids: Vec<u32> = children
@@ -1390,7 +1432,9 @@ fn story_ids(
             .filter_map(|kid| stories.get(kid).copied())
             .collect();
         let next = u32::try_from(interner.len()).unwrap_or(u32::MAX);
-        let story = *interner.entry((kind, text, durable, kids)).or_insert(next);
+        let story = *interner
+            .entry((kind, level, text, durable, kids))
+            .or_insert(next);
         stories.insert(preorder, story);
     }
     stories
@@ -1429,7 +1473,7 @@ fn subtree_walk(
     pairs
 }
 
-/// The stored positions a block's already-matched children were matched with, in document order.
+/// The stored positions a block's already-matched children were matched with, in ascending order.
 ///
 /// A stored child's own position is what its parent's fresh counterpart must also report, so the two
 /// sides are comparable: an empty list means "no child of mine was matched by an earlier pass", and a
@@ -1448,18 +1492,23 @@ fn stored_child_evidence(
         .collect()
 }
 
-/// The stored positions of a fresh block's already-matched children, in document order.
+/// The stored positions of a fresh block's already-matched children, in ascending order.
+///
+/// Sorted so it compares as a set with [`stored_child_evidence`]: children that only swapped places
+/// under one parent are the same children, and must not cost that parent its id.
 fn fresh_child_evidence(
     preorder: u32,
     children: &HashMap<Option<u32>, Vec<u32>>,
     paired: &HashMap<u32, u32>,
 ) -> Vec<u32> {
-    children
+    let mut evidence: Vec<u32> = children
         .get(&Some(preorder))
         .into_iter()
         .flatten()
         .filter_map(|child| paired.get(child).copied())
-        .collect()
+        .collect();
+    evidence.sort_unstable();
+    evidence
 }
 
 /// Pair the children of one pair of parents, refusing to pair anything ambiguous.
@@ -1495,6 +1544,31 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
         }
     }
     anchors.sort_unstable();
+
+    // An anchor whose own reading repeats among the siblings is unique only through its children's
+    // evidence. That evidence says which children a block holds, not which of two same-text blocks
+    // stayed put: when such an anchor crosses another, a child moved between twins and either twin
+    // could be the one that moved, so it anchors nothing rather than letting the order pick one.
+    let mut stored_own: HashMap<(&str, Option<u8>, &str), usize> = HashMap::new();
+    for (_, key) in stored {
+        *stored_own.entry(own_reading(key)).or_default() += 1;
+    }
+    let mut fresh_own: HashMap<(&str, Option<u8>, &str), usize> = HashMap::new();
+    for (_, key) in fresh {
+        *fresh_own.entry(own_reading(key)).or_default() += 1;
+    }
+    let by_evidence = |&(stored_index, _): &(usize, usize)| {
+        let reading = own_reading(&stored[stored_index].1);
+        stored_own[&reading] != 1 || fresh_own.get(&reading) != Some(&1)
+    };
+    let crosses = |a: &(usize, usize), b: &(usize, usize)| (a.0 < b.0) != (a.1 < b.1);
+    let anchors: Vec<(usize, usize)> = anchors
+        .iter()
+        .filter(|anchor| {
+            !by_evidence(anchor) || !anchors.iter().any(|other| crosses(anchor, other))
+        })
+        .copied()
+        .collect();
     let mut boundaries = longest_increasing(&anchors);
     boundaries.push((stored.len(), fresh.len()));
 
@@ -1515,6 +1589,56 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
         }
     }
     pairs
+}
+
+/// A key without its evidence: what the block itself reads.
+fn own_reading(key: &OwnKey) -> (&str, Option<u8>, &str) {
+    (key.0.as_str(), key.1, key.2.as_str())
+}
+
+/// How often each `(kind, text)` reading occurs among one parent's children, paired or not.
+fn readings<'a>(
+    children: impl Iterator<Item = (&'a str, &'a str)>,
+) -> HashMap<(&'a str, &'a str), usize> {
+    let mut counts = HashMap::new();
+    for reading in children {
+        *counts.entry(reading).or_default() += 1;
+    }
+    counts
+}
+
+/// The children whose heading level alone changed, paired after [`align_siblings`] left them.
+///
+/// The `#` count is formatting, so a heading that only changed level is still the block that was
+/// read. A level-blind match is safe only where it cannot pick between distinguishable blocks: the
+/// kind and text must occur exactly once among *all* children of the parent on each side, the
+/// matched children's evidence must agree, and the level must differ — a same-level pair the
+/// alignment refused (a crossing anchor) stays refused.
+fn relevelled(
+    stored: &[(u32, OwnKey)],
+    fresh: &[(u32, OwnKey)],
+    taken: &[(u32, u32)],
+    stored_readings: &HashMap<(&str, &str), usize>,
+    fresh_readings: &HashMap<(&str, &str), usize>,
+) -> Vec<(u32, u32)> {
+    let unique = |key: &OwnKey| {
+        let reading = (key.0.as_str(), key.2.as_str());
+        stored_readings.get(&reading) == Some(&1) && fresh_readings.get(&reading) == Some(&1)
+    };
+    let fresh_by_reading: HashMap<(&str, &str), &(u32, OwnKey)> = fresh
+        .iter()
+        .filter(|(preorder, key)| unique(key) && !taken.iter().any(|pair| pair.1 == *preorder))
+        .map(|entry| ((entry.1 .0.as_str(), entry.1 .2.as_str()), entry))
+        .collect();
+    stored
+        .iter()
+        .filter(|(preorder, key)| unique(key) && !taken.iter().any(|pair| pair.0 == *preorder))
+        .filter_map(|(preorder, key)| {
+            let (fresh_preorder, fresh_key) =
+                fresh_by_reading.get(&(key.0.as_str(), key.2.as_str()))?;
+            (fresh_key.1 != key.1 && fresh_key.3 == key.3).then_some((*preorder, *fresh_preorder))
+        })
+        .collect()
 }
 
 /// One longest subsequence of `pairs` whose second element strictly increases.

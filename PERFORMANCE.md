@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-04 | working tree | Sibling alignment keys carry the heading level and compare matched children as a set; an evidence-only anchor that crosses another is dropped, and a heading whose level alone changed is paired when its text is unique among its siblings; page summaries answer no revision for a page without a file | **Not measured.** Per paired parent, one count of its children's readings on each side, a sort of each child's matched-children list, and a crossing check over that parent's anchors (quadratic in one parent's anchor count, bounded by its child count); the page-summary query adds one `CASE` per row. Unchanged pages keep the preorder fast path. |
 | 2026-12-03 | working tree | Preserve an unterminated file when removing its final property | **Not measured.** The existing splice drops at most the last two separator bytes when deleting an unterminated final line. No extra pass. |
 | 2026-12-03 | working tree | Keep an empty marker and leave leading properties in place when unfolding | **Not measured.** Unfold uses one splice without moving surviving properties or changing editable-content projection. |
 | 2026-12-03 | working tree | Remove the fold property on unfold | **Not measured.** Unfolding a block without the property skips the file replacement and projection. When the property exists, all matching lines are removed in one splice. The lock and stale-write checks are unchanged. |
