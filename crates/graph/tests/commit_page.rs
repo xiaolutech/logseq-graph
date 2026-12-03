@@ -975,6 +975,43 @@ fn a_collapse_on_a_single_block_page_ends_the_file_with_the_property_line() {
     assert_eq!(result.meta().revision(), before + 1);
 }
 
+#[test]
+fn folding_and_editing_a_continuation_block_in_one_commit_preserves_its_bytes() {
+    let (graph, mut opened) = open(
+        "alpha",
+        "\u{feff}- Outer\r\n\t- Parent\r\n\t\t\tContinuation\r\n\t\t- Note",
+    );
+
+    for (collapsed, title) in [(true, "Folded"), (false, "Unfolded")] {
+        let result = commit(
+            &mut opened,
+            "alpha",
+            vec![
+                PageOperation::SetCollapsed {
+                    block: vec![0, 0],
+                    collapsed,
+                },
+                PageOperation::EditText {
+                    block: vec![0, 0],
+                    text: format!("{title}\nContinuation"),
+                },
+            ],
+        )
+        .expect("a fold must not make the next operation's text interleaved");
+
+        assert_eq!(
+            result.value().snapshot().blocks()[0].children()[0].collapsed(),
+            collapsed
+        );
+        assert_eq!(
+            read_text(&graph, "pages/alpha.md"),
+            format!(
+                "\u{feff}- Outer\r\n\t- {title}\r\n\t\t\tContinuation\r\n\t\t\tcollapsed:: {collapsed}\r\n\t\t- Note"
+            )
+        );
+    }
+}
+
 // --- conformance with the editor's reference operations --------------------------------------------
 //
 // The editor states each structure operation twice: as a ProseMirror transaction and as the oracle in
