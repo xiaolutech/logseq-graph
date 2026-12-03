@@ -604,12 +604,12 @@ fn set_block_collapsed_writes_the_fold_property_matches_logseq_Editor_setBlockCo
         .result();
     assert_eq!(
         unfolded["block"]["text"],
-        json!("stable block\nid:: 01234567-89AB-CDEF-0123-456789ABCDEF\ncollapsed:: false"),
+        json!("stable block\nid:: 01234567-89AB-CDEF-0123-456789ABCDEF"),
         "{unfolded}"
     );
     assert_eq!(
         sandbox.read("pages/Bravo.md"),
-        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n\t\t\tcollapsed:: false\n"
+        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n"
     );
 }
 

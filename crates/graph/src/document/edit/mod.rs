@@ -71,4 +71,5 @@ mod tests;
 const BLOCK_MARKER: &str = "- ";
 
 /// Property key that carries a block's collapsed state in the outliner UI.
-const COLLAPSED_PROPERTY: &str = "collapsed";
+pub(crate) const COLLAPSED_PROPERTY: &str = "collapsed";
+pub(crate) const COLLAPSED_TRUE: &str = "true";

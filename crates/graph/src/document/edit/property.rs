@@ -5,8 +5,42 @@ use super::super::parser::{marker_content_start, PageDocument, UTF8_BOM};
 use super::error::EditError;
 use super::locator::{block_shapes, facts_of, BlockLocator};
 use super::render::indent_of;
+use super::{COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 
 impl PageDocument {
+    pub(crate) fn set_block_collapsed_text(
+        &self,
+        locator: BlockLocator<'_>,
+        collapsed: bool,
+    ) -> Result<Option<String>, EditError> {
+        if collapsed {
+            return self
+                .upsert_block_property_text(locator, COLLAPSED_PROPERTY, COLLAPSED_TRUE)
+                .map(Some);
+        }
+
+        let facts = PageFacts::extract(self);
+        let span = Self::block_span(&facts, self, &locator)?;
+        let lines = self.lines();
+        let mut edits = facts_of(&facts, span)
+            .properties()
+            .iter()
+            .filter(|property| property.normalized_key() == COLLAPSED_PROPERTY)
+            .map(|property| {
+                let at = property.line();
+                let replacement = (at == span.start()).then(|| {
+                    let text = lines[at].text();
+                    &text[..marker_content_start(text).unwrap_or(text.len())]
+                });
+                (at, replacement)
+            })
+            .peekable();
+        if edits.peek().is_none() {
+            return Ok(None);
+        }
+        Ok(Some(self.splice_lines(edits)))
+    }
+
     pub(crate) fn block_durable_id(
         &self,
         locator: BlockLocator<'_>,
@@ -215,25 +249,31 @@ impl PageDocument {
     /// the BOM and a missing final newline survive, which is what makes this the one primitive both
     /// property writes render their edit through.
     pub(super) fn splice_line(&self, at: usize, line: Option<&str>) -> String {
-        let lines = self.lines();
+        self.splice_lines(std::iter::once((at, line)))
+    }
 
+    fn splice_lines<'a>(&self, edits: impl Iterator<Item = (usize, Option<&'a str>)>) -> String {
+        let lines = self.lines();
         let mut out = String::new();
         if self.has_bom() {
             out.push(UTF8_BOM);
         }
-        for source_line in &lines[..at] {
-            source_line.write_to(&mut out);
-        }
-        if let Some(line) = line {
-            out.push_str(line);
-            if let Some(ending) = lines[at].ending() {
-                out.push_str(ending.as_str());
+        let mut from = 0;
+        for (at, replacement) in edits {
+            for source in &lines[from..at] {
+                source.write_to(&mut out);
             }
+            if let Some(line) = replacement {
+                out.push_str(line);
+                if let Some(ending) = lines[at].ending() {
+                    out.push_str(ending.as_str());
+                }
+            }
+            from = at + 1;
         }
-        for source_line in &lines[at + 1..] {
-            source_line.write_to(&mut out);
+        for source in &lines[from..] {
+            source.write_to(&mut out);
         }
-
         out
     }
 }

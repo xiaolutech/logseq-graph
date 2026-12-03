@@ -241,6 +241,17 @@ persists that UUID as `id::`. Its
 keeps existing property order and appends new keys; this write likewise puts `id::` after existing
 properties, or after the block's own content if there are none. If that position is inside an
 unclosed opaque region, the writer tries immediately after the marker instead.
+`set_block_collapsed` and the batch `SetCollapsed` operation share one rule: folding writes
+`collapsed:: true`; unfolding removes the property, including legacy `collapsed:: false`.
+If it is already absent, unfolding still checks the write lock and the applicable freshness
+guard, but does not replace the file or advance the revision.
+Logseq 0.10.9's [file serializer](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/modules/file/core.cljs#L20-L32)
+inserts the property for a folded block and removes it when the stored state is explicitly false.
+Its [parser](https://github.com/logseq/logseq/blob/0.10.9/deps/graph-parser/src/logseq/graph_parser/block.cljs#L587-L592)
+only sets the fold state for a truthy property, and its
+[expand handler](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/handler/editor.cljs#L3492-L3518)
+only saves a changed state. A legacy false line can therefore survive an expand in Logseq;
+this library explicitly removes it.
 `delete_page` moves the file into
 `logseq/.recycle/` instead of unlinking it, so a mistaken deletion is recoverable by hand. `insert_batch` lands a pasted run of blocks in one
 page replacement rather than one per block. `commit_page` is the versioned batch: one page, one

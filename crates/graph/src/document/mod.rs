@@ -11,6 +11,7 @@ mod line;
 mod parser;
 
 pub use edit::{BlockLocator, EditError, MoveTarget};
+pub(crate) use edit::{COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 pub(crate) use facts::normalized_property_key;
 pub(crate) use facts::RenameDocument;
 pub use facts::{

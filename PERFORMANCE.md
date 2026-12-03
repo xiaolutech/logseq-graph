@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-03 | working tree | Remove the fold property on unfold | **Not measured.** Unfolding a block without the property skips the file replacement and projection. When the property exists, all matching lines are removed in one splice. The lock and stale-write checks are unchanged. |
 | 2026-12-03 | working tree | Keep first-property writes outside an unclosed opaque region | **Not measured.** A first-property write on a multiline block scans its already extracted text with the existing opaque-region tracker. Single-line blocks, existing properties, and reads gain no extra scan. |
 | 2026-12-03 | working tree | Insert a block's first property after its own content | **Not measured.** Only first-property writes change: the insertion point scans backward across trailing empty lines in the block's own span. The existing splice, validation parse, and page projection are unchanged. |
 | 2026-12-02 | working tree | Accept either Windows separator for index path lookups | **Not measured.** Windows key construction checks for a forward slash and only rewrites non-native keys; the stored keys, SQL queries and number of file observations are unchanged. |

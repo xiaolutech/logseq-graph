@@ -6,31 +6,25 @@ use super::target::{check_ephemeral_freshness, AnswerAddress, WriteTarget};
 use crate::document::EditError;
 use crate::document::{BlockLocator, PageDocument};
 use crate::domain::{BlockSelector, BlockView, JournalDate, Read, ReadMeta, TaskEdit, TaskTime};
-use crate::engine::snapshot::{collapsed_value, COLLAPSED_PROPERTY};
 use crate::engine::Graph;
 use crate::source::GraphSource;
 
 impl Graph {
-    /// Set the block's `collapsed::` property to `collapsed`, and answer the block as the
-    /// committed revision holds it.
-    ///
-    /// `collapsed::` is an ordinary property line, exactly the one a user writes by hand in the
-    /// editor: `true` folds the block, `false` unfolds it. The edit is a
-    /// [`Self::upsert_block_property`], not a separate document rule — the key is spelled the
-    /// way the file already spells it, the value replaces the line the key has or gains one after
-    /// the block's other properties, and every other byte of the page is copied unchanged. Because
-    /// [`PageDocument::update_block_text`] preserves `collapsed::` the way it preserves `id::`,
-    /// editing the block's text afterwards never loses the folded state.
-    ///
-    /// This method exists so a caller never spells the key: the folded state is a property, and
-    /// this is the named door to it. Everything it refuses, and everything it answers, is
-    /// [`Self::upsert_block_property`]'s.
+    /// Fold with `collapsed:: true` or unfold by removing the block's `collapsed::` property,
+    /// including a legacy `collapsed:: false`. An unfold with no such property checks the
+    /// selector and takes the write lock as usual, but does not rewrite or advance the revision.
+    /// Answers the block after the operation.
     pub fn set_block_collapsed(
         &mut self,
         selector: &BlockSelector,
         collapsed: bool,
     ) -> Result<Read<BlockView>, WriteError> {
-        self.upsert_block_property(selector, COLLAPSED_PROPERTY, collapsed_value(collapsed))
+        self.write_block_property(selector, !collapsed, |document, locator| {
+            Ok(document
+                .set_block_collapsed_text(locator, collapsed)?
+                .unwrap_or_else(|| document.to_source()))
+        })
+        .map(|(view, meta)| Read::new(view, meta))
     }
 
     /// Replace the text of the block the selector names.
@@ -323,8 +317,14 @@ impl Graph {
             }
         };
         if skip_unchanged && candidate == original {
-            let view =
-                super::identity::observed_durable_view(file.name(), &document, target.locator())?;
+            let view = match &target {
+                WriteTarget::Ephemeral(_) => self.answer_view(file.name(), answer)?,
+                WriteTarget::Durable { .. } => super::identity::observed_durable_view(
+                    file.name(),
+                    &document,
+                    target.locator(),
+                )?,
+            };
             let meta = self.read_meta(self.index.metadata()?, self.is_stale());
             return Ok((view, meta));
         }
