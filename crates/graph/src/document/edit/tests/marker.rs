@@ -29,17 +29,35 @@ fn unfolding_at_eof_restores_the_original_missing_final_newline() {
 }
 
 #[test]
-fn unfolding_the_marker_property_keeps_leading_properties_before_editable_text() {
-    let document = parse("- collapsed:: true\n  keep:: value\n  TODO x\n  - Note\n");
+fn unfolding_a_marker_property_keeps_the_empty_marker_and_existing_edit_refusal() {
+    let document = parse(
+        "- collapsed:: true\n  id:: 11111111-1111-1111-1111-111111111111\n  content\n  - Note\n",
+    );
     let unfolded = document
         .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
         .expect("unfold")
         .expect("remove collapsed");
-    let renamed = parse(&unfolded)
-        .set_block_text_text(BlockLocator::Indices(&[0]), "TODO y")
-        .expect("edit the unfolded block");
-    assert_eq!(unfolded, "- \n  keep:: value\n  TODO x\n  - Note\n");
-    assert_eq!(renamed, "- \n  keep:: value\n  TODO y\n  - Note\n");
+    assert_eq!(
+        unfolded,
+        "- \n  id:: 11111111-1111-1111-1111-111111111111\n  content\n  - Note\n"
+    );
+    let after = parse(&unfolded);
+    for replacement in ["new content", "# Heading"] {
+        assert_eq!(
+            after.set_block_text_text(BlockLocator::Id(ID_A), replacement),
+            Err(EditError::InterleavedProperties)
+        );
+    }
+    assert_eq!(
+        after.split_block_text(BlockLocator::Id(ID_A), 4),
+        Ok("- \n  id:: 11111111-1111-1111-1111-111111111111\n  con\n  - Note\n- tent\n".to_owned())
+    );
+    let with_sibling =
+        parse("- \n  id:: 11111111-1111-1111-1111-111111111111\n  content\n  - Note\n- more\n");
+    assert_eq!(
+        with_sibling.merge_block_text(BlockLocator::Indices(&[1])),
+        Ok("- \n  id:: 11111111-1111-1111-1111-111111111111\n  contentmore\n  - Note\n".to_owned())
+    );
 }
 
 #[test]
