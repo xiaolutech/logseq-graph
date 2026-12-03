@@ -122,3 +122,9 @@ valid while the user types in the same block, and only the blocks it actually to
 The cost is that identity is now a content comparison rather than a row lookup at a fixed preorder,
 which is one pass over the page's old rows per changed page — the parse that produced the new blocks
 is already the dominant cost.
+
+**Superseded (2026-12-03).** The page-wide rule above is replaced by
+[ADR-0019](0019-block-identity-alignment-abstains-rather-than-guesses.md): identity is decided within
+one pair of sibling lists and inside subtrees that read identically and uniquely, and ambiguity
+abstains. The rest of this ADR — ephemeral identity is projection-scoped, never written to the file,
+and a stated `id::` is the only value that survives a rebuild — still holds.

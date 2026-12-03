@@ -24,6 +24,7 @@ decisions.
 | [0016](0016-content-search-uses-a-folded-trigram-fts5-index.md) | Content search uses folded FTS5 indexes | Accepted |
 | [0017](0017-concurrent-reads-use-a-bounded-connection-pool.md) | Concurrent reads use a bounded connection pool | Accepted |
 | [0018](0018-the-served-api-requires-a-bearer-token.md) | The served API requires a bearer token, like the official one | Accepted |
+| [0019](0019-block-identity-alignment-abstains-rather-than-guesses.md) | Block identity alignment abstains rather than guesses | Accepted |
 
 ## Format
 
