@@ -19,6 +19,29 @@ fn the_first_property_leaves_empty_block_boundary_lines_outside_the_editable_tex
 }
 
 #[test]
+fn the_first_property_is_written_outside_a_fence() {
+    for (source, expected) in [
+        (
+            "- TODO x\n  ```\n  code\n",
+            "- TODO x\n  collapsed:: true\n  ```\n  code\n",
+        ),
+        (
+            "- TODO x\n  #+BEGIN_SRC\n  code\n",
+            "- TODO x\n  collapsed:: true\n  #+BEGIN_SRC\n  code\n",
+        ),
+        (
+            "- TODO x\n  ```\n  code\n  ```\n",
+            "- TODO x\n  ```\n  code\n  ```\n  collapsed:: true\n",
+        ),
+    ] {
+        let edited = parse(source)
+            .upsert_block_property_text(BlockLocator::Indices(&[0]), "collapsed", "true")
+            .expect("write the property outside the opaque region");
+        assert_eq!(edited, expected);
+    }
+}
+
+#[test]
 fn a_bullet_becomes_a_heading_and_the_own_lines_follow_the_new_column() {
     assert_marker(
         &format!("- a\n  more\n  id:: {ID_A}\n"),

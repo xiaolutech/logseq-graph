@@ -1,6 +1,6 @@
 //! Property edits and property line helpers.
 
-use super::super::facts::{BlockFacts, PageFacts};
+use super::super::facts::{consume, BlockFacts, PageFacts};
 use super::super::parser::{marker_content_start, PageDocument, UTF8_BOM};
 use super::error::EditError;
 use super::locator::{block_shapes, facts_of, BlockLocator};
@@ -23,9 +23,10 @@ impl PageDocument {
     /// wrote, and only the text after `::` changes. When it does not, one new line is written
     /// after the block's last property line, or after its own content when it states no property
     /// at all. The first property goes before any children or trailing empty lines, so it does
-    /// not split the editable content or turn boundary lines into content. Every other byte of
-    /// the document is copied unchanged, so the other property lines, the marker, the children,
-    /// the BOM, each line's ending, and a missing final newline all survive.
+    /// not split the editable content or turn boundary lines into content. If the content ends
+    /// inside an unclosed opaque region, insertion is attempted after the marker instead. Every
+    /// other byte of the document is copied unchanged, so the other property lines, the marker,
+    /// the children, the BOM, each line's ending, and a missing final newline all survive.
     ///
     /// The new line is rendered `{indent}{key}:: {value}` at the block's content column, with the
     /// indentation unit `Self::indent_unit` reads from the document, so a tab-indented page gains
@@ -139,11 +140,24 @@ impl PageDocument {
         }
 
         let span = block.own_span();
+        let after_marker = span.start() + 1;
         let mut at = span.end();
-        while at > span.start() + 1 && self.lines()[at - 1].text().is_empty() {
+        while at > after_marker && self.lines()[at - 1].text().is_empty() {
             at -= 1;
         }
-        at
+        if at == after_marker {
+            return at;
+        }
+
+        let mut fence = None;
+        for line in block.text().split('\n') {
+            consume(&mut fence, line);
+        }
+        if fence.is_some() {
+            after_marker
+        } else {
+            at
+        }
     }
 
     /// The document with `line` inserted before source line `at`, every other line byte for byte.
