@@ -517,20 +517,21 @@ fn an_anchor_id_that_names_nothing_refuses_the_batch_and_touches_nothing() {
     let graph = TempGraph::new("batch-missing-anchor");
     let mut opened = open(&graph);
 
-    // The anchor is an ephemeral id no row holds, which is what a stale value looks like. The
-    // refusal comes before the file is read, so the batch cannot land anywhere.
+    // The anchor is an ephemeral id no row holds, which is what a stale value looks like: its block
+    // was edited, so it is a different block now. The refusal comes before the file is read, so the
+    // batch cannot land anywhere.
     let stale = bound(&graph, "alpha", &[0]);
     opened
-        .append_block("alpha", "appended")
-        .expect("a write that reprojects the page");
+        .update_block(&stale, "first edited")
+        .expect("a write that changes the anchor's own text");
     match opened.insert_batch(MoveTarget::After(stale), &["a", "b"]) {
         Err(WriteError::EphemeralNotFound { .. }) => {}
         other => panic!("expected the anchor id to name nothing, got {other:?}"),
     }
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n- appended\n",
-        "the refused batch left the appended page alone"
+        "- first edited\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
+        "the refused batch left the edited page alone"
     );
 }
 

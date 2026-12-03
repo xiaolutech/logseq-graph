@@ -139,7 +139,7 @@ fn one_page_and_one_graph_never_hand_out_one_id_twice() {
 }
 
 #[test]
-fn editing_one_page_replaces_its_ids_and_leaves_every_other_page_alone() {
+fn editing_one_block_replaces_only_its_id_and_leaves_every_other_page_alone() {
     let graph = TempGraph::new("ephemeral-page-scoped");
     graph.write("pages/alpha.md", ALPHA);
     graph.write("pages/beta.md", BETA);
@@ -156,9 +156,19 @@ fn editing_one_page_replaces_its_ids_and_leaves_every_other_page_alone() {
 
     let alpha_after = ids_of(&mut opened, "alpha");
     let beta_after = ids_of(&mut opened, "beta");
+    let mut untouched = alpha_before.clone();
+    untouched.remove(&changed);
     assert!(
-        alpha_before.is_disjoint(&alpha_after),
-        "a page edit reprojects the page, so none of its old ids survive"
+        !alpha_after.contains(&changed),
+        "the edited block is a different block, so its old id names nothing"
+    );
+    assert_eq!(
+        alpha_after
+            .intersection(&alpha_before)
+            .cloned()
+            .collect::<HashSet<_>>(),
+        untouched,
+        "the blocks the edit did not touch keep their ids"
     );
     assert_eq!(
         beta_before, beta_after,
@@ -172,13 +182,12 @@ fn an_id_from_before_an_edit_names_nothing_after_it() {
     graph.write("pages/alpha.md", ALPHA);
     let mut opened = graph.open();
 
-    let stale = BlockSelector::Ephemeral(ephemeral_at(&mut opened, "alpha", 1));
-    let live = BlockSelector::Ephemeral(ephemeral_at(&mut opened, "alpha", 0));
+    let stale = BlockSelector::Ephemeral(ephemeral_at(&mut opened, "alpha", 0));
     opened
-        .update_block(&live, "first, edited")
-        .expect("edit the page");
+        .update_block(&stale, "first, edited")
+        .expect("edit the block");
 
-    // The read says what the index says: the row is gone, so the id names nothing. It is an answer,
+    // The read says what the index says: the block's text changed, so the id names nothing. It is an answer,
     // not an error, and it is never the block that now stands at that position.
     assert!(
         opened
@@ -291,21 +300,56 @@ fn a_reordered_file_under_an_old_id_writes_nothing() {
         "the reordered file keeps every byte"
     );
 
-    // Once a scan projects the reordered bytes, the page's blocks answer with new ids, and the old
-    // value keeps naming nothing.
+    // Once a scan projects the reordered bytes, the id follows `b` to its new place: it never comes
+    // to name `a`, which now stands where `b` was.
     opened
         .reads(Freshness::CheckNow)
         .page_blocks("ordered")
         .expect("scan the reordered page");
     let fresh = selector_at(&mut opened, "ordered", 0);
-    assert_ne!(fresh, b, "a reprojected page mints new ids");
-    assert!(
+    assert_ne!(fresh, b, "the first position belongs to another block");
+    assert_eq!(
         opened
             .block(&b)
-            .expect("an id no row holds is an answer")
+            .expect("read through the old id")
+            .present()
+            .map(|view| view.text().to_owned())
+            .as_deref(),
+        Some("b"),
+        "the old id names the block it was minted for, at its new position"
+    );
+}
+
+#[test]
+fn an_edit_through_one_id_keeps_the_other_ids_of_the_page_writable() {
+    let graph = TempGraph::new("ephemeral-neighbour-edit");
+    graph.write("pages/alpha.md", ALPHA);
+    let mut opened = graph.open();
+    let child = BlockSelector::Ephemeral(ephemeral_at(&mut opened, "alpha", 1));
+    let last = BlockSelector::Ephemeral(ephemeral_at(&mut opened, "alpha", 4));
+
+    // Same outline, one block's text: the write publishes through the block delta.
+    opened
+        .update_block(&last, "last edited")
+        .expect("edit last");
+    assert!(
+        opened
+            .block(&last)
+            .expect("read through the edited block's old id")
             .present()
             .is_none(),
-        "the old id still names nothing after the scan"
+        "the edited block is a different block"
+    );
+
+    // The child was not touched, so the selector read before the edit still writes it.
+    opened
+        .update_block(&child, "child renamed")
+        .expect("the untouched block's id survives its neighbour's edit");
+    assert_eq!(
+        read_text(&graph, "pages/alpha.md"),
+        ALPHA
+            .replace("- last", "- last edited")
+            .replace("\t- child\n", "\t- child renamed\n"),
     );
 }
 

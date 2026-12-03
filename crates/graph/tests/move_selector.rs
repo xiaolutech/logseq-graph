@@ -200,19 +200,16 @@ fn ephemeral_blocks_move_between_pages_and_stale_coordinates_change_neither_file
 }
 
 #[test]
-fn an_id_the_graph_has_moved_past_is_refused_before_a_move_touches_anything() {
+fn an_id_the_graph_has_written_past_is_refused_before_a_move_touches_anything() {
     let graph = TempGraph::new("ephemeral-move-stale");
     graph.write("pages/alpha.md", ALPHA);
     let mut opened = graph.open();
 
-    // The id of `last`, read before the move that reprojects the whole page.
+    // The id of `last`, read before the write that changes its text and so mints it a new id.
     let stale = bound(&graph, "alpha", &[4]);
     opened
-        .move_block(
-            &bound(&graph, "alpha", &[0]),
-            MoveTarget::After(bound(&graph, "alpha", &[4])),
-        )
-        .expect("a move from fresh ids succeeds");
+        .update_block(&stale, "last edited")
+        .expect("a write from a fresh id succeeds");
 
     match opened.move_block(&stale, MoveTarget::After(bound(&graph, "alpha", &[0]))) {
         Err(WriteError::EphemeralNotFound { .. }) => {}
@@ -220,26 +217,23 @@ fn an_id_the_graph_has_moved_past_is_refused_before_a_move_touches_anything() {
     }
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- last\n- first\n\t- child\n\t\t- grandchild\n\t- second child\n",
+        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- last edited\n",
         "the refused move changed nothing"
     );
 }
 
 #[test]
-fn an_anchor_id_the_graph_has_moved_past_is_refused_before_a_move_touches_anything() {
+fn an_anchor_id_the_graph_has_written_past_is_refused_before_a_move_touches_anything() {
     let graph = TempGraph::new("ephemeral-move-stale-anchor");
     graph.write("pages/alpha.md", ALPHA);
     let mut opened = graph.open();
 
-    // The anchor's id is read before the move that reprojects the page, so it is gone by the time
-    // the second call runs: the anchor is refused exactly as the moved block would be.
+    // The anchor's id is read before the write that changes its text, so it is gone by the time
+    // the move runs: the anchor is refused exactly as the moved block would be.
     let stale_anchor = bound(&graph, "alpha", &[4]);
     opened
-        .move_block(
-            &bound(&graph, "alpha", &[0]),
-            MoveTarget::After(bound(&graph, "alpha", &[4])),
-        )
-        .expect("a move from fresh ids succeeds");
+        .update_block(&stale_anchor, "last edited")
+        .expect("a write from a fresh id succeeds");
 
     match opened.move_block(
         &bound(&graph, "alpha", &[0]),
@@ -250,7 +244,7 @@ fn an_anchor_id_the_graph_has_moved_past_is_refused_before_a_move_touches_anythi
     }
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- last\n- first\n\t- child\n\t\t- grandchild\n\t- second child\n",
+        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- last edited\n",
         "the refused move changed nothing"
     );
 }

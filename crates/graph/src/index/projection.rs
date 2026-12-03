@@ -22,7 +22,7 @@
 //! recursion limit is a policy decision ([`MAX_BLOCK_DEPTH`](super::MAX_BLOCK_DEPTH)) rather than a
 //! property of the thread stack.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
@@ -743,8 +743,8 @@ fn graph_asset_target(source: &Path, destination: &str) -> Option<String> {
 /// column is written (ADR-0012): a block that states an `id::` takes none, and a block that states
 /// none keeps the id its previous row held when the block's own text did not change, or takes a
 /// freshly minted random one otherwise. An unchanged page is the fast path and reuses every id by
-/// preorder; a changed one matches each block against the old rows that state the same text, in
-/// document order, so editing one block no longer expires the ids of the others on its page.
+/// preorder; a changed one matches each block against the one old row that states the same text
+/// ([`reuse_by_content`]), so editing one block no longer expires the ids of the others on its page.
 pub(super) fn write_prepared_page(
     tx: &Transaction<'_>,
     relative_path: &Path,
@@ -830,9 +830,8 @@ pub(super) fn write_prepared_page(
         };
         let (kind, heading_level) = marker_kind(block.marker);
         // A block that states an `id::` has no ephemeral id, and one that states none takes the id
-        // its previous row already held for this preorder when the bytes are unchanged, or a minted
-        // one otherwise. The pair is the identity invariant the schema enforces; this is the only
-        // place either column is written.
+        // the reuse rule kept for it, or a minted one otherwise. The pair is the identity invariant
+        // the schema enforces; this is the only place either column is written.
         let ephemeral_id = match &block.durable_id {
             Some(_) => None,
             None => Some(match reusable.get(&block.preorder) {
@@ -959,13 +958,8 @@ fn marker_kind(marker: BlockMarker) -> (&'static str, Option<u8>) {
 /// fast path, and it is what keeps a re-projection that changes nothing from expiring every
 /// ephemeral selector in the graph.
 ///
-/// A different fingerprint does not mean every block is new. Each block is matched against the old
-/// rows that state the same marker kind and the same own text, in document order, and keeps that
-/// row's id; a block with no such row mints one. A block is its own content — its children are
-/// blocks of their own with ids of their own — so an insert above it, a deletion below it, or an
-/// edit to a neighbour leaves its id alone, and only its own text changing replaces it. Two blocks
-/// with identical text are indistinguishable by content, so matching them in order is the best
-/// answer available and cannot name a block whose text differs.
+/// A different fingerprint does not mean every block is new: [`reuse_by_content`] decides which
+/// blocks are the ones the old rows described.
 fn reusable_ephemeral_ids(
     tx: &Transaction<'_>,
     page_id: i64,
@@ -983,51 +977,79 @@ fn reusable_ephemeral_ids(
         )
         .optional()?;
 
-    let mut statement = tx.prepare(
-        "SELECT marker_kind, text, preorder, ephemeral_id FROM blocks
-          WHERE page_id = ?1 AND ephemeral_id IS NOT NULL
-          ORDER BY preorder",
-    )?;
-    let mut rows = statement.query([page_id])?;
-    let mut reusable = HashMap::new();
     if stored_hash.map(|stored| stored as u64) == Some(content_hash) {
+        let mut statement = tx.prepare(
+            "SELECT preorder, ephemeral_id FROM blocks
+              WHERE page_id = ?1 AND ephemeral_id IS NOT NULL",
+        )?;
+        let mut rows = statement.query([page_id])?;
+        let mut reusable = HashMap::new();
         while let Some(row) = rows.next()? {
-            let preorder: u32 = row.get(2)?;
-            reusable.insert(preorder, parse_ephemeral(row.get(3)?)?);
+            let preorder: u32 = row.get(0)?;
+            reusable.insert(preorder, parse_ephemeral(row.get(1)?)?);
         }
         return Ok(reusable);
     }
 
-    // One queue per content key: the old ids of blocks that read the same, in the order they
-    // appeared. Matching a new block takes the next one, so duplicates keep their relative order
-    // instead of every one of them claiming the first id.
-    let mut queues: HashMap<(String, String), VecDeque<EphemeralId>> = HashMap::new();
+    let mut statement =
+        tx.prepare("SELECT marker_kind, text, ephemeral_id FROM blocks WHERE page_id = ?1")?;
+    let mut rows = statement.query([page_id])?;
+    let mut old = Vec::new();
     while let Some(row) = rows.next()? {
-        let key: (String, String) = (row.get(0)?, row.get(1)?);
-        let id: String = row.get(3)?;
-        queues
-            .entry(key)
-            .or_default()
-            .push_back(parse_ephemeral(id)?);
+        let id: Option<String> = row.get(2)?;
+        old.push((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            id.map(parse_ephemeral).transpose()?,
+        ));
     }
+    Ok(reuse_by_content(
+        old.iter()
+            .map(|(kind, text, id)| (kind.as_str(), text.as_str(), id.as_ref())),
+        blocks,
+    ))
+}
+
+/// The ids a changed page's blocks keep from its old rows, given as `(marker_kind, text, id)`.
+///
+/// A block keeps the id of the one old row that states the same marker kind and own text, so the id
+/// follows its block across an insert above it, a deletion near it, a move, or an edit to a
+/// neighbour. A block is its own content — its children are blocks with ids of their own — so only
+/// its own text changing replaces its id.
+///
+/// A content key that more than one block states, before or after the edit, is not an identity.
+/// Which of two twins was deleted or moved cannot be read from their text, and handing a twin's id
+/// to the other would let a write through it edit or delete the wrong block and its children. Every
+/// block with such a key mints instead, so a held id of a twin names nothing rather than its
+/// neighbour. Durable rows count towards the key too: a block that drops its `id::` next to a twin
+/// is just as ambiguous.
+pub(super) fn reuse_by_content<'a>(
+    old: impl IntoIterator<Item = (&'a str, &'a str, Option<&'a EphemeralId>)>,
+    blocks: &'a [ProjectedBlock],
+) -> HashMap<u32, EphemeralId> {
+    let mut previous: HashMap<(&str, &str), (usize, Option<&EphemeralId>)> = HashMap::new();
+    for (kind, text, id) in old {
+        previous.entry((kind, text)).or_insert((0, id)).0 += 1;
+    }
+    let key = |block: &'a ProjectedBlock| (marker_kind(block.marker).0, block.text.as_str());
+    let mut current: HashMap<(&str, &str), usize> = HashMap::new();
     for block in blocks {
-        if block.durable_id.is_some() {
-            continue;
-        }
-        let key = (marker_kind(block.marker).0.to_owned(), block.text.clone());
-        let Some(queue) = queues.get_mut(&key) else {
-            continue;
-        };
-        let Some(id) = queue.pop_front() else {
-            continue;
-        };
-        reusable.insert(block.preorder, id);
+        *current.entry(key(block)).or_default() += 1;
     }
-    Ok(reusable)
+    blocks
+        .iter()
+        .filter(|block| block.durable_id.is_none())
+        .filter_map(
+            |block| match (previous.get(&key(block)), current.get(&key(block))) {
+                (Some(&(1, Some(id))), Some(1)) => Some((block.preorder, id.clone())),
+                _ => None,
+            },
+        )
+        .collect()
 }
 
 /// One stored `blocks.ephemeral_id`, or the corrupt-row error that names the column.
-fn parse_ephemeral(stored: String) -> Result<EphemeralId, IndexError> {
+pub(super) fn parse_ephemeral(stored: String) -> Result<EphemeralId, IndexError> {
     EphemeralId::parse(&stored).map_err(|_| IndexError::CorruptRow {
         column: "blocks.ephemeral_id",
         value: stored,

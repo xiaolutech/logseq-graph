@@ -172,7 +172,7 @@ fn the_returned_selector_edits_the_new_block_right_away() {
 }
 
 #[test]
-fn the_returned_selector_is_refused_after_another_write() {
+fn the_returned_selector_is_refused_after_its_block_is_edited() {
     let graph = TempGraph::new("insert-id-stale");
     let mut opened = open(&graph);
 
@@ -181,11 +181,11 @@ fn the_returned_selector_is_refused_after_another_write() {
         .expect("insert a new last block");
     assert!(matches!(inserted.value(), BlockSelector::Ephemeral(_)));
 
-    // Another write to the same page reprojects it, and a re-projection mints every ephemeral id of
-    // the page again, so the id this insertion answered with names nothing from here on.
+    // A write that changes the inserted block's own text makes it a different block with a new id,
+    // so the id this insertion answered with names nothing from here on.
     opened
-        .append_block("alpha", "appended")
-        .expect("append one more block");
+        .update_block(inserted.value(), "renamed")
+        .expect("edit the inserted block");
 
     match opened.update_block(inserted.value(), "edited") {
         Err(WriteError::EphemeralNotFound { id }) => {
@@ -196,7 +196,7 @@ fn the_returned_selector_is_refused_after_another_write() {
     // The refused write changed nothing.
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n- new\n- appended\n"
+        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n- renamed\n"
     );
 }
 

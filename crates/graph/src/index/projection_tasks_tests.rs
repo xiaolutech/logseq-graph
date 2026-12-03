@@ -163,23 +163,66 @@ fn a_moved_block_keeps_its_id() {
 }
 
 #[test]
-fn identical_blocks_take_their_previous_ids_in_document_order() {
+fn a_deleted_twin_hands_its_id_to_no_survivor() {
     let mut index = Index::open_in_memory().expect("open index");
-    project(&mut index, "notes", "- same\n- same\n- same\n").expect("first");
-    let before: Vec<String> = ids_by_text(&index, "notes")
-        .into_iter()
-        .filter_map(|(_, id)| id)
-        .collect();
+    project(
+        &mut index,
+        "notes",
+        "- same\n  - doomed child\n- same\n  - kept child\n- unique\n",
+    )
+    .expect("first");
+    let before = ids_by_text(&index, "notes");
 
-    // One of the three disappears: the survivors keep the first two ids in order, and the third
-    // id names nothing rather than being handed to a block that already has one.
-    project(&mut index, "notes", "- same\n- same\n").expect("second");
-    let after: Vec<String> = ids_by_text(&index, "notes")
-        .into_iter()
-        .filter_map(|(_, id)| id)
-        .collect();
+    // The first twin and its child are deleted. Which twin went cannot be read from their text, so
+    // neither twin id survives: the deleted block's id must not come to name the survivor, where a
+    // write through it would edit or delete the wrong block and its children.
+    project(&mut index, "notes", "- same\n  - kept child\n- unique\n").expect("second");
+    let after = ids_by_text(&index, "notes");
 
-    assert_eq!(after, before[..2]);
+    let survivor = id_of(&after, "same");
+    assert!(
+        before
+            .iter()
+            .all(|(_, id)| id.as_deref() != Some(survivor.as_str())),
+        "the surviving twin minted: {before:?} -> {after:?}"
+    );
+    assert_eq!(id_of(&after, "kept child"), id_of(&before, "kept child"));
+    assert_eq!(id_of(&after, "unique"), id_of(&before, "unique"));
+}
+
+#[test]
+fn twins_mint_on_a_changed_page_even_when_both_survive() {
+    let mut index = Index::open_in_memory().expect("open index");
+    project(
+        &mut index,
+        "notes",
+        "- same\n  - x\n- same\n  - y\n- other\n",
+    )
+    .expect("first");
+    let before = ids_by_text(&index, "notes");
+
+    // The twins swap places with their children. Matching them by text would hand the first
+    // position's id to the block that now stands there, which is the other twin.
+    project(
+        &mut index,
+        "notes",
+        "- same\n  - y\n- same\n  - x\n- other\n",
+    )
+    .expect("second");
+    let after = ids_by_text(&index, "notes");
+
+    let old_twins: Vec<_> = before.iter().filter(|(text, _)| text == "same").collect();
+    for (text, id) in &after {
+        if text == "same" {
+            assert!(
+                old_twins.iter().all(|(_, old)| old != id),
+                "{before:?} -> {after:?}"
+            );
+        }
+    }
+    for text in ["x", "y", "other"] {
+        assert_eq!(id_of(&after, text), id_of(&before, text), "{text}");
+    }
 }
 
 #[test]

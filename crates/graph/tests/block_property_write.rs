@@ -143,13 +143,13 @@ fn ensure_block_id_refuses_stale_and_expired_ephemeral_selectors_without_writing
     fixture.write("pages/alpha.md", "- first\n");
     let mut graph = fixture.open();
     let selector = selector_at(&mut graph, "alpha", 0);
-    fixture.write("pages/alpha.md", "- neighbour\n- first\n");
+    fixture.write("pages/alpha.md", "- neighbour\n- first edited\n");
     let before = graph.metadata().expect("metadata").value().revision();
     assert!(matches!(
         graph.ensure_block_id(&selector),
         Err(WriteError::StaleVersion { .. })
     ));
-    assert_file(&fixture, "- neighbour\n- first\n");
+    assert_file(&fixture, "- neighbour\n- first edited\n");
     assert_eq!(
         graph.metadata().expect("metadata").value().revision(),
         before
@@ -161,7 +161,7 @@ fn ensure_block_id_refuses_stale_and_expired_ephemeral_selectors_without_writing
         graph.ensure_block_id(&selector),
         Err(WriteError::EphemeralNotFound { .. })
     ));
-    assert_file(&fixture, "- neighbour\n- first\n");
+    assert_file(&fixture, "- neighbour\n- first edited\n");
 }
 
 #[test]

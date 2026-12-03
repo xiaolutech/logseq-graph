@@ -157,19 +157,18 @@ fn an_ephemeral_remove_takes_the_subtree_with_it() {
 }
 
 #[test]
-fn an_ephemeral_id_is_stale_after_its_own_pages_write() {
+fn an_ephemeral_id_is_stale_after_its_own_blocks_write() {
     let graph = TempGraph::new("ephemeral-write-stale");
     let mut opened = open(&graph);
 
-    // The id of `second child`, read before the write that reprojects the page.
+    // The id of `second child`, read before the write that changes its text.
     let stale = bound(&graph, "alpha", &[0, 1]);
     opened
-        .update_block(&bound(&graph, "alpha", &[0, 0, 0]), "changed")
+        .update_block(&stale, "changed")
         .expect("the first write succeeds");
 
-    // The same id again: the write replaced every row of the page, so the row this value named no
-    // longer exists and the value names nothing. This is the contract, not a bug — a re-projection
-    // mints ids, and an edit is a re-projection (ADR-0012).
+    // The same id again: the block's own text changed, so it is a different block and the value
+    // names nothing. This is the contract, not a bug — an edited block mints a new id (ADR-0012).
     match opened.update_block(&stale, "again") {
         Err(WriteError::EphemeralNotFound { id }) => {
             assert_eq!(stale.ephemeral_id(), Some(&id));
@@ -179,7 +178,7 @@ fn an_ephemeral_id_is_stale_after_its_own_pages_write() {
     // The refused write changed nothing: the bytes are the first write's, and the index agrees.
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t- child\n\t\t- changed\n\t- second child\n- last\n"
+        "- first\n\t- child\n\t\t- grandchild\n\t- changed\n- last\n"
     );
     assert_eq!(block_count_without_scan(&mut opened, "alpha"), 5);
 }
@@ -189,11 +188,11 @@ fn a_stale_id_is_refused_before_remove_touches_anything() {
     let graph = TempGraph::new("ephemeral-remove-stale");
     let mut opened = open(&graph);
 
-    // Read before another write reprojects the page, so by the time the removal runs it names no
+    // Read before a write changes its block's text, so by the time the removal runs it names no
     // row at all: the removal refuses instead of deleting whatever stands at that position now.
     let stale = bound(&graph, "alpha", &[0]);
     opened
-        .update_block(&bound(&graph, "alpha", &[4]), "moved last")
+        .update_block(&stale, "first edited")
         .expect("a write from a fresh id succeeds");
 
     match opened.remove_block(&stale) {
@@ -202,7 +201,7 @@ fn a_stale_id_is_refused_before_remove_touches_anything() {
     }
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t- child\n\t\t- grandchild\n\t- second child\n- moved last\n",
+        "- first edited\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
         "the refused removal changed nothing"
     );
 }

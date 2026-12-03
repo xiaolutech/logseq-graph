@@ -586,7 +586,7 @@ fn an_id_does_not_alias_a_page_with_the_same_structure() {
 }
 
 #[test]
-fn reprojecting_the_page_makes_an_old_id_name_nothing() {
+fn editing_a_block_makes_its_old_id_name_nothing() {
     let graph = TempGraph::new("block-ephemeral-reproject");
     let mut opened = open(&graph);
     let stale = bound(&graph, "Alpha Page", &[0, 0]);
@@ -599,12 +599,11 @@ fn reprojecting_the_page_makes_an_old_id_name_nothing() {
         "the id must work before the page changes"
     );
 
-    // A new first child shifts every later sibling, so the position the row was projected at now
-    // belongs to a different block. The scan reprojects the page, which replaces every row and
-    // therefore every ephemeral id of it.
+    // A new first child shifts every later sibling, and the block the id named is edited. The scan
+    // reprojects the page, and a block whose own text changed is a different block with a new id.
     graph.write(
         "pages/Alpha Page.md",
-        "- plain root\n\t- inserted before\n\t- child one\n\t\t- grandchild\n\t- child two\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n- second root\n  id:: FEDCBA98-7654-3210-FEDC-BA9876543210\n",
+        "- plain root\n\t- inserted before\n\t- child one edited\n\t\t- grandchild\n\t- child two\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n- second root\n  id:: FEDCBA98-7654-3210-FEDC-BA9876543210\n",
     );
 
     let read = opened
@@ -632,8 +631,8 @@ fn reprojecting_the_page_makes_an_old_id_name_nothing() {
             .present()
             .map(|view| view.text().to_owned())
             .as_deref(),
-        Some("child one"),
-        "the position now names a different block, which the old id must not have reached"
+        Some("child one edited"),
+        "the edited block is answered by a new id, which the old id must not reach"
     );
 }
 

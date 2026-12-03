@@ -100,8 +100,9 @@ Negative:
 ## Amendment (2026-12-03, reuse by block content)
 
 A page's bytes changing no longer invalidates every id of that page. Each block is matched against
-the rows the page already had, by marker kind and own text, in document order, and keeps the id of
-the row it matches; a block with no match mints. Unchanged bytes stay the fast path, where every id
+the rows the page already had by marker kind and own text, and keeps the id of the row it matches;
+a block with no match mints. Full replacement and incremental publication share this one match, so
+the same edit leaves the same ids whichever path publishes it. Unchanged bytes stay the fast path, where every id
 is reused by preorder.
 
 The invariant this preserves is the one that matters: a matched block has the *same own content* by
@@ -110,10 +111,11 @@ position: an id follows its block when the block moves, and survives an insert a
 below it, or an edit to a neighbour. A block is its own content — its children are blocks of their
 own, with ids of their own — so appending a child leaves the parent's id alone.
 
-Two blocks with identical text and marker kind are indistinguishable by content, so they are matched
-in document order, one old id per new block, and a surplus id names nothing. A caller that held the
-id of a deleted twin therefore gets a miss rather than its neighbour: the match is one-to-one, and a
-row is only reused once.
+Two blocks with identical text and marker kind are indistinguishable by content, so a match is made
+only when that content occurs exactly once on the old page and exactly once on the new one. Twins
+on a changed page all mint, and every id they held names nothing. Matching them in document order
+would let the id of a deleted twin name the survivor, which is a different block to the caller that
+read it; a miss is the answer that cannot write to the wrong block.
 
 This is what makes an ephemeral id usable as a handle across a session: the id an editor read stays
 valid while the user types in the same block, and only the blocks it actually touched are re-read.
