@@ -38,8 +38,58 @@ fn unfolding_the_marker_property_keeps_leading_properties_before_editable_text()
     let renamed = parse(&unfolded)
         .set_block_text_text(BlockLocator::Indices(&[0]), "TODO y")
         .expect("edit the unfolded block");
-    assert_eq!(unfolded, "- keep:: value\n  TODO x\n  - Note\n");
-    assert_eq!(renamed, "- keep:: value\n  TODO y\n  - Note\n");
+    assert_eq!(unfolded, "- \n  keep:: value\n  TODO x\n  - Note\n");
+    assert_eq!(renamed, "- \n  keep:: value\n  TODO y\n  - Note\n");
+}
+
+#[test]
+fn removing_another_property_after_unfolding_a_marker_property_keeps_the_block() {
+    let unfolded = parse("- collapsed:: true\n  keep:: value\n  Parent\n  - Note\n")
+        .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+        .unwrap()
+        .unwrap();
+    let removed = parse(&unfolded)
+        .remove_block_property_text(BlockLocator::Indices(&[0]), "keep")
+        .expect("remove the continuation property");
+    assert_eq!(removed, "- \n  Parent\n  - Note\n");
+}
+
+#[test]
+fn unfolding_a_marker_property_keeps_the_id_off_the_marker_and_the_child_in_place() {
+    let unfolded = parse(
+        "- collapsed:: true\n  id:: 11111111-1111-1111-1111-111111111111\n  Parent\n  - Note\n",
+    )
+    .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+    .unwrap()
+    .unwrap();
+    let edited = parse(&unfolded)
+        .update_block_text(BlockLocator::Id(ID_A), "Renamed\ncontinued")
+        .expect("update with the child and id in place");
+    assert_eq!(
+        unfolded,
+        "- \n  id:: 11111111-1111-1111-1111-111111111111\n  Parent\n  - Note\n"
+    );
+    assert_eq!(
+        edited,
+        "- Renamed\n  continued\n  id:: 11111111-1111-1111-1111-111111111111\n  - Note\n"
+    );
+}
+
+#[test]
+fn a_block_with_a_remaining_property_can_become_a_task_after_unfolding() {
+    use crate::domain::{TaskEdit, TaskMarker};
+
+    let unfolded = parse("- collapsed:: true\n  keep:: value\n  Parent\n  - Note\n")
+        .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+        .unwrap()
+        .unwrap();
+    let task = parse(&unfolded)
+        .edit_task_text(
+            BlockLocator::Indices(&[0]),
+            TaskEdit::SetMarker(TaskMarker::Todo),
+        )
+        .expect("convert the unfolded block to a task");
+    assert_eq!(task, "- TODO \n  keep:: value\n  Parent\n  - Note\n");
 }
 
 #[test]
