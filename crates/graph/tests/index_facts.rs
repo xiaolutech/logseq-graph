@@ -420,7 +420,8 @@ fn a_page_of_tasks_projects_like_any_other_and_a_changed_text_moves_its_ids() {
     support::project(&mut index, "tasks", &parse(before)).expect("second projection");
     assert_eq!(ephemeral_ids(&index), first_ids);
 
-    // Changed text replaces the row set, and every old ephemeral id stops naming anything.
+    // Changed text replaces the row set. The blocks whose text changed mint, so their old ids stop
+    // naming anything; `plain` did not change, so it keeps its id under its new parent.
     let metadata = support::project(
         &mut index,
         "tasks",
@@ -430,11 +431,12 @@ fn a_page_of_tasks_projects_like_any_other_and_a_changed_text_moves_its_ids() {
     assert_eq!(metadata.revision(), 3);
     let replaced = ephemeral_ids(&index);
     assert!(
-        replaced
-            .iter()
-            .flatten()
-            .all(|id| !first_ids.iter().flatten().any(|old| old == id)),
-        "a changed page mints new ephemeral ids: {replaced:?}"
+        replaced[0].is_some() && !first_ids.contains(&replaced[0]),
+        "the edited block mints a new ephemeral id: {replaced:?}"
+    );
+    assert_eq!(
+        replaced[1], first_ids[2],
+        "the unchanged block keeps its id"
     );
     let texts: Vec<String> = index
         .page_blocks("tasks")

@@ -334,11 +334,11 @@ fn an_id_the_graph_has_written_past_names_nothing() {
     let mut opened = graph.open();
     let stale = bound(&graph, "Nested", &[0, 0]);
 
-    // A write reprojects the whole page, so every ephemeral id it held is gone and the block that
-    // carried this one has a new id. The old value must answer "nothing", never the block that now
-    // stands at that position (ADR-0012).
+    // A write that changes this block's own text makes it a different block with a new id. The
+    // old value must answer "nothing", never the block that now stands at that position
+    // (ADR-0012).
     opened
-        .update_block(&bound(&graph, "Nested", &[0]), "a renamed")
+        .update_block(&stale, "renamed")
         .expect("write the page");
 
     let read = opened

@@ -1,10 +1,11 @@
 use super::{
-    baseline, insert_block, is_unique_violation, mint_ephemeral_id, write_block_facts,
-    write_properties, write_timestamps, IndexError, PageWrite, ProjectedBlock,
-    PAGE_PROPERTY_INSERTS,
+    baseline, insert_block, is_unique_violation, mint_ephemeral_id, parse_ephemeral,
+    reuse_by_content, write_block_facts, write_properties, write_timestamps, IndexError, PageWrite,
+    ProjectedBlock, PAGE_PROPERTY_INSERTS,
 };
-use crate::domain::BlockMarker;
+use crate::domain::{BlockMarker, EphemeralId};
 use rusqlite::{params, OptionalExtension, Transaction};
+use std::collections::HashMap;
 
 struct StoredBlock {
     id: i64,
@@ -14,7 +15,7 @@ struct StoredBlock {
     marker: String,
     heading: Option<u8>,
     text: String,
-    ephemeral: bool,
+    ephemeral: Option<EphemeralId>,
 }
 
 fn marker(block: &ProjectedBlock) -> (&'static str, Option<u8>) {
@@ -101,12 +102,12 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
     if changed {
         let mut stmt = tx.prepare_cached(
             "SELECT id, parent_id, depth, sibling_index, marker_kind, heading_level, text,
-                    ephemeral_id IS NOT NULL
+                    ephemeral_id
                FROM blocks WHERE page_id = ?1 ORDER BY preorder",
         )?;
         let old = stmt
             .query_map([page_id], |row| {
-                Ok(StoredBlock {
+                let stored = StoredBlock {
                     id: row.get(0)?,
                     parent_id: row.get(1)?,
                     depth: row.get(2)?,
@@ -114,14 +115,47 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
                     marker: row.get(4)?,
                     heading: row.get(5)?,
                     text: row.get(6)?,
-                    ephemeral: row.get(7)?,
-                })
+                    ephemeral: None,
+                };
+                Ok((stored, row.get::<_, Option<String>>(7)?))
             })?
-            .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .map(|(mut stored, id)| {
+                stored.ephemeral = id.map(parse_ephemeral).transpose()?;
+                Ok(stored)
+            })
+            .collect::<Result<Vec<_>, IndexError>>()?;
         let Some(mapping) = alignment(&old, write.page.blocks()) else {
             return Ok(false);
         };
-        write_blocks(tx, write, page_id, &old, &mapping)?;
+        let reusable = reuse_by_content(
+            old.iter().map(|stored| {
+                (
+                    stored.marker.as_str(),
+                    stored.text.as_str(),
+                    stored.ephemeral.as_ref(),
+                )
+            }),
+            write.page.blocks(),
+        );
+        // The delta keeps an id only on the row that already holds it. An id the reuse rule hands to
+        // a block aligned with another row (a block that moved) is the full replacement's to assign,
+        // so both paths answer the same ids for the same edit.
+        let moved = write
+            .page
+            .blocks()
+            .iter()
+            .zip(&mapping)
+            .any(|(block, previous)| {
+                reusable
+                    .get(&block.preorder)
+                    .is_some_and(|id| previous.and_then(|j| old[j].ephemeral.as_ref()) != Some(id))
+            });
+        if moved {
+            return Ok(false);
+        }
+        write_blocks(tx, write, page_id, &old, &mapping, &reusable)?;
         tx.prepare_cached("DELETE FROM page_properties WHERE page_id = ?1")?
             .execute([page_id])?;
         write_properties(tx, page_id, write.page.properties(), PAGE_PROPERTY_INSERTS)?;
@@ -147,6 +181,7 @@ fn write_blocks(
     page_id: i64,
     old: &[StoredBlock],
     mapping: &[Option<usize>],
+    reusable: &HashMap<u32, EphemeralId>,
 ) -> Result<(), IndexError> {
     let mut shifted = tx.prepare_cached("UPDATE blocks SET preorder = ?2 WHERE id = ?1")?;
     // Growing a page only moves existing positions to the right; free each destination first.
@@ -163,7 +198,7 @@ fn write_blocks(
         let stored = previous.map(|j| &old[j]);
         let id = match stored {
             Some(stored) if stored.text == block.text => {
-                refresh_unchanged_block(tx, stored, block)?;
+                refresh_unchanged_block(tx, stored, block, reusable.contains_key(&block.preorder))?;
                 // Planning facts also inspect raw source lines (e.g. indentation and the marker
                 // line), which can differ when reconstructed block text is equal.
                 if facts.may_have_planning() {
@@ -224,6 +259,7 @@ fn refresh_unchanged_block(
     tx: &Transaction<'_>,
     stored: &StoredBlock,
     block: &ProjectedBlock,
+    keeps_id: bool,
 ) -> Result<(), IndexError> {
     let (kind, heading) = marker(block);
     if stored.sibling != block.sibling_index || stored.marker != kind || stored.heading != heading {
@@ -233,7 +269,7 @@ fn refresh_unchanged_block(
         )?
         .execute(params![stored.id, block.sibling_index, kind, heading])?;
     }
-    if stored.ephemeral {
+    if stored.ephemeral.is_some() && !keeps_id {
         update_ephemeral(
             |id| {
                 tx.prepare_cached("UPDATE blocks SET ephemeral_id = ?2 WHERE id = ?1")?
@@ -418,7 +454,8 @@ mod tests {
         assert_eq!(ids(&index), old_ids);
         let source = format!("alias:: Other alias\n\n{NEW}\n");
         check_edit(&mut index, &mut full, &source, true);
-        assert!(ids(&index).iter().all(|id| !old_ids.contains(id)));
+        // The edited block states an `id::` on both sides; the child and `last` did not change.
+        assert_eq!(ids(&index), old_ids);
         let prepended = format!("alias:: Other alias\n\n- inserted\n{NEW}\n");
         check_edit(&mut index, &mut full, &prepended, true);
         check_edit(&mut index, &mut full, &source, false);
@@ -435,6 +472,42 @@ mod tests {
         check_edit(&mut index, &mut full, &marker_line, true);
         assert_eq!(rows(&index, stored_text), text);
         assert!(rows(&index, "SELECT * FROM block_timestamps").is_empty());
+    }
+
+    #[test]
+    fn a_text_edit_keeps_the_ids_of_the_blocks_it_did_not_touch() {
+        let mut index = Index::open_in_memory().expect("delta index");
+        let mut full = Index::open_in_memory().expect("full index");
+        let id_of = |index: &Index, preorder: u32| {
+            rows(
+                index,
+                &format!("SELECT ephemeral_id FROM blocks WHERE preorder = {preorder}"),
+            )
+        };
+        check_edit(&mut index, &mut full, "- one\n  - two\n- three\n", false);
+        let before: Vec<_> = (0..3).map(|preorder| id_of(&index, preorder)).collect();
+
+        check_edit(
+            &mut index,
+            &mut full,
+            "- one\n  - two edited\n- three\n",
+            true,
+        );
+        assert_eq!(id_of(&index, 0), before[0]);
+        assert_ne!(id_of(&index, 1), before[1]);
+        assert_eq!(id_of(&index, 2), before[2]);
+
+        // A move hands an id to a row the delta did not align it with, so the full replacement
+        // assigns it, and the moved block keeps its id there too.
+        let three = id_of(&index, 2);
+        check_edit(
+            &mut index,
+            &mut full,
+            "- three\n- one\n  - two edited\n",
+            false,
+        );
+        assert_eq!(id_of(&index, 0), three);
+        assert_eq!(id_of(&index, 1), before[0]);
     }
 
     #[test]
