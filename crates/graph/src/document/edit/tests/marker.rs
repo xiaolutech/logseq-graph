@@ -3,6 +3,20 @@
 use super::*;
 
 #[test]
+fn unfolding_the_marker_property_keeps_leading_properties_before_editable_text() {
+    let document = parse("- collapsed:: true\n  keep:: value\n  TODO x\n  - Note\n");
+    let unfolded = document
+        .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+        .expect("unfold")
+        .expect("remove collapsed");
+    let renamed = parse(&unfolded)
+        .set_block_text_text(BlockLocator::Indices(&[0]), "TODO y")
+        .expect("edit the unfolded block");
+    assert_eq!(unfolded, "- keep:: value\n  TODO x\n  - Note\n");
+    assert_eq!(renamed, "- keep:: value\n  TODO y\n  - Note\n");
+}
+
+#[test]
 fn unfolding_a_property_on_the_marker_line_keeps_the_block_and_its_children() {
     let source = "- collapsed:: true\n  - Note\n- Next\n";
     let edited = parse(source)
