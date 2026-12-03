@@ -991,61 +991,498 @@ fn reusable_ephemeral_ids(
         return Ok(reusable);
     }
 
-    let mut statement =
-        tx.prepare("SELECT marker_kind, text, ephemeral_id FROM blocks WHERE page_id = ?1")?;
+    // The parent comes along as its own preorder: siblings are the unit identity is decided in, so
+    // the alignment needs to know which blocks share a parent on each side.
+    let mut statement = tx.prepare(
+        "SELECT child.preorder, parent.preorder, child.marker_kind, child.heading_level,
+                child.text, child.durable_id, child.ephemeral_id
+           FROM blocks AS child
+           LEFT JOIN blocks AS parent ON parent.id = child.parent_id
+          WHERE child.page_id = ?1
+          ORDER BY child.preorder",
+    )?;
     let mut rows = statement.query([page_id])?;
-    let mut old = Vec::new();
+    let mut stored = Vec::new();
     while let Some(row) = rows.next()? {
-        let id: Option<String> = row.get(2)?;
-        old.push((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            id.map(parse_ephemeral).transpose()?,
-        ));
+        let ephemeral: Option<String> = row.get(6)?;
+        stored.push(StoredIdentity {
+            preorder: row.get(0)?,
+            parent: row.get(1)?,
+            kind: row.get(2)?,
+            heading: row.get(3)?,
+            text: row.get(4)?,
+            durable: row.get(5)?,
+            ephemeral: ephemeral.map(parse_ephemeral).transpose()?,
+        });
     }
-    Ok(reuse_by_content(
-        old.iter()
-            .map(|(kind, text, id)| (kind.as_str(), text.as_str(), id.as_ref())),
-        blocks,
-    ))
+    Ok(reuse_by_content(stored, blocks))
 }
 
-/// The ids a changed page's blocks keep from its old rows, given as `(marker_kind, text, id)`.
+/// One stored block row, as the alignment between an old page and a new one reads it.
+pub(super) struct StoredIdentity {
+    /// Depth-first position among the page's blocks.
+    pub(super) preorder: u32,
+    /// Preorder position of the parent block, or `None` for a top-level block.
+    pub(super) parent: Option<u32>,
+    /// The `marker_kind` column: `bullet` or `heading`.
+    pub(super) kind: String,
+    /// The `heading_level` column, `None` for a bullet.
+    pub(super) heading: Option<i64>,
+    /// The block's own text, without its children.
+    pub(super) text: String,
+    /// The `id::` UUID the block states, when it states one.
+    pub(super) durable: Option<String>,
+    /// The random id the block was projected with, when it states no `id::`.
+    pub(super) ephemeral: Option<EphemeralId>,
+}
+
+/// What an alignment compares: the marker that opened a block, its heading level, and the text it
+/// states, all of them its own.
 ///
-/// A block keeps the id of the one old row that states the same marker kind and own text, so the id
-/// follows its block across an insert above it, a deletion near it, a move, or an edit to a
-/// neighbour. A block is its own content — its children are blocks with ids of their own — so only
-/// its own text changing replaces its id.
+/// The heading level is part of the key because a heading's text does not restate the `#`s, so
+/// `# Notes` and `## Notes` would otherwise read as the same block.
+type OwnKey = (String, Option<i64>, String);
+
+/// The ids a changed page's blocks keep from its old rows.
 ///
-/// A content key that more than one block states, before or after the edit, is not an identity.
-/// Which of two twins was deleted or moved cannot be read from their text, and handing a twin's id
-/// to the other would let a write through it edit or delete the wrong block and its children. Every
-/// block with such a key mints instead, so a held id of a twin names nothing rather than its
-/// neighbour. Durable rows count towards the key too: a block that drops its `id::` next to a twin
-/// is just as ambiguous.
+/// Identity is decided in ordered passes, and each pass pairs at most one old block with one new
+/// block:
+///
+/// 1. A stated `id::` that occurs exactly once on each side is the same block on both sides, even
+///    when its text changed. A UUID repeated on either side anchors nothing: the file does not say
+///    which copy is which.
+/// 2. A subtree that reads identically on both sides, all the way down, and occurs exactly once on
+///    each side is the same subtree even when it moved, because nothing else on the page could be
+///    it. This is what carries an id across a reordering.
+/// 3. The children of two already-paired parents are aligned among themselves: a key that occurs
+///    exactly once in both sibling lists is an anchor, the anchors that keep their relative order
+///    form the frame, and a run between two anchors is paired positionally only when the old and
+///    new runs read identically key for key.
+/// 4. Everything else abstains. Those blocks mint new ids.
+///
+/// The refusal in the last rule is the point of the whole arrangement. Deciding identity by content
+/// across the page instead re-binds a held id to a different block in four routine edits: deleting
+/// one of two same-text blocks under different parents, editing the first of two identical siblings
+/// (the edited block's old id lands on the untouched one), inserting an identical sibling above a
+/// pair, and deleting one of two same-text parents that carry different children. Each of those hands
+/// an id to a block the caller never meant — and to a block whose own text is unchanged, so no later
+/// text check can notice. An id that expires costs a re-read; an id that aliases corrupts an edit.
+///
+/// Both publication paths call this, so a full replacement and an incremental delta answer the same
+/// ids for the same edit.
 pub(super) fn reuse_by_content<'a>(
-    old: impl IntoIterator<Item = (&'a str, &'a str, Option<&'a EphemeralId>)>,
+    stored: impl IntoIterator<Item = StoredIdentity>,
     blocks: &'a [ProjectedBlock],
 ) -> HashMap<u32, EphemeralId> {
-    let mut previous: HashMap<(&str, &str), (usize, Option<&EphemeralId>)> = HashMap::new();
-    for (kind, text, id) in old {
-        previous.entry((kind, text)).or_insert((0, id)).0 += 1;
+    let mut rows: HashMap<u32, StoredIdentity> = HashMap::new();
+    let mut stored_children: HashMap<Option<u32>, Vec<u32>> = HashMap::new();
+    let mut order: Vec<u32> = Vec::new();
+    for row in stored {
+        order.push(row.preorder);
+        stored_children
+            .entry(row.parent)
+            .or_default()
+            .push(row.preorder);
+        rows.insert(row.preorder, row);
     }
-    let key = |block: &'a ProjectedBlock| (marker_kind(block.marker).0, block.text.as_str());
-    let mut current: HashMap<(&str, &str), usize> = HashMap::new();
+    order.sort_unstable();
+
+    let mut fresh: HashMap<u32, &'a ProjectedBlock> = HashMap::new();
+    let mut fresh_children: HashMap<Option<u32>, Vec<u32>> = HashMap::new();
     for block in blocks {
-        *current.entry(key(block)).or_default() += 1;
+        fresh_children
+            .entry(block.parent)
+            .or_default()
+            .push(block.preorder);
+        fresh.insert(block.preorder, block);
     }
-    blocks
-        .iter()
-        .filter(|block| block.durable_id.is_none())
-        .filter_map(
-            |block| match (previous.get(&key(block)), current.get(&key(block))) {
-                (Some(&(1, Some(id))), Some(1)) => Some((block.preorder, id.clone())),
-                _ => None,
-            },
-        )
+
+    let mut reusable: HashMap<u32, EphemeralId> = HashMap::new();
+    let mut paired_stored: HashMap<u32, u32> = HashMap::new();
+    let mut paired_fresh: HashMap<u32, u32> = HashMap::new();
+    let mut pending: Vec<(Option<u32>, Option<u32>)> = Vec::new();
+    for (stored_preorder, fresh_preorder) in durable_pairs(&rows, blocks) {
+        if pair(
+            &rows,
+            &fresh,
+            &mut reusable,
+            &mut paired_stored,
+            &mut paired_fresh,
+            stored_preorder,
+            fresh_preorder,
+        ) {
+            pending.push((Some(stored_preorder), Some(fresh_preorder)));
+        }
+    }
+    for (stored_root, fresh_root) in subtree_pairs(&rows, &stored_children, &fresh, &fresh_children)
+    {
+        for (stored_preorder, fresh_preorder) in
+            subtree_walk(stored_root, fresh_root, &stored_children, &fresh_children)
+        {
+            // A pair already recorded is one an earlier pass trusted more: the page root is paired
+            // first, and a stated `id::` outranks a subtree that merely reads the same.
+            if pair(
+                &rows,
+                &fresh,
+                &mut reusable,
+                &mut paired_stored,
+                &mut paired_fresh,
+                stored_preorder,
+                fresh_preorder,
+            ) {
+                pending.push((Some(stored_preorder), Some(fresh_preorder)));
+            }
+        }
+    }
+
+    // Only the children of a pair the passes above already trust are aligned, so a block whose
+    // parent is ambiguous is never given an id on the strength of its own text alone.
+    pending.push((None, None));
+    while let Some((stored_parent, fresh_parent)) = pending.pop() {
+        let stored_kids = sibling_keys(&rows, &stored_children, &paired_stored, stored_parent);
+        let fresh_kids = fresh_sibling_keys(&fresh, &fresh_children, &paired_fresh, fresh_parent);
+        for (stored_preorder, fresh_preorder) in align_siblings(&stored_kids, &fresh_kids) {
+            if pair(
+                &rows,
+                &fresh,
+                &mut reusable,
+                &mut paired_stored,
+                &mut paired_fresh,
+                stored_preorder,
+                fresh_preorder,
+            ) {
+                pending.push((Some(stored_preorder), Some(fresh_preorder)));
+            }
+        }
+    }
+    reusable
+}
+
+/// The stored children of one parent that no pass has paired yet, with their keys, in document
+/// order.
+fn sibling_keys(
+    rows: &HashMap<u32, StoredIdentity>,
+    children: &HashMap<Option<u32>, Vec<u32>>,
+    paired: &HashMap<u32, u32>,
+    parent: Option<u32>,
+) -> Vec<(u32, OwnKey)> {
+    children
+        .get(&parent)
+        .into_iter()
+        .flatten()
+        .filter(|preorder| !paired.contains_key(preorder))
+        .filter_map(|preorder| {
+            let row = rows.get(preorder)?;
+            Some((*preorder, (row.kind.clone(), row.heading, row.text.clone())))
+        })
         .collect()
+}
+
+/// The fresh children of one parent that no pass has paired yet, with their keys, in document order.
+fn fresh_sibling_keys(
+    fresh: &HashMap<u32, &ProjectedBlock>,
+    children: &HashMap<Option<u32>, Vec<u32>>,
+    paired: &HashMap<u32, u32>,
+    parent: Option<u32>,
+) -> Vec<(u32, OwnKey)> {
+    children
+        .get(&parent)
+        .into_iter()
+        .flatten()
+        .filter(|preorder| !paired.contains_key(preorder))
+        .filter_map(|preorder| {
+            let block = fresh.get(preorder)?;
+            let (kind, heading) = marker_kind(block.marker);
+            Some((
+                *preorder,
+                (kind.to_owned(), heading.map(i64::from), block.text.clone()),
+            ))
+        })
+        .collect()
+}
+
+/// Record one stored↔fresh pair and the ephemeral id it carries, unless either side is taken.
+///
+/// `paired_stored` and `paired_fresh` are one bijection seen from both ends, so a block is paired at
+/// most once on each side: no id is carried to a second block and no block takes an id another pair
+/// already claimed. A fresh block that states an `id::` has no ephemeral id to carry, so the pair is
+/// still recorded — its children need a scope to be aligned in — without one.
+fn pair(
+    rows: &HashMap<u32, StoredIdentity>,
+    fresh: &HashMap<u32, &ProjectedBlock>,
+    reusable: &mut HashMap<u32, EphemeralId>,
+    paired_stored: &mut HashMap<u32, u32>,
+    paired_fresh: &mut HashMap<u32, u32>,
+    stored_preorder: u32,
+    fresh_preorder: u32,
+) -> bool {
+    let (Some(row), Some(block)) = (rows.get(&stored_preorder), fresh.get(&fresh_preorder)) else {
+        return false;
+    };
+    if paired_stored.contains_key(&stored_preorder) || paired_fresh.contains_key(&fresh_preorder) {
+        return false;
+    }
+    paired_stored.insert(stored_preorder, fresh_preorder);
+    paired_fresh.insert(fresh_preorder, stored_preorder);
+    if block.durable_id.is_none() {
+        if let Some(id) = row.ephemeral.as_ref() {
+            reusable.insert(fresh_preorder, id.clone());
+        }
+    }
+    true
+}
+
+/// The `id::` pairs the two sides agree on, as `(stored preorder, fresh preorder)`.
+///
+/// A UUID that occurs exactly once in the stored page and exactly once in the fresh one is the same
+/// block on both sides even when its text changed, which is what makes a stated `id::` the one
+/// anchor an edited block keeps. A UUID repeated on either side anchors nothing: pairing a guess
+/// would carry an id to a block that may be a different one.
+fn durable_pairs(
+    rows: &HashMap<u32, StoredIdentity>,
+    blocks: &[ProjectedBlock],
+) -> Vec<(u32, u32)> {
+    let mut stored_counts: HashMap<&str, usize> = HashMap::new();
+    for row in rows.values() {
+        if let Some(id) = row.durable.as_deref() {
+            *stored_counts.entry(id).or_default() += 1;
+        }
+    }
+    let mut stored_by_id: HashMap<&str, u32> = HashMap::new();
+    for (preorder, row) in rows {
+        if let Some(id) = row.durable.as_deref() {
+            if stored_counts[id] == 1 {
+                stored_by_id.insert(id, *preorder);
+            }
+        }
+    }
+    let mut fresh_counts: HashMap<String, usize> = HashMap::new();
+    for block in blocks {
+        if let Some(id) = &block.durable_id {
+            *fresh_counts.entry(id.to_string()).or_default() += 1;
+        }
+    }
+    let mut pairs = Vec::new();
+    for block in blocks {
+        let Some(id) = &block.durable_id else {
+            continue;
+        };
+        let id = id.to_string();
+        if fresh_counts.get(&id) != Some(&1) {
+            continue;
+        }
+        if let Some(preorder) = stored_by_id.get(id.as_str()) {
+            pairs.push((*preorder, block.preorder));
+        }
+    }
+    pairs
+}
+
+/// The root pairs whose whole subtree reads the same on both sides and occurs once per side.
+///
+/// A subtree is content-addressed without hashing: [`story_ids`] interns each block's own key
+/// together with the interned numbers of its children, so two subtrees are one story exactly when
+/// they read the same all the way down. Uniqueness is therefore exact rather than a 64-bit guess,
+/// which is what it has to be: a collision here would be a silent alias.
+fn subtree_pairs(
+    rows: &HashMap<u32, StoredIdentity>,
+    stored_children: &HashMap<Option<u32>, Vec<u32>>,
+    fresh: &HashMap<u32, &ProjectedBlock>,
+    fresh_children: &HashMap<Option<u32>, Vec<u32>>,
+) -> Vec<(u32, u32)> {
+    let mut interner: HashMap<Story, u32> = HashMap::new();
+    let stored_story = story_ids(
+        rows.keys().copied(),
+        stored_children,
+        |preorder| {
+            rows.get(&preorder)
+                .map(|row| (row.kind.clone(), row.heading, row.text.clone()))
+        },
+        &mut interner,
+    );
+    let fresh_story = story_ids(
+        fresh.keys().copied(),
+        fresh_children,
+        |preorder| {
+            fresh.get(&preorder).map(|block| {
+                let (kind, heading) = marker_kind(block.marker);
+                (kind.to_owned(), heading.map(i64::from), block.text.clone())
+            })
+        },
+        &mut interner,
+    );
+
+    let stored_counts = story_counts(&stored_story);
+    let fresh_counts = story_counts(&fresh_story);
+    let mut fresh_by_story: HashMap<u32, u32> = HashMap::new();
+    for (preorder, story) in &fresh_story {
+        if fresh_counts.get(story) == Some(&1) {
+            fresh_by_story.insert(*story, *preorder);
+        }
+    }
+    let mut order: Vec<u32> = stored_story.keys().copied().collect();
+    order.sort_unstable();
+    let mut pairs = Vec::new();
+    for preorder in order {
+        let Some(story) = stored_story.get(&preorder) else {
+            continue;
+        };
+        if stored_counts.get(story) != Some(&1) || fresh_counts.get(story) != Some(&1) {
+            continue;
+        }
+        if let Some(fresh_preorder) = fresh_by_story.get(story) {
+            pairs.push((preorder, *fresh_preorder));
+        }
+    }
+    pairs
+}
+
+/// A block's own key together with the stories of its children, as the interner compares them.
+type Story = (String, Option<i64>, String, Vec<u32>);
+
+/// Intern one story number per block, bottom-up, so equal numbers mean equal subtrees.
+///
+/// Preorder puts every parent before its children, so walking the positions in reverse visits a
+/// block only after its whole subtree has a number. The interner is shared by the two sides, which
+/// is what makes the numbers comparable across them.
+fn story_ids(
+    preorders: impl Iterator<Item = u32>,
+    children: &HashMap<Option<u32>, Vec<u32>>,
+    key_of: impl Fn(u32) -> Option<OwnKey>,
+    interner: &mut HashMap<Story, u32>,
+) -> HashMap<u32, u32> {
+    let mut order: Vec<u32> = preorders.collect();
+    order.sort_unstable();
+    let mut stories = HashMap::new();
+    for preorder in order.into_iter().rev() {
+        let Some((kind, heading, text)) = key_of(preorder) else {
+            continue;
+        };
+        let kids: Vec<u32> = children
+            .get(&Some(preorder))
+            .into_iter()
+            .flatten()
+            .filter_map(|kid| stories.get(kid).copied())
+            .collect();
+        let next = u32::try_from(interner.len()).unwrap_or(u32::MAX);
+        let story = *interner.entry((kind, heading, text, kids)).or_insert(next);
+        stories.insert(preorder, story);
+    }
+    stories
+}
+
+/// How often each story occurs on one side.
+fn story_counts(stories: &HashMap<u32, u32>) -> HashMap<u32, usize> {
+    let mut counts = HashMap::new();
+    for story in stories.values() {
+        *counts.entry(*story).or_default() += 1;
+    }
+    counts
+}
+
+/// Every `(stored, fresh)` pair inside two subtrees that already read the same all the way down.
+fn subtree_walk(
+    stored_root: u32,
+    fresh_root: u32,
+    stored_children: &HashMap<Option<u32>, Vec<u32>>,
+    fresh_children: &HashMap<Option<u32>, Vec<u32>>,
+) -> Vec<(u32, u32)> {
+    let mut pairs = Vec::new();
+    let mut pending = vec![(stored_root, fresh_root)];
+    while let Some((stored, fresh)) = pending.pop() {
+        pairs.push((stored, fresh));
+        let stored_kids = stored_children
+            .get(&Some(stored))
+            .map_or(&[][..], Vec::as_slice);
+        let fresh_kids = fresh_children
+            .get(&Some(fresh))
+            .map_or(&[][..], Vec::as_slice);
+        for (stored_kid, fresh_kid) in stored_kids.iter().zip(fresh_kids) {
+            pending.push((*stored_kid, *fresh_kid));
+        }
+    }
+    pairs
+}
+
+/// Pair the children of one pair of parents, refusing to pair anything ambiguous.
+///
+/// Both sides arrive in document order and without the blocks an earlier pass already paired. The
+/// result is 1-1 by construction: an anchor is unique on both sides, and the runs between anchors are
+/// paired positionally only when they read identically, so no entry is taken twice.
+fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32, u32)> {
+    let mut stored_counts: HashMap<&OwnKey, usize> = HashMap::new();
+    for (_, key) in stored {
+        *stored_counts.entry(key).or_default() += 1;
+    }
+    let mut fresh_counts: HashMap<&OwnKey, usize> = HashMap::new();
+    for (_, key) in fresh {
+        *fresh_counts.entry(key).or_default() += 1;
+    }
+    let mut stored_unique: HashMap<&OwnKey, usize> = HashMap::new();
+    for (index, (_, key)) in stored.iter().enumerate() {
+        if stored_counts[key] == 1 {
+            stored_unique.insert(key, index);
+        }
+    }
+
+    // A key that reads the same exactly once on each side is an anchor: there is no other candidate
+    // for it on either side, so pairing it cannot take an id that belongs to a different block.
+    let mut anchors: Vec<(usize, usize)> = Vec::new();
+    for (fresh_index, (_, key)) in fresh.iter().enumerate() {
+        if fresh_counts[key] != 1 {
+            continue;
+        }
+        if let Some(stored_index) = stored_unique.get(key) {
+            anchors.push((*stored_index, fresh_index));
+        }
+    }
+    anchors.sort_unstable();
+    let mut boundaries = longest_increasing(&anchors);
+    boundaries.push((stored.len(), fresh.len()));
+
+    let mut pairs = Vec::new();
+    let mut start = (0usize, 0usize);
+    for (stored_end, fresh_end) in boundaries {
+        let run = stored_end.saturating_sub(start.0);
+        let same_run = run == fresh_end.saturating_sub(start.1)
+            && (0..run).all(|offset| stored[start.0 + offset].1 == fresh[start.1 + offset].1);
+        if same_run {
+            for offset in 0..run {
+                pairs.push((stored[start.0 + offset].0, fresh[start.1 + offset].0));
+            }
+        }
+        if stored_end < stored.len() {
+            pairs.push((stored[stored_end].0, fresh[fresh_end].0));
+            start = (stored_end + 1, fresh_end + 1);
+        }
+    }
+    pairs
+}
+
+/// One longest subsequence of `pairs` whose second element strictly increases.
+///
+/// The anchors are sorted by their stored position, so dropping the ones that do not also increase on
+/// the fresh side keeps the paired blocks in the same relative order: a crossing pair would claim a
+/// block moved past one that did not move at all.
+fn longest_increasing(pairs: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let mut tails: Vec<usize> = Vec::new();
+    let mut previous: Vec<Option<usize>> = vec![None; pairs.len()];
+    for (index, (_, fresh)) in pairs.iter().enumerate() {
+        let position = tails.partition_point(|&tail| pairs[tail].1 < *fresh);
+        previous[index] = position.checked_sub(1).map(|before| tails[before]);
+        match tails.get_mut(position) {
+            Some(slot) => *slot = index,
+            None => tails.push(index),
+        }
+    }
+    let mut sequence = Vec::new();
+    let mut cursor = tails.last().copied();
+    while let Some(index) = cursor {
+        sequence.push(pairs[index]);
+        cursor = previous[index];
+    }
+    sequence.reverse();
+    sequence
 }
 
 /// One stored `blocks.ephemeral_id`, or the corrupt-row error that names the column.

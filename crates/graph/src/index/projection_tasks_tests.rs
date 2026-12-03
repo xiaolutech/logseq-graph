@@ -173,25 +173,28 @@ fn a_deleted_twin_hands_its_id_to_no_survivor() {
     .expect("first");
     let before = ids_by_text(&index, "notes");
 
-    // The first twin and its child are deleted. Which twin went cannot be read from their text, so
-    // neither twin id survives: the deleted block's id must not come to name the survivor, where a
-    // write through it would edit or delete the wrong block and its children.
+    // The first twin and its child are deleted. The twins read the same, so their text cannot say
+    // which one went — but their subtrees can: the surviving one still carries `kept child`, which
+    // makes its whole subtree the one that stood second, so it keeps that twin's id and the deleted
+    // twin's id comes to name nothing.
     project(&mut index, "notes", "- same\n  - kept child\n- unique\n").expect("second");
     let after = ids_by_text(&index, "notes");
 
-    let survivor = id_of(&after, "same");
-    assert!(
-        before
-            .iter()
-            .all(|(_, id)| id.as_deref() != Some(survivor.as_str())),
-        "the surviving twin minted: {before:?} -> {after:?}"
+    assert_eq!(after[0].0, "same");
+    assert_eq!(
+        after[0].1, before[2].1,
+        "the twin that kept its child kept its id: {before:?} -> {after:?}"
+    );
+    assert_ne!(
+        after[0].1, before[0].1,
+        "the deleted twin's id must not come to name the survivor: {before:?} -> {after:?}"
     );
     assert_eq!(id_of(&after, "kept child"), id_of(&before, "kept child"));
     assert_eq!(id_of(&after, "unique"), id_of(&before, "unique"));
 }
 
 #[test]
-fn twins_mint_on_a_changed_page_even_when_both_survive() {
+fn twins_that_swap_places_keep_the_ids_their_subtrees_earned() {
     let mut index = Index::open_in_memory().expect("open index");
     project(
         &mut index,
@@ -201,8 +204,10 @@ fn twins_mint_on_a_changed_page_even_when_both_survive() {
     .expect("first");
     let before = ids_by_text(&index, "notes");
 
-    // The twins swap places with their children. Matching them by text would hand the first
-    // position's id to the block that now stands there, which is the other twin.
+    // The twins swap places with their children. Their text is the same, so position would hand the
+    // first position's id to whichever twin stands there now; their subtrees differ, though, and a
+    // subtree that reads identically and occurs once per side is the same subtree even after a move.
+    // Each twin therefore follows its own child, and so does each child.
     project(
         &mut index,
         "notes",
@@ -211,15 +216,22 @@ fn twins_mint_on_a_changed_page_even_when_both_survive() {
     .expect("second");
     let after = ids_by_text(&index, "notes");
 
-    let old_twins: Vec<_> = before.iter().filter(|(text, _)| text == "same").collect();
-    for (text, id) in &after {
-        if text == "same" {
-            assert!(
-                old_twins.iter().all(|(_, old)| old != id),
-                "{before:?} -> {after:?}"
-            );
-        }
-    }
+    assert_eq!(
+        (
+            after[0].0.as_str(),
+            after[1].0.as_str(),
+            after[2].0.as_str()
+        ),
+        ("same", "y", "same")
+    );
+    assert_eq!(
+        after[0].1, before[2].1,
+        "the twin that carries y kept the id it had: {before:?} -> {after:?}"
+    );
+    assert_eq!(
+        after[2].1, before[0].1,
+        "the twin that carries x kept the id it had: {before:?} -> {after:?}"
+    );
     for text in ["x", "y", "other"] {
         assert_eq!(id_of(&after, text), id_of(&before, text), "{text}");
     }

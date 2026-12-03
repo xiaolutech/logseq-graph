@@ -1,7 +1,7 @@
 use super::{
     baseline, insert_block, is_unique_violation, mint_ephemeral_id, parse_ephemeral,
     reuse_by_content, write_block_facts, write_properties, write_timestamps, IndexError, PageWrite,
-    ProjectedBlock, PAGE_PROPERTY_INSERTS,
+    ProjectedBlock, StoredIdentity, PAGE_PROPERTY_INSERTS,
 };
 use crate::domain::{BlockMarker, EphemeralId};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -9,12 +9,14 @@ use std::collections::HashMap;
 
 struct StoredBlock {
     id: i64,
+    preorder: u32,
     parent_id: Option<i64>,
     depth: u32,
     sibling: u32,
     marker: String,
     heading: Option<u8>,
     text: String,
+    durable: Option<String>,
     ephemeral: Option<EphemeralId>,
 }
 
@@ -101,23 +103,25 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
     let changed = hash != write.baseline.content_hash();
     if changed {
         let mut stmt = tx.prepare_cached(
-            "SELECT id, parent_id, depth, sibling_index, marker_kind, heading_level, text,
-                    ephemeral_id
+            "SELECT id, preorder, parent_id, depth, sibling_index, marker_kind, heading_level,
+                    text, durable_id, ephemeral_id
                FROM blocks WHERE page_id = ?1 ORDER BY preorder",
         )?;
         let old = stmt
             .query_map([page_id], |row| {
                 let stored = StoredBlock {
                     id: row.get(0)?,
-                    parent_id: row.get(1)?,
-                    depth: row.get(2)?,
-                    sibling: row.get(3)?,
-                    marker: row.get(4)?,
-                    heading: row.get(5)?,
-                    text: row.get(6)?,
+                    preorder: row.get(1)?,
+                    parent_id: row.get(2)?,
+                    depth: row.get(3)?,
+                    sibling: row.get(4)?,
+                    marker: row.get(5)?,
+                    heading: row.get(6)?,
+                    text: row.get(7)?,
+                    durable: row.get(8)?,
                     ephemeral: None,
                 };
-                Ok((stored, row.get::<_, Option<String>>(7)?))
+                Ok((stored, row.get::<_, Option<String>>(9)?))
             })?
             .collect::<Result<Vec<_>, _>>()?
             .into_iter()
@@ -129,13 +133,21 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
         let Some(mapping) = alignment(&old, write.page.blocks()) else {
             return Ok(false);
         };
+        // The old rows are read in preorder, so a row's own position is also where it sits; a parent
+        // is named by the position of its row so both sides of the alignment speak of the same tree.
+        let position: HashMap<i64, u32> = old
+            .iter()
+            .map(|stored| (stored.id, stored.preorder))
+            .collect();
         let reusable = reuse_by_content(
-            old.iter().map(|stored| {
-                (
-                    stored.marker.as_str(),
-                    stored.text.as_str(),
-                    stored.ephemeral.as_ref(),
-                )
+            old.iter().map(|stored| StoredIdentity {
+                preorder: stored.preorder,
+                parent: stored.parent_id.and_then(|id| position.get(&id).copied()),
+                kind: stored.marker.clone(),
+                heading: stored.heading.map(i64::from),
+                text: stored.text.clone(),
+                durable: stored.durable.clone(),
+                ephemeral: stored.ephemeral.clone(),
             }),
             write.page.blocks(),
         );

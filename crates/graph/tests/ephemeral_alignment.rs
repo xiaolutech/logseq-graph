@@ -1,0 +1,504 @@
+//! Ephemeral id alignment across a re-projection: which held ids survive an edit, and which must
+//! expire (ADR-0019).
+//!
+//! Every test writes a page's Markdown, opens the graph, reads each block's ephemeral id, replaces
+//! the page's text the way another program would, and scans the page again. The two rules it pins
+//! are:
+//!
+//! - SAFETY: an id that survives a re-projection names the block it was minted for. It never lands
+//!   on a block whose own text changed, and never on a same-text twin the page cannot tell apart
+//!   from the original.
+//! - LIVENESS: an id survives when the page can tell which block it names — the block's own text is
+//!   unchanged and its place in the tree still implies it.
+//!
+//! The rules conflict exactly where content repeats, so most cases below are a duplicate whose
+//! ambiguity the structure around it does, or does not, resolve. Both sides of the conflict matter:
+//! an id that expires costs the caller one read, while an id that aliases makes it write a block it
+//! never named and leaves no later check able to notice (ADR-0009, ADR-0012, ADR-0019).
+
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime};
+
+use logseq_graph::domain::EphemeralId;
+use logseq_graph::engine::{Freshness, Graph};
+
+mod support;
+
+use support::TempGraph;
+
+/// One block as a read of its page answers it.
+///
+/// The own text and the two identity columns are what the contract talks about: an id may survive a
+/// re-projection only on a block whose own text did not change, and only a block that states no
+/// `id::` carries an ephemeral id at all (ADR-0012).
+struct ReadBlock {
+    text: String,
+    durable: Option<String>,
+    ephemeral: Option<EphemeralId>,
+}
+
+/// Every block of `page`, in preorder order.
+fn read_page(graph: &mut Graph, page: &str) -> Vec<ReadBlock> {
+    let read = graph.page_blocks(page).expect("read the page's blocks");
+    read.present()
+        .expect("the page is projected")
+        .iter()
+        .map(|block| ReadBlock {
+            text: block.text().to_owned(),
+            durable: block.durable_id().map(|id| id.as_str().to_owned()),
+            ephemeral: block.ephemeral_id().cloned(),
+        })
+        .collect()
+}
+
+/// Every ephemeral id the page's blocks carry.
+fn ids(blocks: &[ReadBlock]) -> HashSet<EphemeralId> {
+    blocks
+        .iter()
+        .filter_map(|block| block.ephemeral.clone())
+        .collect()
+}
+
+/// The ephemeral id of the block at `preorder` in a read of the page.
+fn id_at(blocks: &[ReadBlock], preorder: usize) -> EphemeralId {
+    blocks
+        .get(preorder)
+        .unwrap_or_else(|| panic!("the page has no block at preorder {preorder}"))
+        .ephemeral
+        .clone()
+        .unwrap_or_else(|| panic!("the block at preorder {preorder} carries no ephemeral id"))
+}
+
+/// The ephemeral id of the one block whose own text is `text`.
+fn id_of(blocks: &[ReadBlock], text: &str) -> EphemeralId {
+    let mut matches = blocks.iter().filter(|block| block.text == text);
+    let block = matches
+        .next()
+        .unwrap_or_else(|| panic!("no block states the text {text:?}"));
+    assert!(
+        matches.next().is_none(),
+        "the text {text:?} names more than one block, so it cannot address one of them"
+    );
+    block
+        .ephemeral
+        .clone()
+        .unwrap_or_else(|| panic!("the block stating {text:?} carries no ephemeral id"))
+}
+
+/// Replace a page's text the way another program would, and make the next scan notice.
+///
+/// The change detector compares `(size, modified)`, and a rewrite of the same length can land on the
+/// same timestamp, so the modification time is moved forward. The step is process-wide monotonic,
+/// which keeps two rewrites in one test from colliding as well.
+fn rewrite(graph: &TempGraph, relative: &str, text: &str) {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    graph.write(relative, text);
+    let step = NEXT.fetch_add(1, Ordering::Relaxed) + 1;
+    graph.set_modified(relative, SystemTime::now() + Duration::from_secs(60 * step));
+}
+
+/// Scan the graph again and answer the page as the new projection has it.
+fn reproject(graph: &mut Graph, page: &str) -> Vec<ReadBlock> {
+    let scanned = graph
+        .reads(Freshness::CheckNow)
+        .page_blocks(page)
+        .expect("scan the page after the edit");
+    assert!(
+        scanned.present().is_some(),
+        "the page is still projected after the edit"
+    );
+    read_page(graph, page)
+}
+
+/// Assert that every id that survived still names a block whose own text is what it was.
+///
+/// This is the half of safety any surviving id can be held to from the page alone. The other half —
+/// that the block is the one the id was minted for rather than a same-text twin — needs the ids the
+/// individual test captured, because content alone cannot express it.
+fn assert_surviving_ids_kept_their_text(before: &[ReadBlock], after: &[ReadBlock]) {
+    let texts: HashMap<EphemeralId, String> = before
+        .iter()
+        .filter_map(|block| {
+            block
+                .ephemeral
+                .clone()
+                .map(|id| (id, block.text.clone()))
+        })
+        .collect();
+    for block in after {
+        let Some(id) = block.ephemeral.as_ref() else {
+            continue;
+        };
+        let Some(text) = texts.get(id) else {
+            continue;
+        };
+        assert_eq!(
+            text,
+            &block.text,
+            "the id {} survived onto a block whose own text changed: {text:?} became {:?}",
+            id.as_str(),
+            block.text
+        );
+    }
+}
+
+/// SAFETY and LIVENESS: deleting one of two same-text tasks under different parents.
+///
+/// The two tasks read identically, which is why a page-wide content match cannot tell them apart,
+/// but each sits under a different parent: after the deletion the Home task is the only one left and
+/// the subtree around it did not change, so the id it already had still names it. The deleted block's
+/// id must name nothing — otherwise a caller holding the Work task's id would edit Home's task.
+#[test]
+fn deleting_one_of_two_same_text_tasks_under_different_parents_keeps_the_survivor() {
+    let graph = TempGraph::new("ephemeral-alignment-delete-under-parent");
+    graph.write(
+        "pages/todos.md",
+        "- Work\n  - TODO buy coffee\n- Home\n  - TODO buy coffee\n",
+    );
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "todos");
+    assert_eq!(before.len(), 4, "two parents, one task under each");
+    let work_task = id_at(&before, 1);
+    let home_task = id_at(&before, 3);
+
+    rewrite(&graph, "pages/todos.md", "- Home\n  - TODO buy coffee\n");
+    let after = reproject(&mut opened, "todos");
+
+    let survivor = id_of(&after, "TODO buy coffee");
+    assert_ne!(
+        survivor, work_task,
+        "the deleted task's id must not be handed to the task that survived"
+    );
+    assert_eq!(
+        survivor, home_task,
+        "Home's task is the same block, so the id read before the edit still names it"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// SAFETY: rewriting the first of two identical siblings.
+///
+/// The edited block states new text, so it is a different block and no block may carry its old id
+/// afterwards. The sibling still reads `TODO sync`, but nothing distinguishes it from the twin that
+/// changed: handing the edited block's id to it would let a caller edit the block it never named.
+/// What the page can still be held to is that whichever ids remain name blocks of unchanged text.
+#[test]
+fn rewriting_one_of_two_identical_siblings_hands_no_old_id_to_the_survivor() {
+    let graph = TempGraph::new("ephemeral-alignment-rewrite-first-twin");
+    graph.write("pages/sync.md", "- TODO sync\n- TODO sync\n");
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "sync");
+    assert_eq!(before.len(), 2, "two identical siblings");
+    let rewritten = id_at(&before, 0);
+
+    rewrite(
+        &graph,
+        "pages/sync.md",
+        "- TODO sync, rewritten\n- TODO sync\n",
+    );
+    let after = reproject(&mut opened, "sync");
+
+    assert_eq!(after.len(), 2);
+    let survivor = id_of(&after, "TODO sync");
+    assert_ne!(
+        survivor, rewritten,
+        "the rewritten block's old id must name nothing after the edit"
+    );
+    assert!(
+        !ids(&after).contains(&rewritten),
+        "no surviving block may collect the rewritten block's id"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// SAFETY: inserting a third identical sibling above a pair.
+///
+/// All three blocks read the same on the new page, and all three read the same on the old one, so no
+/// old id can be shown to name the block it was minted for: every reuse would be a guess that pairs
+/// an id with one of the other twins. What is asserted is therefore the strongest statement the
+/// change supports — the two sets of ids are disjoint, so no held id comes back naming a block whose
+/// identity the edit made unknowable — plus the general rule that a surviving id never names
+/// different text.
+#[test]
+fn inserting_a_third_identical_sibling_above_two_twins_reuses_no_id() {
+    let graph = TempGraph::new("ephemeral-alignment-insert-third-twin");
+    graph.write("pages/sync.md", "- TODO sync\n- TODO sync\n");
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "sync");
+    assert_eq!(before.len(), 2);
+    let before_ids = ids(&before);
+
+    rewrite(
+        &graph,
+        "pages/sync.md",
+        "- TODO sync\n- TODO sync\n- TODO sync\n",
+    );
+    let after = reproject(&mut opened, "sync");
+
+    assert_eq!(after.len(), 3, "the third sibling was inserted");
+    assert!(
+        ids(&after).is_disjoint(&before_ids),
+        "the insert shifted every twin's position, so every old id became a guess: none may \
+         survive. Intersection was {:?}",
+        ids(&after)
+            .intersection(&before_ids)
+            .map(EphemeralId::as_str)
+            .collect::<Vec<_>>()
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// SAFETY and LIVENESS: deleting one of two same-text parents that carry different children.
+///
+/// The survivor states the same own text as the deleted parent, so a match by text would hand it the
+/// deleted parent's id — or the deleted child's — and a caller cleaning up under `secret a` would
+/// edit `secret b`. The surviving subtree is the one the edit did not touch, so it keeps its own ids.
+#[test]
+fn deleting_a_parent_that_has_a_same_text_twin_keeps_the_survivors_own_ids() {
+    let graph = TempGraph::new("ephemeral-alignment-delete-twin-parent");
+    graph.write(
+        "pages/notes.md",
+        "- Notes\n  - secret a\n- Notes\n  - secret b\n",
+    );
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "notes");
+    assert_eq!(before.len(), 4, "two parents, one child under each");
+    let deleted_parent = id_at(&before, 0);
+    let deleted_child = id_at(&before, 1);
+    let survivor_parent = id_at(&before, 2);
+    let survivor_child = id_at(&before, 3);
+
+    rewrite(&graph, "pages/notes.md", "- Notes\n  - secret b\n");
+    let after = reproject(&mut opened, "notes");
+
+    let notes = id_of(&after, "Notes");
+    assert_ne!(
+        notes, deleted_parent,
+        "the deleted parent's id must name nothing now"
+    );
+    assert_ne!(
+        notes, deleted_child,
+        "the deleted child's id must not name a parent"
+    );
+    assert_eq!(
+        notes, survivor_parent,
+        "the surviving subtree is untouched, so its parent keeps the id it had"
+    );
+    assert_eq!(
+        id_of(&after, "secret b"),
+        survivor_child,
+        "the child of the untouched subtree keeps its own id"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: reordering unique siblings.
+///
+/// Each subtree reads uniquely on both sides, so the structure says which block is which even though
+/// every preorder position moved: all three ids survive and follow their blocks.
+#[test]
+fn reordering_unique_siblings_keeps_every_id() {
+    let graph = TempGraph::new("ephemeral-alignment-reorder");
+    graph.write("pages/ordered.md", "- first\n- second\n- third\n");
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "ordered");
+    assert_eq!(before.len(), 3);
+    let before_ids = ids(&before);
+
+    rewrite(&graph, "pages/ordered.md", "- third\n- first\n- second\n");
+    let after = reproject(&mut opened, "ordered");
+
+    assert_eq!(
+        ids(&after),
+        before_ids,
+        "every block of the page is unique, so every id survives the reorder"
+    );
+    assert_eq!(id_at(&after, 0), id_of(&before, "third"));
+    assert_eq!(id_at(&after, 1), id_of(&before, "first"));
+    assert_eq!(id_at(&after, 2), id_of(&before, "second"));
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: two same-text tasks under different parents survive an edit elsewhere on the page.
+///
+/// This is the case a page-wide uniqueness rule cannot give: the duplicates' text repeats, so that
+/// rule expires both ids. The tree says otherwise — each task sits inside its own unchanged subtree —
+/// so both keep the ids they had and only the edited block mints.
+#[test]
+fn editing_an_unrelated_block_keeps_both_duplicates_under_different_parents() {
+    let graph = TempGraph::new("ephemeral-alignment-duplicates-unrelated-edit");
+    graph.write(
+        "pages/todos.md",
+        "- Work\n  - TODO buy coffee\n- Home\n  - TODO buy coffee\n- Notes\n  - remember the milk\n",
+    );
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "todos");
+    assert_eq!(before.len(), 6);
+    let work_task = id_at(&before, 1);
+    let home_task = id_at(&before, 3);
+    let notes_item = id_at(&before, 5);
+
+    rewrite(
+        &graph,
+        "pages/todos.md",
+        "- Work\n  - TODO buy coffee\n- Home\n  - TODO buy coffee\n- Notes\n  - remember the milk, edited\n",
+    );
+    let after = reproject(&mut opened, "todos");
+
+    assert_eq!(after.len(), 6);
+    assert_eq!(after[1].text, "TODO buy coffee");
+    assert_eq!(after[3].text, "TODO buy coffee");
+    assert_eq!(
+        id_at(&after, 1),
+        work_task,
+        "Work's task keeps its id: an edit elsewhere on the page is no evidence against it"
+    );
+    assert_eq!(
+        id_at(&after, 3),
+        home_task,
+        "Home's task keeps its id for the same reason, which a page-global rule would expire"
+    );
+    assert_ne!(
+        id_at(&after, 5),
+        notes_item,
+        "only the edited block is a different block, so only its id expires"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: an unchanged run of identical siblings between two unique anchors.
+///
+/// The two `TODO sync` blocks read identically on both sides, so their own text proves nothing; what
+/// proves it is the frame around them. The anchors keep their own text, so they are unique on both
+/// sides, and the run between them reads the same key for key — enough evidence to pair it position
+/// by position. The blocks edited are outside the run (each anchor's own child), which is what an
+/// edit elsewhere must cost the run: nothing.
+#[test]
+fn editing_blocks_outside_an_identical_run_keeps_the_runs_ids() {
+    let graph = TempGraph::new("ephemeral-alignment-run-between-anchors");
+    graph.write(
+        "pages/run.md",
+        "- Sprint\n  - status old\n- TODO sync\n- TODO sync\n- Archive\n  - state old\n",
+    );
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "run");
+    assert_eq!(before.len(), 6);
+    let first_run = id_at(&before, 2);
+    let second_run = id_at(&before, 3);
+
+    rewrite(
+        &graph,
+        "pages/run.md",
+        "- Sprint\n  - status new\n- TODO sync\n- TODO sync\n- Archive\n  - state new\n",
+    );
+    let after = reproject(&mut opened, "run");
+
+    assert_eq!(after.len(), 6);
+    assert_eq!(after[2].text, "TODO sync");
+    assert_eq!(after[3].text, "TODO sync");
+    assert_eq!(
+        id_at(&after, 2),
+        first_run,
+        "the run is unchanged and the anchors still bound it, so its first sibling keeps its id"
+    );
+    assert_eq!(
+        id_at(&after, 3),
+        second_run,
+        "the second sibling of the run keeps its id for the same reason"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: moving a block that has children.
+///
+/// The moved subtree reads identically on both sides and occurs once, so nothing else on the page
+/// could be it. The block and its child keep their ids at the new position.
+#[test]
+fn moving_a_block_with_children_keeps_the_ids_of_the_block_and_its_child() {
+    let graph = TempGraph::new("ephemeral-alignment-move-subtree");
+    graph.write("pages/move.md", "- a\n  - a1\n- b\n");
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "move");
+    assert_eq!(before.len(), 3);
+    let a = id_at(&before, 0);
+    let a1 = id_at(&before, 1);
+    let b = id_at(&before, 2);
+
+    rewrite(&graph, "pages/move.md", "- b\n- a\n  - a1\n");
+    let after = reproject(&mut opened, "move");
+
+    assert_eq!(after.len(), 3);
+    assert_eq!(id_at(&after, 0), b);
+    assert_eq!(
+        id_at(&after, 1),
+        a,
+        "the moved block keeps its id: its own bytes are the evidence, not its position"
+    );
+    assert_eq!(
+        id_at(&after, 2),
+        a1,
+        "a child moves with its parent and keeps its id as well"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: a block that states an `id::` across an edit of its own text.
+///
+/// The file states the block's identity, so a re-projection may not overrule it: the edited block
+/// keeps the durable id it states, and its children — whose own text did not change — keep their
+/// ephemeral ids.
+#[test]
+fn a_block_that_states_an_id_keeps_it_while_its_children_keep_theirs() {
+    const ID: &str = "01234567-89ab-cdef-0123-456789abcdef";
+    let graph = TempGraph::new("ephemeral-alignment-durable-anchor");
+    graph.write(
+        "pages/identified.md",
+        "- identified\n  id:: 01234567-89ab-cdef-0123-456789abcdef\n  - child one\n  - child two\n",
+    );
+    let mut opened = graph.open();
+
+    let before = read_page(&mut opened, "identified");
+    assert_eq!(before.len(), 3);
+    assert_eq!(before[0].durable.as_deref(), Some(ID));
+    assert_eq!(
+        before[0].ephemeral, None,
+        "an identified block has no ephemeral id (ADR-0012)"
+    );
+    let child_one = id_at(&before, 1);
+    let child_two = id_at(&before, 2);
+
+    rewrite(
+        &graph,
+        "pages/identified.md",
+        "- identified, edited\n  id:: 01234567-89ab-cdef-0123-456789abcdef\n  - child one\n  - child two\n",
+    );
+    let after = reproject(&mut opened, "identified");
+
+    assert_eq!(after.len(), 3);
+    assert_eq!(
+        after[0].durable.as_deref(),
+        Some(ID),
+        "an edit of the text does not change the id the file states"
+    );
+    assert_eq!(after[0].ephemeral, None);
+    assert_eq!(
+        id_at(&after, 1),
+        child_one,
+        "the child's own text did not change, so it keeps its ephemeral id"
+    );
+    assert_eq!(
+        id_at(&after, 2),
+        child_two,
+        "the second child keeps its id too"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
