@@ -22,7 +22,7 @@
 //! recursion limit is a policy decision ([`MAX_BLOCK_DEPTH`](super::MAX_BLOCK_DEPTH)) rather than a
 //! property of the thread stack.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
@@ -741,10 +741,10 @@ fn graph_asset_target(source: &Path, destination: &str) -> Option<String> {
 ///
 /// The ephemeral ids of the page are decided here too, and this is the only place either identity
 /// column is written (ADR-0012): a block that states an `id::` takes none, and a block that states
-/// none takes the id its previous row already held for this preorder when the recorded content
-/// fingerprint equals the one being stored, or a freshly minted random one otherwise. Identical bytes
-/// are identical blocks, so reusing their ids is correct; changed bytes replace every row of the page,
-/// so every old id of it stops naming anything.
+/// none keeps the id its previous row held when the block's own text did not change, or takes a
+/// freshly minted random one otherwise. An unchanged page is the fast path and reuses every id by
+/// preorder; a changed one matches each block against the old rows that state the same text, in
+/// document order, so editing one block no longer expires the ids of the others on its page.
 pub(super) fn write_prepared_page(
     tx: &Transaction<'_>,
     relative_path: &Path,
@@ -764,9 +764,10 @@ pub(super) fn write_prepared_page(
     // leaving the read model holding both.
     //
     // Before the deletion, and only when the page already had rows, the ephemeral ids that survive a
-    // re-projection are read out: a page whose bytes did not change is the same blocks, so the ids
-    // already minted for them are still the right answer and replacing them would expire every
-    // block selector a caller holds for no reason (ADR-0012). Every other case mints fresh values.
+    // re-projection are read out: a block whose own text is unchanged is the same block, so the id
+    // already minted for it is still the right answer and replacing it would expire a selector a
+    // caller holds for no reason (ADR-0012). A block whose text changed mints a fresh value, and one
+    // that states an `id::` has no ephemeral id at all.
     let name = page.name(name);
     let name_key = page_name_key(name);
     let relative_path = baseline::path_key(relative_path)?;
@@ -776,7 +777,8 @@ pub(super) fn write_prepared_page(
         .optional()?
     {
         Some(existing) => {
-            let reusable = reusable_ephemeral_ids(tx, existing, baseline.content_hash())?;
+            let reusable =
+                reusable_ephemeral_ids(tx, existing, baseline.content_hash(), page.blocks())?;
             tx.execute("DELETE FROM pages WHERE id = ?1", [existing])?;
             reusable
         }
@@ -826,10 +828,7 @@ pub(super) fn write_prepared_page(
             )?),
             None => None,
         };
-        let (marker_kind, heading_level) = match block.marker {
-            BlockMarker::Bullet => ("bullet", None),
-            BlockMarker::Heading { level } => ("heading", Some(level)),
-        };
+        let (kind, heading_level) = marker_kind(block.marker);
         // A block that states an `id::` has no ephemeral id, and one that states none takes the id
         // its previous row already held for this preorder when the bytes are unchanged, or a minted
         // one otherwise. The pair is the identity invariant the schema enforces; this is the only
@@ -846,7 +845,7 @@ pub(super) fn write_prepared_page(
             page_id,
             parent_id,
             block,
-            marker_kind,
+            kind,
             heading_level,
             ephemeral_id,
         )?;
@@ -945,21 +944,33 @@ fn mint_ephemeral_id() -> Result<EphemeralId, IndexError> {
     Ok(EphemeralId::from_bytes(bytes))
 }
 
-/// The ephemeral ids the page's current rows hold, when those rows describe the same bytes.
+/// The `marker_kind` column and heading level one marker stores.
+fn marker_kind(marker: BlockMarker) -> (&'static str, Option<u8>) {
+    match marker {
+        BlockMarker::Bullet => ("bullet", None),
+        BlockMarker::Heading { level } => ("heading", Some(level)),
+    }
+}
+
+/// The ephemeral ids the page's new blocks keep from its current rows.
 ///
-/// The comparison is the page's recorded content fingerprint against the one this projection is
-/// about to store. Equal fingerprints mean one text, one parser version (a different parser version
-/// is a different database), and therefore the same block at every preorder, so the id the old row
-/// held for that preorder is still the id of that block. That reuse is what keeps a re-projection
-/// that changes nothing from expiring every ephemeral selector in the graph, which is the
-/// graph-wide granularity ADR-0009 rejected.
+/// A page whose recorded content fingerprint equals the one being stored is the same text, so every
+/// block sits at the same preorder and the id its old row held there is still its id. That is the
+/// fast path, and it is what keeps a re-projection that changes nothing from expiring every
+/// ephemeral selector in the graph.
 ///
-/// A different fingerprint returns nothing, so the whole page mints new ids and every old one names
-/// nothing from that moment. Nothing re-binds an old id to a new row.
+/// A different fingerprint does not mean every block is new. Each block is matched against the old
+/// rows that state the same marker kind and the same own text, in document order, and keeps that
+/// row's id; a block with no such row mints one. A block is its own content — its children are
+/// blocks of their own with ids of their own — so an insert above it, a deletion below it, or an
+/// edit to a neighbour leaves its id alone, and only its own text changing replaces it. Two blocks
+/// with identical text are indistinguishable by content, so matching them in order is the best
+/// answer available and cannot name a block whose text differs.
 fn reusable_ephemeral_ids(
     tx: &Transaction<'_>,
     page_id: i64,
     content_hash: u64,
+    blocks: &[ProjectedBlock],
 ) -> Result<HashMap<u32, EphemeralId>, IndexError> {
     let stored_hash: Option<i64> = tx
         .query_row(
@@ -971,26 +982,56 @@ fn reusable_ephemeral_ids(
             |row| row.get(0),
         )
         .optional()?;
-    if stored_hash.map(|stored| stored as u64) != Some(content_hash) {
-        return Ok(HashMap::new());
-    }
 
     let mut statement = tx.prepare(
-        "SELECT preorder, ephemeral_id FROM blocks
-          WHERE page_id = ?1 AND ephemeral_id IS NOT NULL",
+        "SELECT marker_kind, text, preorder, ephemeral_id FROM blocks
+          WHERE page_id = ?1 AND ephemeral_id IS NOT NULL
+          ORDER BY preorder",
     )?;
     let mut rows = statement.query([page_id])?;
     let mut reusable = HashMap::new();
+    if stored_hash.map(|stored| stored as u64) == Some(content_hash) {
+        while let Some(row) = rows.next()? {
+            let preorder: u32 = row.get(2)?;
+            reusable.insert(preorder, parse_ephemeral(row.get(3)?)?);
+        }
+        return Ok(reusable);
+    }
+
+    // One queue per content key: the old ids of blocks that read the same, in the order they
+    // appeared. Matching a new block takes the next one, so duplicates keep their relative order
+    // instead of every one of them claiming the first id.
+    let mut queues: HashMap<(String, String), VecDeque<EphemeralId>> = HashMap::new();
     while let Some(row) = rows.next()? {
-        let preorder: u32 = row.get(0)?;
-        let stored: String = row.get(1)?;
-        let id = EphemeralId::parse(&stored).map_err(|_| IndexError::CorruptRow {
-            column: "blocks.ephemeral_id",
-            value: stored,
-        })?;
-        reusable.insert(preorder, id);
+        let key: (String, String) = (row.get(0)?, row.get(1)?);
+        let id: String = row.get(3)?;
+        queues
+            .entry(key)
+            .or_default()
+            .push_back(parse_ephemeral(id)?);
+    }
+    for block in blocks {
+        if block.durable_id.is_some() {
+            continue;
+        }
+        let key = (marker_kind(block.marker).0.to_owned(), block.text.clone());
+        let Some(queue) = queues.get_mut(&key) else {
+            continue;
+        };
+        let Some(id) = queue.pop_front() else {
+            continue;
+        };
+        reusable.insert(block.preorder, id);
     }
     Ok(reusable)
+}
+
+/// One stored `blocks.ephemeral_id`, or the corrupt-row error that names the column.
+fn parse_ephemeral(stored: String) -> Result<EphemeralId, IndexError> {
+    EphemeralId::parse(&stored).map_err(|_| IndexError::CorruptRow {
+        column: "blocks.ephemeral_id",
+        value: stored,
+    })
 }
 
 #[cfg(test)]
