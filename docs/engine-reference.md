@@ -239,7 +239,8 @@ and RFC variant, rendered lowercase and hyphenated. Logseq's
 persists that UUID as `id::`. Its
 [`batch-set-block-property!`](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/handler/editor/property.cljs#L97-L105)
 keeps existing property order and appends new keys; this write likewise puts `id::` after existing
-properties, or after the block's own content if there are none.
+properties, or after the block's own content if there are none. If that position is inside an
+unclosed opaque region, the writer tries immediately after the marker instead.
 `delete_page` moves the file into
 `logseq/.recycle/` instead of unlinking it, so a mistaken deletion is recoverable by hand. `insert_batch` lands a pasted run of blocks in one
 page replacement rather than one per block. `commit_page` is the versioned batch: one page, one
