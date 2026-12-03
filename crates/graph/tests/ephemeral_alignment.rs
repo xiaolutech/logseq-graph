@@ -119,12 +119,7 @@ fn reproject(graph: &mut Graph, page: &str) -> Vec<ReadBlock> {
 fn assert_surviving_ids_kept_their_text(before: &[ReadBlock], after: &[ReadBlock]) {
     let texts: HashMap<EphemeralId, String> = before
         .iter()
-        .filter_map(|block| {
-            block
-                .ephemeral
-                .clone()
-                .map(|id| (id, block.text.clone()))
-        })
+        .filter_map(|block| block.ephemeral.clone().map(|id| (id, block.text.clone())))
         .collect();
     for block in after {
         let Some(id) = block.ephemeral.as_ref() else {
@@ -391,8 +386,12 @@ fn editing_blocks_outside_an_identical_run_keeps_the_runs_ids() {
 
     let before = read_page(&mut opened, "run");
     assert_eq!(before.len(), 6);
+    let sprint = id_at(&before, 0);
+    let status = id_at(&before, 1);
     let first_run = id_at(&before, 2);
     let second_run = id_at(&before, 3);
+    let archive = id_at(&before, 4);
+    let state = id_at(&before, 5);
 
     rewrite(
         &graph,
@@ -404,6 +403,21 @@ fn editing_blocks_outside_an_identical_run_keeps_the_runs_ids() {
     assert_eq!(after.len(), 6);
     assert_eq!(after[2].text, "TODO sync");
     assert_eq!(after[3].text, "TODO sync");
+    // The scan did run: the two edited blocks state new text, so their own ids are gone. That is
+    // what makes the run's survival below an answer about alignment rather than a page nobody
+    // re-projected.
+    assert_ne!(
+        id_at(&after, 1),
+        status,
+        "the edited child of the first anchor is a different block"
+    );
+    assert_ne!(
+        id_at(&after, 5),
+        state,
+        "the edited child of the second anchor is a different block"
+    );
+    assert_eq!(id_at(&after, 0), sprint, "the first anchor keeps its id");
+    assert_eq!(id_at(&after, 4), archive, "the second anchor keeps its id");
     assert_eq!(
         id_at(&after, 2),
         first_run,
@@ -484,6 +498,11 @@ fn a_block_that_states_an_id_keeps_it_while_its_children_keep_theirs() {
     let after = reproject(&mut opened, "identified");
 
     assert_eq!(after.len(), 3);
+    assert!(
+        after[0].text.contains("identified, edited"),
+        "the scan projected the edited text, not the bytes from before the edit: {:?}",
+        after[0].text
+    );
     assert_eq!(
         after[0].durable.as_deref(),
         Some(ID),
@@ -499,6 +518,93 @@ fn a_block_that_states_an_id_keeps_it_while_its_children_keep_theirs() {
         id_at(&after, 2),
         child_two,
         "the second child keeps its id too"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// SAFETY: two subtrees that read alike but state different `id::` values are not one subtree.
+///
+/// The twins' own text is the same at every level, so nothing in the text says which is which. The
+/// `id::` inside each one does, and a subtree anchored as a whole has to carry it: without it the
+/// walk pairs the twins by position and hands each one the other's children, which lands a held id on
+/// a block with different `id::` descendants.
+#[test]
+fn twins_that_differ_only_by_a_stated_id_keep_their_own_ids_when_they_swap() {
+    let graph = TempGraph::new("ephemeral-alignment-durable-twin");
+    let first = "11111111-1111-4111-8111-111111111111";
+    let second = "22222222-2222-4222-8222-222222222222";
+    graph.write(
+        "pages/Studio.md",
+        format!(
+            "- N\n  - c\n    - kid\n      id:: {first}\n  - c\n    - kid\n      id:: {second}\n"
+        ),
+    );
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 5);
+
+    rewrite(
+        &graph,
+        "pages/Studio.md",
+        &format!(
+            "- N\n  - c\n    - kid\n      id:: {second}\n  - c\n    - kid\n      id:: {first}\n"
+        ),
+    );
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(
+        after[2].durable.as_deref(),
+        Some(second),
+        "the first `c` now carries the second twin's child"
+    );
+    assert_eq!(
+        id_at(&after, 3),
+        id_at(&before, 1),
+        "the `c` that carries {first} kept the id it had"
+    );
+    assert_eq!(
+        id_at(&after, 1),
+        id_at(&before, 3),
+        "the `c` that carries {second} kept the id it had"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// SAFETY: a parent does not keep its id when its matched children changed place.
+///
+/// Both `a` blocks read the same and sit under parents that read the same, so text alone cannot
+/// separate them. Their children already carry the answer: `p1` and `p2` are matched by their own
+/// subtrees, and the fresh `a` holds `p2` where the stored `a` held `p1`. Keeping the id would let a
+/// caller that read the first `a` write into the second one's subtree.
+#[test]
+fn a_parent_whose_matched_child_changed_place_mints() {
+    let graph = TempGraph::new("ephemeral-alignment-parent-evidence");
+    graph.write("pages/Studio.md", "- P\n  - a\n    - p1\n- Q\n  - p2\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 5);
+
+    rewrite(
+        &graph,
+        "pages/Studio.md",
+        "- P\n  - a\n    - p2\n- Q\n  - p1\n",
+    );
+    let after = reproject(&mut opened, "Studio");
+
+    assert_ne!(
+        id_at(&after, 1),
+        id_at(&before, 1),
+        "the `a` under P now holds Q's child, so it is not the block that was read"
+    );
+    assert_eq!(
+        id_of(&after, "p1"),
+        id_of(&before, "p1"),
+        "a leaf that only moved keeps its id"
+    );
+    assert_eq!(
+        id_of(&after, "p2"),
+        id_of(&before, "p2"),
+        "a leaf that only moved keeps its id"
     );
     assert_surviving_ids_kept_their_text(&before, &after);
 }

@@ -108,8 +108,9 @@ Positive:
   on a neighbour.
 - An id survives more than an edit to its own text: where its subtree or its key is unique, it
   follows the block across a move or a reorder, across inserts and deletions above or below it, and
-  across any edit outside that subtree. A distinguishable block whose text is unchanged is the same
-  block wherever the page moved it.
+  across an edit elsewhere in the page that leaves one pair of sibling lists as it was. A run of
+  identical siblings bounded by no unique anchor is one unit: editing a neighbour of the run expires
+  the run too, because nothing inside it says which member is which.
 - The unchanged-page fast path is untouched. Equal content fingerprints mean one parser over one
   text, so ids are reused by preorder and alignment does not run at all; this decision governs only
   a page whose bytes changed.
@@ -128,6 +129,9 @@ Negative:
 - A subtree that both moved and changed text anchors nothing and mints, and a reading occurring twice
   on one side anchors nothing either. An outliner that duplicates and then edits sees more expiries
   than one that only edits; those are the cases where no rule can know.
+- An id is a handle on a *block*, not on its subtree. A block whose own text is unchanged keeps its
+  id even when its children change, so an operation that acts on the subtree (delete, move with
+  children) must read that subtree again first; the id says which block, not which children.
 - This closes the projection's half of the stale-client problem only. A client that read before a
   re-projection and writes after it still passes "index fingerprint equals disk fingerprint", because
   both are current by then. That gap closes on the application side — a write request carries

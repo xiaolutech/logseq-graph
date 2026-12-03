@@ -994,7 +994,7 @@ fn reusable_ephemeral_ids(
     // The parent comes along as its own preorder: siblings are the unit identity is decided in, so
     // the alignment needs to know which blocks share a parent on each side.
     let mut statement = tx.prepare(
-        "SELECT child.preorder, parent.preorder, child.marker_kind, child.heading_level,
+        "SELECT child.preorder, parent.preorder, child.marker_kind,
                 child.text, child.durable_id, child.ephemeral_id
            FROM blocks AS child
            LEFT JOIN blocks AS parent ON parent.id = child.parent_id
@@ -1004,14 +1004,13 @@ fn reusable_ephemeral_ids(
     let mut rows = statement.query([page_id])?;
     let mut stored = Vec::new();
     while let Some(row) = rows.next()? {
-        let ephemeral: Option<String> = row.get(6)?;
+        let ephemeral: Option<String> = row.get(5)?;
         stored.push(StoredIdentity {
             preorder: row.get(0)?,
             parent: row.get(1)?,
             kind: row.get(2)?,
-            heading: row.get(3)?,
-            text: row.get(4)?,
-            durable: row.get(5)?,
+            text: row.get(3)?,
+            durable: row.get(4)?,
             ephemeral: ephemeral.map(parse_ephemeral).transpose()?,
         });
     }
@@ -1026,8 +1025,6 @@ pub(super) struct StoredIdentity {
     pub(super) parent: Option<u32>,
     /// The `marker_kind` column: `bullet` or `heading`.
     pub(super) kind: String,
-    /// The `heading_level` column, `None` for a bullet.
-    pub(super) heading: Option<i64>,
     /// The block's own text, without its children.
     pub(super) text: String,
     /// The `id::` UUID the block states, when it states one.
@@ -1036,12 +1033,15 @@ pub(super) struct StoredIdentity {
     pub(super) ephemeral: Option<EphemeralId>,
 }
 
-/// What an alignment compares: the marker that opened a block, its heading level, and the text it
-/// states, all of them its own.
+/// What an alignment compares between one stored block and one fresh one.
 ///
-/// The heading level is part of the key because a heading's text does not restate the `#`s, so
-/// `# Notes` and `## Notes` would otherwise read as the same block.
-type OwnKey = (String, Option<i64>, String);
+/// The kind and the text are the block's own. The last element is the evidence its children already
+/// carry: for each child an earlier pass matched, the stored position that child was matched with.
+/// Two blocks that read alike but whose matched children sit in different places are therefore not
+/// the same block, which is what stops a parent from keeping its id while its children moved out and
+/// another block's children moved in. Neither the heading level nor a child's text belongs here: the
+/// `#` count is formatting, and an unmoved child is evidence only through the match that found it.
+type OwnKey = (String, String, Vec<u32>);
 
 /// The ids a changed page's blocks keep from its old rows.
 ///
@@ -1116,6 +1116,11 @@ pub(super) fn reuse_by_content<'a>(
     }
     for (stored_root, fresh_root) in subtree_pairs(&rows, &stored_children, &fresh, &fresh_children)
     {
+        // A root an earlier walk already reached through its ancestor costs nothing to skip, and the
+        // walks are ordered so an ancestor is always seen first.
+        if paired_stored.contains_key(&stored_root) {
+            continue;
+        }
         for (stored_preorder, fresh_preorder) in
             subtree_walk(stored_root, fresh_root, &stored_children, &fresh_children)
         {
@@ -1173,7 +1178,14 @@ fn sibling_keys(
         .filter(|preorder| !paired.contains_key(preorder))
         .filter_map(|preorder| {
             let row = rows.get(preorder)?;
-            Some((*preorder, (row.kind.clone(), row.heading, row.text.clone())))
+            Some((
+                *preorder,
+                (
+                    row.kind.clone(),
+                    row.text.clone(),
+                    stored_child_evidence(*preorder, children, paired),
+                ),
+            ))
         })
         .collect()
 }
@@ -1192,10 +1204,14 @@ fn fresh_sibling_keys(
         .filter(|preorder| !paired.contains_key(preorder))
         .filter_map(|preorder| {
             let block = fresh.get(preorder)?;
-            let (kind, heading) = marker_kind(block.marker);
+            let (kind, _) = marker_kind(block.marker);
             Some((
                 *preorder,
-                (kind.to_owned(), heading.map(i64::from), block.text.clone()),
+                (
+                    kind.to_owned(),
+                    block.text.clone(),
+                    fresh_child_evidence(*preorder, children, paired),
+                ),
             ))
         })
         .collect()
@@ -1296,7 +1312,7 @@ fn subtree_pairs(
         stored_children,
         |preorder| {
             rows.get(&preorder)
-                .map(|row| (row.kind.clone(), row.heading, row.text.clone()))
+                .map(|row| (row.kind.clone(), row.text.clone(), row.durable.clone()))
         },
         &mut interner,
     );
@@ -1305,8 +1321,12 @@ fn subtree_pairs(
         fresh_children,
         |preorder| {
             fresh.get(&preorder).map(|block| {
-                let (kind, heading) = marker_kind(block.marker);
-                (kind.to_owned(), heading.map(i64::from), block.text.clone())
+                let (kind, _) = marker_kind(block.marker);
+                (
+                    kind.to_owned(),
+                    block.text.clone(),
+                    block.durable_id.as_ref().map(ToString::to_string),
+                )
             })
         },
         &mut interner,
@@ -1337,8 +1357,13 @@ fn subtree_pairs(
     pairs
 }
 
-/// A block's own key together with the stories of its children, as the interner compares them.
-type Story = (String, Option<i64>, String, Vec<u32>);
+/// A block's own key, the `id::` it states, and the stories of its children.
+///
+/// The stated id is part of the story even though a block that states one carries no ephemeral id of
+/// its own: without it, two subtrees that read the same but hold different `id::` values would be one
+/// story, and the positional walk of a matched pair would pair a child with a block another pass had
+/// already paired differently.
+type Story = (String, String, Option<String>, Vec<u32>);
 
 /// Intern one story number per block, bottom-up, so equal numbers mean equal subtrees.
 ///
@@ -1348,14 +1373,14 @@ type Story = (String, Option<i64>, String, Vec<u32>);
 fn story_ids(
     preorders: impl Iterator<Item = u32>,
     children: &HashMap<Option<u32>, Vec<u32>>,
-    key_of: impl Fn(u32) -> Option<OwnKey>,
+    key_of: impl Fn(u32) -> Option<(String, String, Option<String>)>,
     interner: &mut HashMap<Story, u32>,
 ) -> HashMap<u32, u32> {
     let mut order: Vec<u32> = preorders.collect();
     order.sort_unstable();
     let mut stories = HashMap::new();
     for preorder in order.into_iter().rev() {
-        let Some((kind, heading, text)) = key_of(preorder) else {
+        let Some((kind, text, durable)) = key_of(preorder) else {
             continue;
         };
         let kids: Vec<u32> = children
@@ -1365,7 +1390,7 @@ fn story_ids(
             .filter_map(|kid| stories.get(kid).copied())
             .collect();
         let next = u32::try_from(interner.len()).unwrap_or(u32::MAX);
-        let story = *interner.entry((kind, heading, text, kids)).or_insert(next);
+        let story = *interner.entry((kind, text, durable, kids)).or_insert(next);
         stories.insert(preorder, story);
     }
     stories
@@ -1402,6 +1427,39 @@ fn subtree_walk(
         }
     }
     pairs
+}
+
+/// The stored positions a block's already-matched children were matched with, in document order.
+///
+/// A stored child's own position is what its parent's fresh counterpart must also report, so the two
+/// sides are comparable: an empty list means "no child of mine was matched by an earlier pass", and a
+/// list that differs says the children under these two blocks are not the same children.
+fn stored_child_evidence(
+    preorder: u32,
+    children: &HashMap<Option<u32>, Vec<u32>>,
+    paired: &HashMap<u32, u32>,
+) -> Vec<u32> {
+    children
+        .get(&Some(preorder))
+        .into_iter()
+        .flatten()
+        .filter(|child| paired.contains_key(child))
+        .copied()
+        .collect()
+}
+
+/// The stored positions of a fresh block's already-matched children, in document order.
+fn fresh_child_evidence(
+    preorder: u32,
+    children: &HashMap<Option<u32>, Vec<u32>>,
+    paired: &HashMap<u32, u32>,
+) -> Vec<u32> {
+    children
+        .get(&Some(preorder))
+        .into_iter()
+        .flatten()
+        .filter_map(|child| paired.get(child).copied())
+        .collect()
 }
 
 /// Pair the children of one pair of parents, refusing to pair anything ambiguous.
