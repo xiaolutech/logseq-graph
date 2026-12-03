@@ -13,7 +13,7 @@
 //! once after the last of them succeeded. A commit therefore cannot leave a prefix of itself on
 //! disk, and a caller that loses the version race loses the whole commit rather than part of it.
 
-use super::snapshot::{collapsed_value, page_version, snapshot_from_text, COLLAPSED_PROPERTY};
+use super::snapshot::{page_version, snapshot_from_text};
 use super::{Graph, WriteError};
 use crate::document::{BlockLocator, EditError, MoveTarget, PageDocument};
 use crate::domain::{BatchMoveTarget, PageCommit, PageCommitResult, PageOperation, Read};
@@ -62,7 +62,7 @@ impl Graph {
     ///    operation's position and variant: the candidate is thrown away and the file is never
     ///    touched, so a failed batch leaves no prefix behind.
     /// 5. **Replace the file once** — after the whole batch succeeded, and not at all when the batch
-    ///    is empty.
+    ///    is empty or only unfolds blocks that have no fold property.
     /// 6. **Re-observe, re-read, and re-parse** the file, so the index is given the bytes that are
     ///    actually there rather than the candidate from step 4.
     /// 7. **Replace the whole page in one transaction**, recording the baseline of the observation.
@@ -77,8 +77,7 @@ impl Graph {
     /// [`PageCommitResult::snapshot`] describes the page the re-read bytes hold, so it is the page the
     /// next read answers rather than a second opinion about the candidate, and
     /// [`PageCommitResult::applied`] is the number of operations applied. The metadata's revision is
-    /// the one step 7 committed; an empty commit writes nothing and reports the revision that was
-    /// already committed.
+    /// the one step 7 committed; a commit that writes nothing reports the existing revision.
     pub fn commit_page(
         &mut self,
         commit: &PageCommit,
@@ -102,31 +101,36 @@ impl Graph {
             });
         }
 
-        // An empty batch has nothing to apply and nothing to replace. It is still a success with an
-        // answer — the page as these bytes describe it — so a caller's retry loop stays one shape.
-        if commit.operations().is_empty() {
-            let meta = self.read_meta(self.index.metadata()?, self.is_stale());
-            return Ok(Read::new(
-                PageCommitResult::new(snapshot_from_text(file.name(), &original), 0),
-                meta,
-            ));
-        }
-
         // Step 4: apply every operation to the in-memory candidate. Each one sees the document the
         // previous one produced, so its path is resolved against that state and not against the bytes
         // the commit was computed from.
         let mut candidate = original;
+        let mut needs_write = false;
         for (index, operation) in commit.operations().iter().enumerate() {
             let next = {
                 let document = PageDocument::parse(&candidate);
                 apply_operation(&document, operation)
             };
-            candidate = next.map_err(|cause| WriteError::Operation {
+            if let Some(next) = next.map_err(|cause| WriteError::Operation {
                 page: file.name().to_owned(),
                 index,
                 operation: operation.name(),
                 cause,
-            })?;
+            })? {
+                candidate = next;
+                needs_write = true;
+            }
+        }
+
+        if !needs_write {
+            let meta = self.read_meta(self.index.metadata()?, self.is_stale());
+            return Ok(Read::new(
+                PageCommitResult::new(
+                    snapshot_from_text(file.name(), &candidate),
+                    commit.operations().len(),
+                ),
+                meta,
+            ));
         }
 
         // Steps 5 to 7: one replacement, one re-read, one whole-page projection. The pipeline also
@@ -147,7 +151,7 @@ impl Graph {
     }
 }
 
-/// Apply one operation to the candidate document and answer the next candidate.
+/// Apply one operation and answer the next candidate, or `None` for an already absent fold property.
 ///
 /// Each arm is one document edit and nothing else: the operation states *what* changes, and the edit
 /// owns the bytes, the positions, and the refusals. The mapping is total on purpose — a new
@@ -163,7 +167,7 @@ impl Graph {
 fn apply_operation(
     document: &PageDocument,
     operation: &PageOperation,
-) -> Result<String, EditError> {
+) -> Result<Option<String>, EditError> {
     match operation {
         PageOperation::EditText { block, text } => {
             document.set_block_text_text(BlockLocator::Indices(block), text)
@@ -195,18 +199,14 @@ fn apply_operation(
         PageOperation::MoveBlock { block, target } => {
             document.move_block_text(BlockLocator::Indices(block), move_target(target))
         }
-        // Folding is a property, and its key and its two values are the ones `Graph::set_block_collapsed`
-        // writes: `false` writes the line rather than removing it, and a batch must not carry a second
-        // spelling of one state.
-        PageOperation::SetCollapsed { block, collapsed } => document.upsert_block_property_text(
-            BlockLocator::Indices(block),
-            COLLAPSED_PROPERTY,
-            collapsed_value(*collapsed),
-        ),
+        PageOperation::SetCollapsed { block, collapsed } => {
+            return document.set_block_collapsed_text(BlockLocator::Indices(block), *collapsed);
+        }
         PageOperation::SetMarker { block, marker } => {
             document.set_block_marker_text(BlockLocator::Indices(block), *marker)
         }
     }
+    .map(Some)
 }
 
 /// The document layer's version of a batch move target.

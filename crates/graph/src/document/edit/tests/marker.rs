@@ -3,6 +3,17 @@
 use super::*;
 
 #[test]
+fn unfolding_a_property_on_the_marker_line_keeps_the_block_and_its_children() {
+    let source = "- collapsed:: true\n  - Note\n- Next\n";
+    let edited = parse(source)
+        .set_block_collapsed_text(BlockLocator::Indices(&[0]), false)
+        .expect("unfold the block")
+        .expect("remove the property");
+    assert_eq!(edited, "- \n  - Note\n- Next\n");
+    assert_eq!(block_shapes(&parse(source)), block_shapes(&parse(&edited)));
+}
+
+#[test]
 fn the_first_property_leaves_empty_block_boundary_lines_outside_the_editable_text() {
     let source = "- Parent\n  continued\n\n  - Note\n";
     let edited = parse(source)

@@ -289,22 +289,17 @@ fn a_folded_block_reads_back_from_the_property_the_write_states() {
     );
     assert_eq!(texts(&snapshot), vec!["a", "b", "c", "d", "e"]);
 
-    // Unfolding replaces the line; the property stays and now reads as unfolded.
     let selector = bound(&graph, "fold", &[0]);
     opened
         .set_block_collapsed(&selector, false)
         .expect("unfold the first block");
     let snapshot = snapshot_of(&mut opened, "fold");
     assert!(!snapshot.blocks()[0].collapsed());
-    assert_eq!(
-        snapshot.blocks()[0].properties()[0].value(),
-        "false",
-        "the line is still there, holding the value the unfold wrote"
-    );
+    assert!(snapshot.blocks()[0].properties().is_empty());
     assert!(
-        std::fs::read_to_string(graph.graph_root().join("pages/fold.md"))
+        !std::fs::read_to_string(graph.graph_root().join("pages/fold.md"))
             .expect("read the page file")
-            .contains("collapsed:: false"),
+            .contains("collapsed::"),
         "the read agrees with the bytes on disk"
     );
 }

@@ -15,7 +15,9 @@
 
 use std::path::Path;
 
-use crate::document::{Block, BlockFacts, PageDocument, PageFacts, Property};
+use crate::document::{
+    Block, BlockFacts, PageDocument, PageFacts, Property, COLLAPSED_PROPERTY, COLLAPSED_TRUE,
+};
 use crate::domain::{
     page_name_key, BlockId, BlockMarker, BlockRefResolution, BlockSelector, PageProperty,
     PageSnapshot, PageVersion, PageVersions, RootedSnapshot, SnapshotBlock,
@@ -594,37 +596,10 @@ fn properties(parsed: &[Property]) -> Vec<PageProperty> {
         .collect()
 }
 
-/// Property key that carries a block's folded state, as
-/// [`Graph::set_block_collapsed`](super::Graph::set_block_collapsed) writes it.
-pub(crate) const COLLAPSED_PROPERTY: &str = "collapsed";
-
-/// The one value that property holds for a folded block.
-pub(crate) const COLLAPSED_TRUE: &str = "true";
-
-/// The one value that property holds for an unfolded block.
-///
-/// It is written, never removed: unfolding is a state the file states, so a caller that unfolds a
-/// block it had folded gets `collapsed:: false` rather than a block with no property at all.
-pub(crate) const COLLAPSED_FALSE: &str = "false";
-
-/// The value [`COLLAPSED_PROPERTY`] holds for `collapsed`.
-///
-/// This is the only function that turns the flag into a value, so the standalone write
-/// ([`Graph::set_block_collapsed`](super::Graph::set_block_collapsed)) and a committed
-/// [`PageOperation::SetCollapsed`](crate::domain::PageOperation::SetCollapsed) cannot grow two
-/// spellings of one state, and [`collapsed`] below reads the same literals it writes.
-pub(crate) fn collapsed_value(collapsed: bool) -> &'static str {
-    if collapsed {
-        COLLAPSED_TRUE
-    } else {
-        COLLAPSED_FALSE
-    }
-}
-
 /// Whether a block's facts state that it is folded.
 ///
-/// This is the inverse of the write side and of nothing else. `Graph::set_block_collapsed`
-/// (`engine/write.rs`) upserts the property `collapsed` with [`collapsed_value`], so the only
+/// [`Graph::set_block_collapsed`](super::Graph::set_block_collapsed) removes the property on
+/// unfold, and the only
 /// spelling that means folded is [`COLLAPSED_TRUE`], compared as
 /// [`Property::value`](crate::document::Property::value) reports it — already trimmed, and
 /// deliberately still case-sensitive, because accepting `True` would be a second rule and Logseq

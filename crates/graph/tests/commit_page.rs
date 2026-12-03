@@ -213,7 +213,7 @@ fn single_cases() -> Vec<(PageOperation, &'static str, Vec<&'static str>)> {
                 block: vec![1],
                 collapsed: false,
             },
-            "- alpha\n  - beta\n  - gamma\n- delta\n  collapsed:: false\n",
+            NESTED,
             vec!["alpha", "beta", "gamma", "delta"],
         ),
         (
@@ -244,10 +244,17 @@ fn every_operation_variant_is_one_document_edit() {
         );
         assert_eq!(texts(result.value().snapshot()), expected_texts, "{name}");
         assert_eq!(result.value().applied(), 1, "{name}");
+        let writes = !matches!(
+            operation,
+            PageOperation::SetCollapsed {
+                collapsed: false,
+                ..
+            }
+        );
         assert_eq!(
             result.meta().revision(),
-            before + 1,
-            "{name} advances one revision"
+            before + u64::from(writes),
+            "{name} advances a revision only for a write"
         );
     }
 }
@@ -820,7 +827,7 @@ fn a_collapse_writes_one_property_line_and_leaves_the_other_block_alone() {
     .expect("fold the second block");
 
     // The line lands after the folded block's own line and before its next sibling, and the other
-    // block's `collapsed:: false` is copied unchanged: `false` is written, never removed.
+    // block's legacy `collapsed:: false` is copied unchanged.
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
         "\
@@ -915,10 +922,9 @@ fn the_answered_snapshot_is_the_next_read_of_the_page() {
 }
 
 #[test]
-fn a_false_collapse_writes_the_property_line_on_a_block_that_states_none() {
-    // `false` is written, never removed: unfolding is a state the file states, and the byte a batch
-    // writes has to be the byte `Graph::set_block_collapsed` writes.
+fn unfolding_a_block_without_the_property_does_not_replace_the_page() {
     let (graph, mut opened) = open("alpha", NESTED);
+    let before = revision(&mut opened, "alpha").expect("the page is projected");
 
     let result = commit(
         &mut opened,
@@ -928,25 +934,15 @@ fn a_false_collapse_writes_the_property_line_on_a_block_that_states_none() {
             collapsed: false,
         }],
     )
-    .expect("a block that states no `collapsed::` takes the line");
+    .expect("a block with no fold property is already unfolded");
 
-    assert_eq!(
-        read_text(&graph, "pages/alpha.md"),
-        "- alpha\n  - beta\n  - gamma\n- delta\n  collapsed:: false\n"
-    );
+    assert_eq!(read_text(&graph, "pages/alpha.md"), NESTED);
+    assert_eq!(result.meta().revision(), before);
     let snapshot = result.value().snapshot();
     let delta = &snapshot.blocks()[1];
     assert_eq!(delta.text(), "delta");
-    assert!(!delta.collapsed(), "`false` reads back as unfolded");
-    assert_eq!(
-        delta
-            .properties()
-            .iter()
-            .find(|property| property.normalized_key() == "collapsed")
-            .map(|property| property.value()),
-        Some("false"),
-        "the line is in the file and belongs to this block"
-    );
+    assert!(!delta.collapsed());
+    assert!(delta.properties().is_empty());
 }
 
 #[test]
@@ -982,7 +978,18 @@ fn folding_and_editing_a_continuation_block_in_one_commit_preserves_its_bytes() 
         "\u{feff}- Outer\r\n\t- Parent\r\n\t\t\tContinuation\r\n\t\t- Note",
     );
 
-    for (collapsed, title) in [(true, "Folded"), (false, "Unfolded")] {
+    for (collapsed, text, expected) in [
+        (
+            true,
+            "Folded\nContinuation",
+            "\u{feff}- Outer\r\n\t- Folded\r\n\t\t\tContinuation\r\n\t\t\tcollapsed:: true\r\n\t\t- Note",
+        ),
+        (
+            false,
+            "Unfolded\nContinuation",
+            "\u{feff}- Outer\r\n\t- Unfolded\r\n\t\t\tContinuation\r\n\t\t- Note",
+        ),
+    ] {
         let result = commit(
             &mut opened,
             "alpha",
@@ -993,7 +1000,7 @@ fn folding_and_editing_a_continuation_block_in_one_commit_preserves_its_bytes() 
                 },
                 PageOperation::EditText {
                     block: vec![0, 0],
-                    text: format!("{title}\nContinuation"),
+                    text: text.to_owned(),
                 },
             ],
         )
@@ -1003,12 +1010,7 @@ fn folding_and_editing_a_continuation_block_in_one_commit_preserves_its_bytes() 
             result.value().snapshot().blocks()[0].children()[0].collapsed(),
             collapsed
         );
-        assert_eq!(
-            read_text(&graph, "pages/alpha.md"),
-            format!(
-                "\u{feff}- Outer\r\n\t- {title}\r\n\t\t\tContinuation\r\n\t\t\tcollapsed:: {collapsed}\r\n\t\t- Note"
-            )
-        );
+        assert_eq!(read_text(&graph, "pages/alpha.md"), expected);
     }
 }
 

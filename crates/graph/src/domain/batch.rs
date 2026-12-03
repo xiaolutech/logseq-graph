@@ -89,11 +89,10 @@ pub enum PageOperation {
         /// Where it should end up.
         target: BatchMoveTarget,
     },
-    /// Write the block's `collapsed::` property, the same way
+    /// Fold with `collapsed:: true` or unfold by removing the property, the same way
     /// [`Graph::set_block_collapsed`](crate::engine::Graph::set_block_collapsed) does.
     ///
-    /// `false` writes `collapsed:: false` rather than removing the line, because that is the byte
-    /// the named write produces and a commit must not carry a second spelling of one state.
+    /// Unfolding a block with no fold property is a no-op.
     SetCollapsed {
         /// Child index path of the block.
         block: Vec<u32>,

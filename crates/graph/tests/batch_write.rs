@@ -162,7 +162,7 @@ fn collapsed_true_writes_the_property_line() {
 }
 
 #[test]
-fn collapsed_false_replaces_the_line_instead_of_adding_one() {
+fn collapsed_false_removes_the_line() {
     let graph = TempGraph::new("collapse-off");
     let mut opened = open(&graph);
 
@@ -176,8 +176,8 @@ fn collapsed_false_replaces_the_line_instead_of_adding_one() {
 
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t\tcollapsed:: false\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
-        "the old line is replaced, not joined by a second collapsed:: line"
+        ALPHA,
+        "unfolding removes the line"
     );
 }
 
@@ -222,13 +222,11 @@ fn a_page_that_never_held_the_key_writes_it_in_the_blocks_own_place() {
 
 #[test]
 fn a_planning_block_keeps_its_editable_text_after_folding_and_unfolding() {
-    const DEADLINE: &str = "DEADLINE: <2026-12-01 Tue>";
-    const SCHEDULED: &str = "SCHEDULED: <2026-11-30 Mon>";
     let graph = TempGraph::new("collapse-planning");
-    let source = |title: &str, property: &str| {
-        format!("- DOING {title}\n  {DEADLINE}\n  {SCHEDULED}\n{property}  - Note\n")
-    };
-    graph.write("pages/alpha.md", source("Parent", ""));
+    graph.write(
+        "pages/alpha.md",
+        "- DOING Parent\n  DEADLINE: <2026-12-01 Tue>\n  SCHEDULED: <2026-11-30 Mon>\n  - Note\n",
+    );
     let mut opened = graph.open();
     let version = |graph: &mut Graph| {
         graph
@@ -239,18 +237,28 @@ fn a_planning_block_keeps_its_editable_text_after_folding_and_unfolding() {
             .version()
             .clone()
     };
-    let mut title = "Parent";
-
-    for (collapsed, next_title) in [(true, "Folded"), (false, "Unfolded")] {
+    for (collapsed, text, before_edit, after_edit) in [
+        (
+            true,
+            "DOING Folded\nDEADLINE: <2026-12-01 Tue>\nSCHEDULED: <2026-11-30 Mon>",
+            "- DOING Parent\n  DEADLINE: <2026-12-01 Tue>\n  SCHEDULED: <2026-11-30 Mon>\n  collapsed:: true\n  - Note\n",
+            "- DOING Folded\n  DEADLINE: <2026-12-01 Tue>\n  SCHEDULED: <2026-11-30 Mon>\n  collapsed:: true\n  - Note\n",
+        ),
+        (
+            false,
+            "DOING Unfolded\nDEADLINE: <2026-12-01 Tue>\nSCHEDULED: <2026-11-30 Mon>",
+            "- DOING Folded\n  DEADLINE: <2026-12-01 Tue>\n  SCHEDULED: <2026-11-30 Mon>\n  - Note\n",
+            "- DOING Unfolded\n  DEADLINE: <2026-12-01 Tue>\n  SCHEDULED: <2026-11-30 Mon>\n  - Note\n",
+        ),
+    ] {
         let stale = version(&mut opened);
         opened
             .set_block_collapsed(&bound(&graph, "alpha", &[0]), collapsed)
             .expect("write the folded state");
         let operation = PageOperation::EditText {
             block: vec![0],
-            text: format!("DOING {next_title}\n{DEADLINE}\n{SCHEDULED}"),
+            text: text.to_owned(),
         };
-        let property = format!("  collapsed:: {collapsed}\n");
         let error = opened
             .commit_page(&PageCommit::new("alpha", stale, vec![operation.clone()]))
             .expect_err("folding changed the file version");
@@ -258,21 +266,115 @@ fn a_planning_block_keeps_its_editable_text_after_folding_and_unfolding() {
             matches!(error, WriteError::StaleVersion { .. }),
             "{error:?}"
         );
-        assert_eq!(
-            read_text(&graph, "pages/alpha.md"),
-            source(title, &property)
-        );
+        assert_eq!(read_text(&graph, "pages/alpha.md"), before_edit);
 
         let fresh = version(&mut opened);
         opened
             .commit_page(&PageCommit::new("alpha", fresh, vec![operation]))
             .expect("edit the title without touching planning or children");
-        assert_eq!(
-            read_text(&graph, "pages/alpha.md"),
-            source(next_title, &property)
-        );
-        title = next_title;
+        assert_eq!(read_text(&graph, "pages/alpha.md"), after_edit);
     }
+}
+
+#[test]
+fn standalone_and_batch_unfold_remove_the_same_lines_and_skip_absent_properties() {
+    const AFTER: &str = "- Parent\r\n  keep:: yes\r\n  - Note";
+    for (source, changes) in [
+        (AFTER, false),
+        (
+            "- Parent\r\n  CoLLaPsEd:: false\r\n  keep:: yes\r\n  - Note",
+            true,
+        ),
+        (
+            "- Parent\r\n  collapsed:: true\r\n  keep:: yes\r\n  collapsed:: false\r\n  - Note",
+            true,
+        ),
+    ] {
+        let graph = TempGraph::new("unfold-parity");
+        graph.write("pages/alpha.md", source);
+        graph.write("pages/bravo.md", source);
+        let mut opened = graph.open();
+        let before = meta_of(&mut opened).revision();
+        let standalone = opened
+            .set_block_collapsed(&bound(&graph, "alpha", &[0]), false)
+            .expect("unfold standalone");
+        assert_eq!(standalone.meta().revision(), before + u64::from(changes));
+        let base = opened
+            .page_snapshot("bravo")
+            .expect("read snapshot")
+            .into_value()
+            .expect("page exists")
+            .version()
+            .clone();
+        let batched = opened
+            .commit_page(&PageCommit::new(
+                "bravo",
+                base,
+                vec![PageOperation::SetCollapsed {
+                    block: vec![0],
+                    collapsed: false,
+                }],
+            ))
+            .expect("unfold in a batch");
+        assert_eq!(batched.meta().revision(), before + 2 * u64::from(changes));
+        assert_eq!(batched.value().applied(), 1);
+        assert!(!batched.value().snapshot().blocks()[0].collapsed());
+        assert_eq!(read_text(&graph, "pages/alpha.md"), AFTER);
+        assert_eq!(read_text(&graph, "pages/bravo.md"), AFTER);
+    }
+}
+
+#[test]
+fn unfolding_does_not_bypass_stale_or_locked_writes() {
+    let graph = TempGraph::new("unfold-guards");
+    graph.write("pages/alpha.md", ALPHA);
+    let mut opened = Graph::open(
+        graph
+            .options()
+            .with_write_lock_wait(std::time::Duration::ZERO),
+    )
+    .expect("open graph");
+    let selector = bound(&graph, "alpha", &[0]);
+    let base = opened
+        .page_snapshot("alpha")
+        .expect("read snapshot")
+        .into_value()
+        .expect("page exists")
+        .version()
+        .clone();
+    let batch = PageCommit::new(
+        "alpha",
+        base,
+        vec![PageOperation::SetCollapsed {
+            block: vec![0],
+            collapsed: false,
+        }],
+    );
+    let before = meta_of(&mut opened).revision();
+
+    let lock = logseq_graph::source::WriteLock::acquire(&graph.graph_root(), None).expect("lock");
+    assert!(matches!(
+        opened.set_block_collapsed(&selector, false),
+        Err(WriteError::Lock(_))
+    ));
+    assert!(matches!(
+        opened.commit_page(&batch),
+        Err(WriteError::Lock(_))
+    ));
+    drop(lock);
+
+    let external = format!("- external\n{ALPHA}");
+    graph.write("pages/alpha.md", &external);
+    assert!(matches!(
+        opened.set_block_collapsed(&selector, false),
+        Err(WriteError::StaleVersion { .. })
+    ));
+    assert!(matches!(
+        opened.commit_page(&batch),
+        Err(WriteError::StaleVersion { .. })
+    ));
+    assert_eq!(read_text(&graph, "pages/alpha.md"), external);
+    assert_eq!(meta_of(&mut opened).revision(), before);
 }
 
 // --- insert_batch ----------------------------------------------------------
