@@ -346,3 +346,33 @@ fn a_graph_without_a_logseq_directory_gets_one_holding_the_recycled_file() {
         "the recycled file is inside the directory this call created"
     );
 }
+
+#[test]
+fn a_deleted_page_still_referenced_lists_no_revision() {
+    let graph = TempGraph::new("delete-page-revision");
+    graph.write("pages/a.md", "- one\n");
+    graph.write("pages/b.md", "- see [[a]]\n");
+    let mut opened = graph.open();
+    let summary = |graph: &mut Graph| {
+        graph
+            .reads(Freshness::LastScan)
+            .pages()
+            .expect("list pages")
+            .into_value()
+            .into_iter()
+            .find(|page| page.name() == "a")
+            .expect("a is listed")
+    };
+    let before = summary(&mut opened);
+    assert!(before.has_file());
+    assert!(before.revision().is_some());
+
+    opened.delete_page("a").expect("delete the page");
+
+    // `b` still names `a`, so `a` is listed; a revision borrowed from `b` could equal the one `a`'s
+    // blocks had, and a cache keyed on it would keep the deleted blocks.
+    let after = summary(&mut opened);
+    assert!(!after.has_file());
+    assert_eq!(after.block_count(), 0);
+    assert_eq!(after.revision(), None);
+}

@@ -78,7 +78,8 @@ pub(in crate::index) fn page_tree(
 /// sorts the rows it kept with [`PageSummary::journal_date`], whose `YYYY-MM-DD` spelling sorts in
 /// time order by itself.
 const PAGE_SUMMARIES: &str = "\
-SELECT name, kind, journal_date, block_count, relative_path IS NOT NULL, revision
+SELECT name, kind, journal_date, block_count, relative_path IS NOT NULL,
+       CASE WHEN relative_path IS NOT NULL THEN revision END
   FROM page_entities
  ORDER BY name_key";
 

@@ -608,3 +608,103 @@ fn a_parent_whose_matched_child_changed_place_mints() {
     );
     assert_surviving_ids_kept_their_text(&before, &after);
 }
+
+/// SAFETY and LIVENESS: two same-text headings of different levels that swap places.
+///
+/// `# Notes` and `## Notes` read the same apart from their `#` count, and that count is what tells
+/// them apart. Each id follows its own heading; neither may land on the other.
+#[test]
+fn swapped_headings_of_different_levels_keep_their_own_ids() {
+    let graph = TempGraph::new("ephemeral-alignment-heading-levels");
+    graph.write("pages/Studio.md", "# Notes\n## Notes\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 2);
+
+    rewrite(&graph, "pages/Studio.md", "## Notes\n# Notes\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(
+        id_at(&after, 1),
+        id_at(&before, 0),
+        "the `#` heading keeps its id at its new place"
+    );
+    assert_eq!(
+        id_at(&after, 0),
+        id_at(&before, 1),
+        "the `##` heading keeps its id at its new place"
+    );
+}
+
+/// LIVENESS: a heading whose level alone changed is still the block that was read.
+#[test]
+fn a_heading_whose_level_changed_keeps_its_id_when_its_text_is_unique() {
+    let graph = TempGraph::new("ephemeral-alignment-heading-relevel");
+    graph.write("pages/Studio.md", "# Notes\n- other\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+
+    rewrite(&graph, "pages/Studio.md", "## Notes\n- other\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(id_at(&after, 0), id_at(&before, 0));
+    assert_eq!(id_of(&after, "other"), id_of(&before, "other"));
+}
+
+/// SAFETY: a child moved to an empty same-text parent does not carry its old parent's id along.
+///
+/// The two `Notes` read the same, so only the children say which is which, and the child that moved
+/// says either could be the one that moved. The source's id must name the source or nothing.
+#[test]
+fn a_child_moved_between_same_text_parents_hands_no_parent_id_across() {
+    let graph = TempGraph::new("ephemeral-alignment-moved-child");
+    graph.write(
+        "pages/Studio.md",
+        "- Notes\n- Notes\n  - Task\n  - Template\n  - Template\n",
+    );
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 5);
+
+    rewrite(
+        &graph,
+        "pages/Studio.md",
+        "- Notes\n  - Task\n- Notes\n  - Template\n  - Template\n",
+    );
+    let after = reproject(&mut opened, "Studio");
+
+    let source = id_at(&before, 1);
+    assert_ne!(
+        id_at(&after, 0),
+        source,
+        "the source parent's id must not name the parent the child moved to"
+    );
+    let empty = id_at(&before, 0);
+    assert_ne!(
+        id_at(&after, 2),
+        empty,
+        "the empty parent's id must not name the source"
+    );
+    assert_eq!(
+        id_of(&after, "Task"),
+        id_of(&before, "Task"),
+        "the moved child keeps its id"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: children that swap places under one parent leave the parent its id.
+#[test]
+fn reordering_children_keeps_their_parents_id() {
+    let graph = TempGraph::new("ephemeral-alignment-child-reorder");
+    graph.write("pages/Studio.md", "- Plan\n  - First\n  - Second\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+
+    rewrite(&graph, "pages/Studio.md", "- Plan\n  - Second\n  - First\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(id_of(&after, "Plan"), id_of(&before, "Plan"));
+    assert_eq!(id_of(&after, "First"), id_of(&before, "First"));
+    assert_eq!(id_of(&after, "Second"), id_of(&before, "Second"));
+}

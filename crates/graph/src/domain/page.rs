@@ -134,8 +134,8 @@ impl BlockNode {
 
 /// One page as a page listing names it: the stored spelling, its kind, and its block count.
 ///
-/// A summary is what a list of pages needs, not a page: it carries no block tree, no properties, and
-/// no revision. Both kinds are listed by one read and in one order, so a caller that wants only
+/// A summary is what a list of pages needs, not a page: it carries no block tree and no properties.
+/// Its revision is only the cache key [`PageSummary::revision`] describes. Both kinds are listed by one read and in one order, so a caller that wants only
 /// pages or only journals filters on [`PageSummary::kind`] instead of issuing a second read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PageSummary {
@@ -143,7 +143,7 @@ pub struct PageSummary {
     kind: PageKind,
     journal_date: Option<JournalDate>,
     block_count: u32,
-    revision: u64,
+    revision: Option<u64>,
     has_file: bool,
 }
 
@@ -153,7 +153,7 @@ impl PageSummary {
         kind: PageKind,
         journal_date: Option<JournalDate>,
         block_count: u32,
-        revision: u64,
+        revision: Option<u64>,
         has_file: bool,
     ) -> Self {
         Self {
@@ -198,11 +198,16 @@ impl PageSummary {
 }
 
 impl PageSummary {
-    /// The graph revision this page was last projected at.
+    /// The graph revision this page's blocks were last projected at, or `None` when the page has
+    /// no file and so no blocks.
     ///
-    /// Two reads that answer the same value did not re-project the page in between, so facts
-    /// derived from its blocks can be reused. An edit to another page does not move it.
-    pub fn revision(&self) -> u64 {
+    /// Two reads that answer the same `Some` value did not re-project the page in between, so facts
+    /// derived from its blocks can be reused. An edit to another page does not move it. A page that
+    /// is only referenced answers `None` rather than a revision borrowed from the pages that name
+    /// it: that borrowed number can equal the one the page's own blocks had (a cross-page move commits
+    /// both pages at one revision), so deleting the file would look like nothing changed. A change
+    /// between `Some` and `None` is a change like any other.
+    pub fn revision(&self) -> Option<u64> {
         self.revision
     }
 }

@@ -54,10 +54,15 @@ Alternatives considered and rejected:
   move or a reordering, because the subtree's own bytes are the evidence that it is the same
   subtree; the page's order is not evidence.
 - **(c) Two paired parents align their children among themselves, and only among themselves.** A key
-  is a child's own reading: marker kind, own text, and the ids of children already paired beneath it.
-  Keys occurring exactly once on each side are anchors, and the anchors kept are the longest
-  increasing subsequence by new position — relative order is the only evidence that survives a
-  reorder, so crossing anchors are dropped rather than put in some order. A run of children
+  is a child's own reading: marker kind, heading level, own text, and the set of children already
+  paired beneath it (a set, so children reordered under one parent leave it its id). Keys occurring
+  exactly once on each side are anchors, and the anchors kept are the longest increasing subsequence
+  by new position — relative order is the only evidence that survives a reorder, so crossing anchors
+  are dropped rather than put in some order. An anchor whose own reading repeats among the siblings
+  is unique only through its children, and children that moved between two same-text blocks do not
+  say which of them moved, so such an anchor that crosses any other anchors nothing. A heading whose
+  level alone changed is still paired, but only when its kind and text occur once among the
+  parent's children on each side and its paired children agree. A run of children
   between two anchors pairs positionally only when the old run and the new run read identically key
   for key; a run differing in any key pairs nothing.
 - **(d) Everything else abstains.** A block that states no `id::` and that no pass paired mints a
