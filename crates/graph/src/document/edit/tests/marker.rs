@@ -3,6 +3,22 @@
 use super::*;
 
 #[test]
+fn the_first_property_leaves_empty_block_boundary_lines_outside_the_editable_text() {
+    let source = "- Parent\n  continued\n\n  - Note\n";
+    let edited = parse(source)
+        .upsert_block_property_text(BlockLocator::Indices(&[0]), "collapsed", "true")
+        .expect("insert the first property");
+    assert_eq!(
+        edited,
+        "- Parent\n  continued\n  collapsed:: true\n\n  - Note\n"
+    );
+    assert_eq!(
+        PageFacts::extract(&parse(&edited)).blocks()[0].editable_text(),
+        "Parent\ncontinued"
+    );
+}
+
+#[test]
 fn a_bullet_becomes_a_heading_and_the_own_lines_follow_the_new_column() {
     assert_marker(
         &format!("- a\n  more\n  id:: {ID_A}\n"),

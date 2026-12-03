@@ -45,6 +45,10 @@ this page's bytes and must not refuse this page's commit.
   holds a UTF-16 code-unit offset converts deliberately. Neither layer may split a character.
 - **Refusals are typed and name the failing operation.** No operation in a batch merges, rebases, or
   guesses a new target (ADR-0010).
+- **Folding is a block property write, not a content edit.** Both standalone and batched folds
+  write `collapsed:: true` or `collapsed:: false`. A block's first property goes after its own
+  content, before its children, so it does not split the text that `EditText` replaces. Existing
+  property lines are not moved; `EditText` still refuses a change to already interleaved content.
 
 ## Consequences
 

@@ -21,10 +21,11 @@ impl PageDocument {
     /// When the block already states the key — compared by normalized key, so `ID::` and `id::`
     /// name one property — the line stating it is replaced: the key keeps the spelling the file
     /// wrote, and only the text after `::` changes. When it does not, one new line is written
-    /// after the block's last property line, or directly after the block's marker line when it
-    /// states no property at all — the place between the block and its first child. Every other
-    /// byte of the document is copied unchanged, so the other property lines, the marker, the
-    /// children, the BOM, each line's ending, and a missing final newline all survive.
+    /// after the block's last property line, or after its own content when it states no property
+    /// at all. The first property goes before any children or trailing empty lines, so it does
+    /// not split the editable content or turn boundary lines into content. Every other byte of
+    /// the document is copied unchanged, so the other property lines, the marker, the children,
+    /// the BOM, each line's ending, and a missing final newline all survive.
     ///
     /// The new line is rendered `{indent}{key}:: {value}` at the block's content column, with the
     /// indentation unit `Self::indent_unit` reads from the document, so a tab-indented page gains
@@ -64,7 +65,7 @@ impl PageDocument {
 
         let lines = self.lines();
         let Some(property) = block.property(key) else {
-            let at = property_insertion_line(block, own_span.start() + 1);
+            let at = self.property_insertion_line(block);
             let marker_line = lines[own_span.start()].text();
             let align = marker_content_start(marker_line).unwrap_or(marker_line.len());
             let indent = indent_of(&self.indent_unit(), align);
@@ -130,6 +131,19 @@ impl PageDocument {
         let property = block.property(key).ok_or(EditError::PropertyNotFound)?;
 
         Ok(self.splice_line(property.line(), None))
+    }
+
+    fn property_insertion_line(&self, block: &BlockFacts) -> usize {
+        if let Some(last) = block.properties().last() {
+            return last.line() + 1;
+        }
+
+        let span = block.own_span();
+        let mut at = span.end();
+        while at > span.start() + 1 && self.lines()[at - 1].text().is_empty() {
+            at -= 1;
+        }
+        at
     }
 
     /// The document with `line` inserted before source line `at`, every other line byte for byte.
@@ -208,20 +222,6 @@ impl PageDocument {
 
         out
     }
-}
-
-/// `width` characters of indentation built from `unit`.
-///
-/// `unit` is never empty, so the loop terminates and the truncation only matters when `width` is not
-/// a multiple of the unit's own width, as with a heading marker's content column.
-/// The line a new property is inserted on: one past the last property the block states, or
-/// `fallback` when it states none — the first own line after the marker, where a first property
-/// belongs and before the first child.
-fn property_insertion_line(block: &BlockFacts, fallback: usize) -> usize {
-    block
-        .properties()
-        .last()
-        .map_or(fallback, |property| property.line() + 1)
 }
 
 /// The property lines of `block`, split into the ones before its first content line and the ones

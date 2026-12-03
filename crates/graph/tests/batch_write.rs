@@ -8,7 +8,7 @@
 //! binds the same revision, which a loop of inserts would have advanced once per block.
 
 use logseq_graph::document::EditError;
-use logseq_graph::domain::{BlockSelector, GraphMetadata};
+use logseq_graph::domain::{BlockSelector, GraphMetadata, PageCommit, PageOperation};
 use logseq_graph::engine::{Graph, MoveTarget, WriteError};
 
 mod support;
@@ -218,6 +218,61 @@ fn a_page_that_never_held_the_key_writes_it_in_the_blocks_own_place() {
         read_text(&graph, "pages/alpha.md"),
         "- first\n\t- child\n\t\t\tcollapsed:: true\n\t\t- grandchild\n\t- second child\n- last\n"
     );
+}
+
+#[test]
+fn a_planning_block_keeps_its_editable_text_after_folding_and_unfolding() {
+    const DEADLINE: &str = "DEADLINE: <2026-12-01 Tue>";
+    const SCHEDULED: &str = "SCHEDULED: <2026-11-30 Mon>";
+    let graph = TempGraph::new("collapse-planning");
+    let source = |title: &str, property: &str| {
+        format!("- DOING {title}\n  {DEADLINE}\n  {SCHEDULED}\n{property}  - Note\n")
+    };
+    graph.write("pages/alpha.md", source("Parent", ""));
+    let mut opened = graph.open();
+    let version = |graph: &mut Graph| {
+        graph
+            .page_snapshot("alpha")
+            .expect("read page snapshot")
+            .into_value()
+            .expect("page exists")
+            .version()
+            .clone()
+    };
+    let mut title = "Parent";
+
+    for (collapsed, next_title) in [(true, "Folded"), (false, "Unfolded")] {
+        let stale = version(&mut opened);
+        opened
+            .set_block_collapsed(&bound(&graph, "alpha", &[0]), collapsed)
+            .expect("write the folded state");
+        let operation = PageOperation::EditText {
+            block: vec![0],
+            text: format!("DOING {next_title}\n{DEADLINE}\n{SCHEDULED}"),
+        };
+        let property = format!("  collapsed:: {collapsed}\n");
+        let error = opened
+            .commit_page(&PageCommit::new("alpha", stale, vec![operation.clone()]))
+            .expect_err("folding changed the file version");
+        assert!(
+            matches!(error, WriteError::StaleVersion { .. }),
+            "{error:?}"
+        );
+        assert_eq!(
+            read_text(&graph, "pages/alpha.md"),
+            source(title, &property)
+        );
+
+        let fresh = version(&mut opened);
+        opened
+            .commit_page(&PageCommit::new("alpha", fresh, vec![operation]))
+            .expect("edit the title without touching planning or children");
+        assert_eq!(
+            read_text(&graph, "pages/alpha.md"),
+            source(next_title, &property)
+        );
+        title = next_title;
+    }
 }
 
 // --- insert_batch ----------------------------------------------------------
