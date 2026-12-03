@@ -322,6 +322,9 @@ impl PageDocument {
         for (index, line) in lines[..own_span.start()].iter().enumerate() {
             order.push(Piece::Line(index, line));
         }
+        if block.has_empty_marker_before_properties() {
+            order.push(Piece::Line(own_span.start(), &lines[own_span.start()]));
+        }
         for offset in &leading {
             let index = own_span.start() + offset;
             order.push(Piece::Line(index, &lines[index]));

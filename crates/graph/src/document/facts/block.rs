@@ -185,15 +185,25 @@ impl BlockFacts {
 
     fn content_lines(&self) -> impl Iterator<Item = &str> {
         let mut properties = self.properties.iter().peekable();
+        let structural_marker = self.has_empty_marker_before_properties();
         self.text
             .split('\n')
             .enumerate()
             .filter(move |(offset, _)| {
-                properties
-                    .next_if(|property| property.line() == self.text_start + offset)
-                    .is_none()
+                !(structural_marker && self.text_start + offset == self.own_span.start())
+                    && properties
+                        .next_if(|property| property.line() == self.text_start + offset)
+                        .is_none()
             })
             .map(|(_, line)| line)
+    }
+
+    pub(in crate::document) fn has_empty_marker_before_properties(&self) -> bool {
+        let start = self.own_span.start();
+        self.properties
+            .first()
+            .is_some_and(|property| property.line() == start + 1)
+            && (self.text_start > start || self.text.starts_with('\n'))
     }
 
     /// Property lines found in [`BlockFacts::text`], in source order, duplicates included.
@@ -206,7 +216,7 @@ impl BlockFacts {
     /// Source-line offsets within the own span that are not property lines.
     ///
     /// Edits use these positions to preserve properties. They include marker and boundary lines
-    /// omitted from the projected text. A marker line that states a property is excluded too.
+    /// omitted from the projected text, except for an empty marker before leading properties.
     pub(crate) fn editable_line_offsets(&self) -> Vec<usize> {
         let start = self.own_span.start();
         let properties: Vec<usize> = self
@@ -214,7 +224,7 @@ impl BlockFacts {
             .iter()
             .map(|property| property.line() - start)
             .collect();
-        (0..self.own_span.len())
+        (usize::from(self.has_empty_marker_before_properties())..self.own_span.len())
             .filter(|offset| !properties.contains(offset))
             .collect()
     }
