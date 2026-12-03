@@ -78,7 +78,7 @@ pub(in crate::index) fn page_tree(
 /// sorts the rows it kept with [`PageSummary::journal_date`], whose `YYYY-MM-DD` spelling sorts in
 /// time order by itself.
 const PAGE_SUMMARIES: &str = "\
-SELECT name, kind, journal_date, block_count, relative_path IS NOT NULL
+SELECT name, kind, journal_date, block_count, relative_path IS NOT NULL, revision
   FROM page_entities
  ORDER BY name_key";
 
@@ -96,6 +96,7 @@ pub(in crate::index) fn pages(conn: &Connection) -> Result<Vec<PageSummary>, Ind
             decode_page_kind(&row.get::<_, String>(1)?, "pages.kind")?,
             decode_journal_date(journal_date, "pages.journal_date")?,
             row.get(3)?,
+            row.get(5)?,
             row.get(4)?,
         ));
     }

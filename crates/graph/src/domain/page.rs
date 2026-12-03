@@ -143,6 +143,7 @@ pub struct PageSummary {
     kind: PageKind,
     journal_date: Option<JournalDate>,
     block_count: u32,
+    revision: u64,
     has_file: bool,
 }
 
@@ -152,6 +153,7 @@ impl PageSummary {
         kind: PageKind,
         journal_date: Option<JournalDate>,
         block_count: u32,
+        revision: u64,
         has_file: bool,
     ) -> Self {
         Self {
@@ -159,6 +161,7 @@ impl PageSummary {
             kind,
             journal_date,
             block_count,
+            revision,
             has_file,
         }
     }
@@ -191,6 +194,16 @@ impl PageSummary {
     /// Whether this page has a Markdown file rather than only being referenced.
     pub fn has_file(&self) -> bool {
         self.has_file
+    }
+}
+
+impl PageSummary {
+    /// The graph revision this page was last projected at.
+    ///
+    /// Two reads that answer the same value did not re-project the page in between, so facts
+    /// derived from its blocks can be reused. An edit to another page does not move it.
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 }
 
