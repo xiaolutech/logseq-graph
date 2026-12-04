@@ -144,7 +144,7 @@ Negative:
 
 This decision owns one question: given the stored rows and the freshly parsed blocks of one page,
 which row continues which block, and which ephemeral ids survive. The rule lives in
-`crates/graph/src/index/projection/identity.rs`; the projection layer owns everything else about
+`crates/graph/src/index/projection/alignment.rs`; the projection layer owns everything else about
 projecting a page, and both publication paths call this one function rather than keeping a copy of
 the rule.
 
