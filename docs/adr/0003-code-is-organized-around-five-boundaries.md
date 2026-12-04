@@ -92,3 +92,21 @@ organized inside them and corrects descriptions the code has outgrown.
 - **`index` owns its storage generations.** A rebuild projects into a shadow database and
   publishes it atomically (`index/storage.rs`); selecting, leasing and removing generations is
   `index` managing its own storage, as the 2026-11-01 amendment allows.
+
+## Amendment (2026-12-04, one module owns one responsibility)
+
+The layer boundaries above say which layer may do what. They do not say how much of a layer one file
+may hold, and that gap has a cost: `index/projection.rs` grew from 700 to 1,887 lines over six
+rounds of review fixes, each of which added a pass to the alignment rather than a file, until the
+identity rule and the projection of one page were the same module. Nothing failed — the functions
+were all short, and the tests were green — because no layer boundary was crossed.
+
+A module here owns one responsibility, and a rule that needs a page of its own to explain is a
+module of its own. The alignment is the worked example: it decides which old row continues which new
+block and nothing else, so it lives in `index/projection/identity.rs` with its own module
+documentation, and `index/projection.rs` projects one page and calls it. Both publication paths call
+that one function rather than keeping a copy of the rule.
+
+No lint enforces this. `clippy::too_many_lines` measures a function, not a module, and it would not
+have caught the case above; module cohesion is a review question, and this amendment is what a
+reviewer can point at.

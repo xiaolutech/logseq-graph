@@ -251,6 +251,10 @@ fn editable_top_level(
     )
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "one measurement script, read top to bottom"
+)]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {

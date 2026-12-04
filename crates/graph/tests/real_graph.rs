@@ -212,6 +212,10 @@ fn a_real_graph_discovers_round_trips_and_projects() {
 }
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one scenario, from a real graph to its rescan"
+)]
 fn a_real_graph_rescan_projects_only_what_changed() {
     let Some(root) = graph_root() else {
         println!("SKIP={GRAPH_ENV} is not set; real-graph verification skipped");

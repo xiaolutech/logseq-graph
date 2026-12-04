@@ -40,6 +40,10 @@ pub(super) struct Options {
 }
 
 /// Parse one JSON request object into a call, once, before any engine read.
+#[expect(
+    clippy::too_many_lines,
+    reason = "a flat dispatch over the protocol's request kinds"
+)]
 pub(super) fn parse_call(value: Value) -> Result<Call, RequestError> {
     let object = value.as_object().ok_or_else(|| {
         request_error(
