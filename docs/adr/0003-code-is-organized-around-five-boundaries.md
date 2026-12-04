@@ -102,10 +102,20 @@ identity rule and the projection of one page were the same module. Nothing faile
 were all short, and the tests were green — because no layer boundary was crossed.
 
 A module here owns one responsibility, and a rule that needs a page of its own to explain is a
-module of its own. The alignment is the worked example: it decides which old row continues which new
-block and nothing else, so it lives in `index/projection/identity.rs` with its own module
-documentation, and `index/projection.rs` projects one page and calls it. Both publication paths call
-that one function rather than keeping a copy of the rule.
+module of its own. The alignment is the worked example, and applying it once was not enough: the
+projection was 1,887 lines when the question was first asked, 1,242 after the alignment moved out,
+and it still held three jobs. It is now four modules, each with one:
+
+```text
+index/projection.rs      the index's page-replacement entry points, one transaction per page
+index/projection/page.rs      what one parse projects into rows (pure; no files, no SQLite)
+index/projection/write.rs     writing those rows, and the ids they keep (the only SQL writer here)
+index/projection/alignment.rs which old row continues which new block
+index/projection/incremental.rs the block-delta shortcut over the same write and alignment
+```
+
+Both publication paths call the same alignment function rather than keeping a copy of the rule, and
+neither keeps its own writer.
 
 No lint enforces this. `clippy::too_many_lines` measures a function, not a module, and it would not
 have caught the case above; module cohesion is a review question, and this amendment is what a
