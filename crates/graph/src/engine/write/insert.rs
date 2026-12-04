@@ -3,7 +3,7 @@ use super::moves::MoveTarget;
 use super::target::check_ephemeral_freshness;
 #[cfg(doc)]
 use crate::document::EditError;
-use crate::document::{BlockLocator, MoveTarget as DocumentMoveTarget, PageDocument};
+use crate::document::{BlockLocator, EditOutcome, MoveTarget as DocumentMoveTarget, PageDocument};
 #[cfg(doc)]
 use crate::domain::{page_name_key, ReadMeta};
 use crate::domain::{BlockSelector, PageMetadata, Read};
@@ -83,10 +83,12 @@ impl Graph {
         // Steps 3 and 4: the edit is applied to the bytes on disk and stays a pure transformation
         // until the file is replaced.
         let original = target.read_text()?;
-        let candidate = PageDocument::parse(&original).append_block(text)?;
+        let document = PageDocument::parse(&original);
+        let candidate = document.append_block(text)?;
+        let outcome = EditOutcome::appended(&document, candidate)?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&target, candidate)?;
+        let committed = self.commit_page_edit(&target, outcome)?;
 
         // The metadata comes from the projection rather than from the parsed document: the block
         // count is a fact about what was stored, and re-deriving it here would be a second opinion
@@ -191,13 +193,15 @@ impl Graph {
         // fail and the caller's target is still theirs to retry with.
         let original = file.read_text()?;
         check_ephemeral_freshness(file.name(), &original, anchor.page_fingerprint)?;
-        let (candidate, new_path) = PageDocument::parse(&original)
+        let document = PageDocument::parse(&original);
+        let (candidate, new_path) = document
             .insert_block_text(target.as_document_target(anchor.locator.as_locator()), text)?;
+        let outcome = EditOutcome::inserted(&document, candidate, &new_path)?;
 
         // Steps 5 to 7, and the answer read back from the projection, are the single-page
         // pipeline [`Self::commit_page_edit`] and [`Self::answer_selector`] share with the batch
         // insert and the page prepend.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
         let selector = self.answer_selector(file.name(), &new_path)?;
 
         Ok(Read::new(
@@ -287,13 +291,15 @@ impl Graph {
 
         // Step 4: every edit of the run, applied to the bytes this one read. All texts are
         // validated before the first line is inserted, so a refusal here leaves the file alone.
-        let (candidate, paths) = PageDocument::parse(&original).insert_blocks_text(
+        let document = PageDocument::parse(&original);
+        let (candidate, paths) = document.insert_blocks_text(
             target.as_document_target(anchor.locator.as_locator()),
             texts,
         )?;
+        let outcome = EditOutcome::inserted_many(&document, candidate, &paths)?;
 
         // Steps 5 to 7 run once for the whole run, and the answer is one selector per block.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
         let mut selectors = Vec::with_capacity(paths.len());
         for path in &paths {
             selectors.push(self.answer_selector(file.name(), path)?);
@@ -366,9 +372,10 @@ impl Graph {
                 .insert_block_text(DocumentMoveTarget::Before(BlockLocator::Path(&[0])), text)?
         };
 
+        let outcome = EditOutcome::inserted(&document, candidate, &new_path)?;
         // Steps 5 to 7, and the answer, are the pipeline [`Self::commit_page_edit`] and
         // [`Self::answer_selector`] share with the single insert and the batch.
-        let committed = self.commit_page_edit(&target, candidate)?;
+        let committed = self.commit_page_edit(&target, outcome)?;
         let selector = self.answer_selector(target.name(), &new_path)?;
 
         Ok(Read::new(

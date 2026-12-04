@@ -86,14 +86,14 @@ impl Graph {
         check_ephemeral_freshness(file.name(), &original, target.page_fingerprint())?;
         check_ephemeral_freshness(file.name(), &original, end.page_fingerprint())?;
         let document = PageDocument::parse(&original);
-        let candidate = if first == last {
-            document.remove_block_text(target.locator())?
+        let outcome = if first == last {
+            document.remove_block_with_lineage(target.locator())?
         } else {
-            document.remove_block_range_text(target.locator(), end.locator())?
+            document.remove_block_range_with_lineage(target.locator(), end.locator())?
         };
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
 
         // The metadata comes from the projection, like the append's: the block count is a fact about
         // what was stored, and a page reduced to its preamble is a page with zero blocks, not a

@@ -10,8 +10,8 @@ mod facts;
 mod line;
 mod parser;
 
+pub(crate) use edit::{BlockLineage, EditOutcome, COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 pub use edit::{BlockLocator, EditError, MoveTarget};
-pub(crate) use edit::{COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 pub(crate) use facts::normalized_property_key;
 pub(crate) use facts::RenameDocument;
 pub use facts::{

@@ -1,7 +1,7 @@
 use super::{
     baseline, insert_block, is_unique_violation, mint_ephemeral_id, parse_ephemeral,
-    reuse_by_content, write_block_facts, write_properties, write_timestamps, IndexError, PageWrite,
-    ProjectedBlock, StoredIdentity, PAGE_PROPERTY_INSERTS,
+    reuse_by_content, reuse_by_lineage, write_block_facts, write_properties, write_timestamps,
+    IndexError, PageWrite, ProjectedBlock, StoredIdentity, PAGE_PROPERTY_INSERTS,
 };
 use crate::domain::{BlockMarker, EphemeralId};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -100,7 +100,10 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
         return Ok(false);
     };
 
-    let changed = hash != write.baseline.content_hash();
+    // Identical blocks can move without changing one source byte. Only an identity lineage may use
+    // the unchanged-content fast path; any other explicit mapping must reach the full replacement.
+    let changed = hash != write.baseline.content_hash()
+        || write.lineage.is_some_and(|lineage| !lineage.is_identity());
     if changed {
         let mut stmt = tx.prepare_cached(
             "SELECT id, preorder, parent_id, depth, sibling_index, marker_kind, heading_level,
@@ -139,8 +142,9 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
             .iter()
             .map(|stored| (stored.id, stored.preorder))
             .collect();
-        let reusable = reuse_by_content(
-            old.iter().map(|stored| StoredIdentity {
+        let identities = old
+            .iter()
+            .map(|stored| StoredIdentity {
                 preorder: stored.preorder,
                 parent: stored.parent_id.and_then(|id| position.get(&id).copied()),
                 kind: stored.marker.clone(),
@@ -148,9 +152,12 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
                 text: stored.text.clone(),
                 durable: stored.durable.clone(),
                 ephemeral: stored.ephemeral.clone(),
-            }),
-            write.page.blocks(),
-        );
+            })
+            .collect::<Vec<_>>();
+        let reusable = match write.lineage {
+            Some(lineage) => reuse_by_lineage(&identities, write.page.blocks(), lineage)?,
+            None => reuse_by_content(identities, write.page.blocks()),
+        };
         // The delta keeps an id only on the row that already holds it. An id the reuse rule hands to
         // a block aligned with another row (a block that moved) is the full replacement's to assign,
         // so both paths answer the same ids for the same edit.
@@ -436,12 +443,12 @@ mod tests {
             page: &page,
             baseline,
             revision,
+            lineage: None,
         };
         let delta = write(&tx, &input).expect("delta");
         assert_eq!(delta, expected_delta, "{source}");
         if !delta {
-            super::super::write_prepared_page(&tx, path, "Test", None, &page, baseline, revision)
-                .expect("fallback");
+            super::super::write_prepared_page(&tx, &input).expect("fallback");
         }
         tx.commit().expect("commit");
         full.replace_page_with_rules(path, "Test", None, &doc, baseline, &rules)

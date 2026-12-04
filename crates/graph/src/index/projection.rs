@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 
 use rusqlite::TransactionBehavior;
 
-use crate::document::{PageDocument, PropertyRules};
+use crate::document::{BlockLineage, PageDocument, PropertyRules};
 use crate::domain::{GraphMetadata, JournalDate};
 
 mod alignment;
@@ -37,14 +37,24 @@ pub(crate) use alignment::{reuse_by_content, StoredIdentity};
 pub(crate) use page::{ProjectedBlock, ProjectedPage};
 pub(crate) use write::{
     insert_block, is_unique_violation, marker_kind, mint_ephemeral_id, parse_ephemeral,
-    write_block_facts, write_prepared_page, write_properties, write_timestamps, PageWrite,
-    PAGE_PROPERTY_INSERTS,
+    reuse_by_lineage, write_block_facts, write_prepared_page, write_properties, write_timestamps,
+    PageWrite, PAGE_PROPERTY_INSERTS,
 };
 
 use super::baseline::FileBaseline;
 use super::{advance_revision, baseline, IndexError, MAX_BLOCK_DEPTH};
 
 mod incremental;
+
+/// One internally edited page and the continuity its operation proved.
+pub(crate) struct PageUpdate<'a> {
+    pub(crate) path: &'a Path,
+    pub(crate) fallback: &'a str,
+    pub(crate) date: Option<JournalDate>,
+    pub(crate) document: &'a PageDocument,
+    pub(crate) baseline: FileBaseline,
+    pub(crate) lineage: Option<&'a BlockLineage>,
+}
 
 impl super::Index {
     /// Replace every derived row of `name` with the page parsed into `document`.
@@ -135,15 +145,17 @@ impl super::Index {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
         for (relative_path, name, journal_date, document, baseline) in pages {
-            write_prepared_page(
-                &tx,
-                relative_path,
-                name,
-                *journal_date,
-                &ProjectedPage::project(document, rules)?,
-                *baseline,
-                metadata.revision(),
-            )?;
+            let page = ProjectedPage::project(document, rules)?;
+            let write = PageWrite {
+                path: relative_path,
+                fallback: name,
+                date: *journal_date,
+                page: &page,
+                baseline: *baseline,
+                revision: metadata.revision(),
+                lineage: None,
+            };
+            write_prepared_page(&tx, &write)?;
         }
         tx.commit()?;
         Ok(metadata)
@@ -180,19 +192,12 @@ impl super::Index {
                 page: &page,
                 baseline: *baseline,
                 revision: metadata.revision(),
+                lineage: None,
             };
             if initial_signature.is_none() && incremental::write(&tx, &write)? {
                 continue;
             }
-            write_prepared_page(
-                &tx,
-                path,
-                fallback,
-                *date,
-                &page,
-                *baseline,
-                metadata.revision(),
-            )?;
+            write_prepared_page(&tx, &write)?;
         }
         if let Some(signature) = initial_signature {
             tx.execute(
@@ -218,28 +223,34 @@ impl super::Index {
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
-        write_prepared_page(
-            &tx,
-            relative_path,
-            name,
-            journal_date,
-            &ProjectedPage::project(document, rules)?,
+        let page = ProjectedPage::project(document, rules)?;
+        let write = PageWrite {
+            path: relative_path,
+            fallback: name,
+            date: journal_date,
+            page: &page,
             baseline,
-            metadata.revision(),
-        )?;
+            revision: metadata.revision(),
+            lineage: None,
+        };
+        write_prepared_page(&tx, &write)?;
         tx.commit()?;
         Ok(metadata)
     }
 
     pub(crate) fn update_page_with_rules(
         &mut self,
-        path: &Path,
-        fallback: &str,
-        date: Option<JournalDate>,
-        document: &PageDocument,
-        baseline: FileBaseline,
+        update: PageUpdate<'_>,
         rules: &PropertyRules,
     ) -> Result<GraphMetadata, IndexError> {
+        let PageUpdate {
+            path,
+            fallback,
+            date,
+            document,
+            baseline,
+            lineage,
+        } = update;
         let page = ProjectedPage::project(document, rules)?;
         let tx = self
             .conn
@@ -252,9 +263,10 @@ impl super::Index {
             page: &page,
             baseline,
             revision: metadata.revision(),
+            lineage,
         };
         if !incremental::write(&tx, &write)? {
-            write_prepared_page(&tx, path, fallback, date, &page, baseline, write.revision)?;
+            write_prepared_page(&tx, &write)?;
         }
         tx.commit()?;
         Ok(metadata)

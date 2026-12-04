@@ -12,6 +12,12 @@ ADR-0012). Every re-projection therefore has to decide which new block continues
 two readings of one page and nothing else: no edit history, no diff log, and no identity in the file
 for the 98.8% of blocks that state none.
 
+That is the evidence available to an external re-projection. An internal write has stronger evidence:
+the operation itself says which block it moved, inserted, removed, or changed. The 2026-12-04
+amendment carries that knowledge as explicit block lineage through single-page writes and composes
+it across a versioned batch. External edits still have only two readings and retain the conservative
+alignment below.
+
 Getting that decision right keeps a caller's held id valid. Getting it wrong is worse than an
 expiry: the id still exists, so a read through it answers a block and a write through it edits that
 block. If that block is not the one the caller read, the caller's text lands on a different block and
@@ -41,9 +47,20 @@ Alternatives considered and rejected:
 
 ## Decision
 
-- **Alignment is decided in ordered passes, and every pass is a partial bijection.** An old block
-  pairs with at most one new block, a new block inherits at most one old id, and a pair made by one
-  pass is never revised by a later one. The order runs from the strongest evidence to the weakest.
+- **An internal write carries explicit lineage.** The document edit returns its candidate bytes and
+  a partial bijection from old to new preorder positions. Append, insert, property and task edits,
+  removal, same-page move, and every positional batch operation construct that mapping; a batch
+  composes it operation by operation. Publication reuses an ephemeral id only when lineage connects
+  the rows and the block's own text is unchanged. A marker-only edit may therefore retain its id,
+  while a text edit still rotates the target's id. Invalid lineage is an error, never a reason to
+  fall back to position or text guessing. If the bytes re-read after the write differ from the
+  candidate, another writer has invalidated that evidence and publication uses external alignment
+  instead. Cross-page moves, renames, and scans currently carry no cross-page lineage and use the
+  same conservative external rule.
+- **External alignment is decided in ordered passes, and every pass is a partial bijection.** An old
+  block pairs with at most one new block, a new block inherits at most one old id, and a pair made by
+  one pass is never revised by a later one. The order runs from the strongest evidence to the
+  weakest.
 - **(a) A stated `id::` anchors its block.** An `id::` occurring exactly once on each side pairs its
   old and new block even when the text changed, because the file states the two are one block and the
   projection is not entitled to overrule a file. An `id::` duplicated on either side (an externally
@@ -82,9 +99,10 @@ Alternatives considered and rejected:
   - *Partial bijection.* If `(u1, v1)` and `(u2, v2)` are aligned pairs, then `u1 = u2` exactly when
     `v1 = v2`: no id is split across blocks and no block collects two ids, so the live ids of a page
     stay unique.
-  - *Content exactness.* An ephemeral pair always agrees on marker kind and own text. An id may
-    follow its block to a new position but never to different content, so a stale id can never edit
-    text the caller did not see.
+  - *Content exactness.* Every ephemeral pair agrees on own text. External pairs also agree on
+    marker kind; explicit internal lineage can additionally prove a marker-only edit. An id may
+    follow its block to a new position or across that marker change, but never to different text, so
+    a stale id cannot edit text the caller did not see.
   - *No resurrection.* A minted id comes from the random source, is never derived from a position,
     and is never reissued once its row is gone. An expired id stays expired, so a value a caller
     holds cannot return naming a block it never read.
@@ -115,31 +133,32 @@ Alternatives considered and rejected:
 Positive:
 
 - An ephemeral id never silently changes which block it names. The four edits above expire only the
-  ids the tree cannot distinguish, and a write through an expired id is refused instead of landing
-  on a neighbour.
-- An id survives more than an edit to its own text: where its subtree or its key is unique, it
-  follows the block across a move or a reorder, across inserts and deletions above or below it, and
-  across an edit elsewhere in the page that leaves one pair of sibling lists as it was. A run of
-  identical siblings bounded by no unique anchor is one unit: editing a neighbour of the run expires
-  the run too, because nothing inside it says which member is which.
-- The unchanged-page fast path is untouched. Equal content fingerprints mean one parser over one
-  text, so ids are reused by preorder and alignment does not run at all; this decision governs only
-  a page whose bytes changed.
-- Both publication paths must answer the same ids for one edit, because both run this alignment. The
-  incremental path may fall back to full replacement when its structural shortcut does not fit; it
-  must not fall back to a second, weaker rule.
+  ids the tree cannot distinguish during external alignment, and a write through an expired id is
+  refused instead of landing on a neighbour. Explicit internal lineage can distinguish those edits
+  and preserve the correct survivors, including identical blocks and marker-only changes.
+- An externally aligned id survives more than an edit to its own text: where its subtree or its key
+  is unique, it follows the block across a move or a reorder, across inserts and deletions above or
+  below it, and across an edit elsewhere in the page that leaves one pair of sibling lists as it was.
+  A run of identical siblings bounded by no unique anchor is one unit: editing a neighbour of the run
+  expires the run too, because nothing inside the two readings says which member is which.
+- Equal content fingerprints with identity lineage retain the preorder fast path. A non-identity
+  internal lineage may exist even when identical blocks leave every byte unchanged; that case takes
+  full publication so their ids follow the operation rather than their positions.
+- Both publication paths consume the same identity evidence. The incremental path may fall back to
+  full replacement when its structural shortcut does not fit; it must not fall back to a second,
+  weaker rule or produce different ids.
 
 Negative:
 
-- An id of an ambiguous repeat expires, so a caller holding ids across an edit it did not make must
-  re-read. That is the deliberate price of never aliasing, and it now falls only on blocks that are
-  genuinely indistinguishable.
-- Alignment needs a second reading of the page — subtree keys and their counts on both sides, beyond
-  one `(marker, text)` bucket. It is one pass per changed page inside the transaction that already
-  parses and writes that page: a comparison per block, not a second scan of the graph.
-- A subtree that both moved and changed text anchors nothing and mints, and a reading occurring twice
-  on one side anchors nothing either. An outliner that duplicates and then edits sees more expiries
-  than one that only edits; those are the cases where no rule can know.
+- An id of an ambiguous external repeat expires, so a caller holding ids across an edit it did not
+  make must re-read. That is the deliberate price of never aliasing without operation evidence.
+- Internal lineage adds candidate parsing, mapping construction and validation to the write path.
+  External alignment needs a second reading of the page — subtree keys and their counts on both
+  sides, beyond one `(marker, text)` bucket. These are passes over a page already being parsed and
+  written, not another graph scan.
+- An external subtree that both moved and changed text anchors nothing and mints, and a reading
+  occurring twice on one side anchors nothing either. An outliner that duplicates and then edits
+  externally sees more expiries than one that only edits; those are the cases where no rule can know.
 - An id is a handle on a *block*, not on its subtree. A block whose own text is unchanged keeps its
   id even when its children change, so an operation that acts on the subtree (delete, move with
   children) must read that subtree again first; the id says which block, not which children.
@@ -149,18 +168,17 @@ Negative:
 ## Boundary
 
 This decision owns one question: given the stored rows and the freshly parsed blocks of one page,
-which row continues which block, and which ephemeral ids survive. The rule lives in
-`crates/graph/src/index/projection/alignment.rs`; the projection layer owns everything else about
-projecting a page, and both publication paths call this one function rather than keeping a copy of
-the rule.
+which row continues which block, and which ephemeral ids survive. Internal operations construct the
+evidence in `crates/graph/src/document/edit/lineage.rs`; external alignment lives in
+`crates/graph/src/index/projection/alignment.rs`. Shared reuse logic in the projection writer lets
+both publication paths consume either evidence without keeping separate identity rules.
 
-It deliberately does not decide whether a caller may write at all. The library already refuses a
-write whose page moved on since the index was built (`WriteError::StaleVersion`), but that compares
-the index with the disk; a caller that read before a re-projection and writes after it finds both
-current and passes. Closing that needs a precondition on the write itself — the block hash or page
-version the caller's decision depended on — and the honest owner of that precondition is this
-library's write path, where the lock and the byte write already are, not each application that
-calls it. It is not implemented yet, so no consumer may assume it; a caller that acts on a whole
+It deliberately does not decide whether a caller may write at all. `commit_page` already has a
+caller-supplied whole-page `base_version` precondition, and an ephemeral-selector write checks the
+projected source fingerprint under the write lock. Durable single-block writes have no
+`expected_block_hash` parameter, and the write API has no uniform caller-supplied page precondition.
+Adding block-level compare-and-swap or unifying those preconditions is a separate library and RPC
+contract change, not something this identity amendment implies. A caller that acts on a whole
 subtree must still read that subtree again, because an id names a block and not its children.
 
 Out of scope entirely: merging two divergent versions of a page (ADR-0010 leaves that to the sync

@@ -1,10 +1,10 @@
 //! Which old block row continues which new block, and which ids that decision carries.
 //!
-//! A page's Markdown is the authority and its rows are derived, so a re-projection has to decide
-//! correspondence from two readings of one page. That decision is made here and only here: the
-//! projection layer hands in the stored rows and the freshly parsed blocks and asks for the ids the
-//! new blocks keep. Both publication paths call this one function, so a full replacement and an
-//! incremental delta cannot answer different ids for the same edit.
+//! A page's Markdown is the authority and its rows are derived, so an external re-projection has to
+//! decide correspondence from two readings of one page. That decision is made here and only here:
+//! the projection layer hands in the stored rows and the freshly parsed blocks and asks for the ids
+//! the new blocks keep. Internal writes instead carry explicit lineage; both kinds of evidence are
+//! shared by full replacement and incremental publication so they cannot answer different ids.
 //!
 //! The rule is ordered passes over one bijection — a stated `id::`, then a uniquely reading subtree,
 //! then the siblings of two paired parents — and it abstains rather than guesses wherever two old

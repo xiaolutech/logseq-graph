@@ -6,7 +6,7 @@ use rusqlite::TransactionBehavior;
 
 use crate::domain::JournalDate;
 
-use super::projection::{write_prepared_page, ProjectedPage};
+use super::projection::{write_prepared_page, PageWrite, ProjectedPage};
 use super::{advance_revision, baseline, FileBaseline, Index, IndexError};
 
 #[derive(Debug)]
@@ -118,15 +118,16 @@ impl Index {
         for page in pages {
             if let Some(projection) = &page.projection {
                 let metadata = advance_revision(&tx)?;
-                write_prepared_page(
-                    &tx,
-                    &page.path,
-                    &page.name,
-                    page.date,
-                    projection,
-                    page.baseline,
-                    metadata.revision(),
-                )?;
+                let write = PageWrite {
+                    path: &page.path,
+                    fallback: &page.name,
+                    date: page.date,
+                    page: projection,
+                    baseline: page.baseline,
+                    revision: metadata.revision(),
+                    lineage: None,
+                };
+                write_prepared_page(&tx, &write)?;
             } else {
                 baseline::write(&tx, &page.path, page.baseline)?;
             }

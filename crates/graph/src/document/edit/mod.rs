@@ -51,6 +51,7 @@ mod append;
 mod error;
 mod indent;
 mod insert;
+mod lineage;
 mod locator;
 mod marker;
 mod property;
@@ -62,6 +63,7 @@ mod text;
 mod verify;
 
 pub use error::EditError;
+pub(crate) use lineage::{BlockLineage, EditOutcome};
 pub use locator::{BlockLocator, MoveTarget};
 
 #[cfg(test)]
