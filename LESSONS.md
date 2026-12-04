@@ -46,6 +46,24 @@ and that is when it stops being a lesson and starts being a rule:
   (`SELECT name, block_count FROM pages ORDER BY block_count DESC`) and report the largest one too.
 - Seen 1x (2026-10-30).
 
+**A difference a parser cannot see needs an artifact to catch it; a hand-typed expectation only repeats the belief.**
+- Why: a property line was placed at its block's content column by repeating the document's
+  indentation unit once per character. On a tab page a depth-one block's column is three characters,
+  so `id::` came out as `\t\t\t` instead of `\t  ` — two levels below the block that owns it. Every
+  guard that crossed the writer agreed with the bug: the document edit re-parses its own output, the
+  engine projects it, the corpus parity replays the official parser, and none of them can fail,
+  because `\t  ` and `\t\t\t` are the same three characters wide and mldoc 1.5.7 answers identical
+  block, property and byte spans for either. The tests that could have failed had typed the same
+  wrong bytes into their expectation.
+- Evidence: `a_property_line_we_add_is_spelled_like_the_real_page_already_spells_them` writes to
+  `fixtures/document/predecessor-fixture-parser.md`, a page copied unmodified from a real graph, and
+  compares the added line with the `id::` line the same block already states;
+  `a_real_graph_keeps_the_property_spelling_its_pages_use` repeats that over up to 40 pages of the
+  graph named by `LOGSEQ_GRAPH_REAL`. Both fail on the previous writer (`left "\t\t\t"`, `right
+  "\t  "`); the real-graph run checked 40 pages of a live graph with none refused and none damaged.
+  The writer now states `\t  `, which is the spelling Logseq writes.
+- Seen 1× (2026-12-04).
+
 ## Promoted` naming where the rule now lives.
 
 Three sightings on one day count as one. Keep the line under `## Promoted` instead of deleting it:
