@@ -1,2 +1,13 @@
 # WriteError::PartialMove is 136 bytes with the Windows PathBuf layout.
 large-error-threshold = 137
+
+# A function longer than this is usually several functions that share a scope, and it is the shape a
+# module takes when it grows by accretion: each fix adds a pass to the one function that already
+# knows the most. 200 is where the tree sat when the lint was turned on, so it refuses growth from
+# here rather than demanding a rewrite of the four functions that are legitimately long (two test
+# helpers, two command dispatches).
+#
+# What it does not catch: a *file* that becomes two responsibilities while every function in it stays
+# short. No rustc or clippy lint measures a module, because module size is a design decision rather
+# than a property of a function; ADR-0003's amendment records the rule that covers it.
+too-many-lines-threshold = 200

@@ -137,7 +137,25 @@ Negative:
 - An id is a handle on a *block*, not on its subtree. A block whose own text is unchanged keeps its
   id even when its children change, so an operation that acts on the subtree (delete, move with
   children) must read that subtree again first; the id says which block, not which children.
-- This closes the projection's half of the stale-client problem only. A client that read before a
-  re-projection and writes after it still passes "index fingerprint equals disk fingerprint", because
-  both are current by then. That gap closes on the application side — a write request carries
-  `expected_block_hash` and optionally a page etag — and that change lives outside this library.
+- This closes the projection's half of the stale-client problem only; see the boundary below for the
+  half it does not close.
+
+## Boundary
+
+This decision owns one question: given the stored rows and the freshly parsed blocks of one page,
+which row continues which block, and which ephemeral ids survive. The rule lives in
+`crates/graph/src/index/projection/identity.rs`; the projection layer owns everything else about
+projecting a page, and both publication paths call this one function rather than keeping a copy of
+the rule.
+
+It deliberately does not decide whether a caller may write at all. The library already refuses a
+write whose page moved on since the index was built (`WriteError::StaleVersion`), but that compares
+the index with the disk; a caller that read before a re-projection and writes after it finds both
+current and passes. Closing that needs a precondition on the write itself — the block hash or page
+version the caller's decision depended on — and the honest owner of that precondition is this
+library's write path, where the lock and the byte write already are, not each application that
+calls it. It is not implemented yet, so no consumer may assume it; a caller that acts on a whole
+subtree must still read that subtree again, because an id names a block and not its children.
+
+Out of scope entirely: merging two divergent versions of a page (ADR-0010 leaves that to the sync
+layer), and the choice of which blocks an application writes.

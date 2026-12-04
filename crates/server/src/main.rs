@@ -244,8 +244,11 @@ fn resolve_graph_root(invocation: &Invocation) -> Result<PathBuf, Failure> {
         Failure::Runtime(format!("graph not found: {} ({error})", named.display()))
     })
 }
-
 /// Run one command and render its answer.
+#[expect(
+    clippy::too_many_lines,
+    reason = "one command dispatch, one arm per command"
+)]
 fn execute(
     graph: &mut Graph,
     invocation: &Invocation,

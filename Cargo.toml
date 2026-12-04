@@ -8,6 +8,7 @@ missing_docs = "warn"
 missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]
+too_many_lines = "warn"
 dbg_macro = "warn"
 todo = "warn"
 unimplemented = "warn"

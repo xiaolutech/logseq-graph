@@ -708,3 +708,63 @@ fn reordering_children_keeps_their_parents_id() {
     assert_eq!(id_of(&after, "First"), id_of(&before, "First"));
     assert_eq!(id_of(&after, "Second"), id_of(&before, "Second"));
 }
+
+/// SAFETY: demoting two same-text headings in place hands neither one the other's id.
+///
+/// The pair reads `Notes` at two levels, and after the edit it still reads `Notes` at two levels —
+/// one level lower. The old level-2 heading and the new level-2 heading are the same reading at
+/// different positions, and under a whole-list demotion either block could be the one that stayed
+/// level 2. Pairing them by level would hand the second heading's id to the first.
+#[test]
+fn demoting_same_text_headings_in_place_hands_no_heading_id_across() {
+    let graph = TempGraph::new("ephemeral-alignment-demote-headings");
+    graph.write("pages/Studio.md", "# Notes\n## Notes\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 2);
+
+    rewrite(&graph, "pages/Studio.md", "## Notes\n### Notes\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_ne!(
+        after[0].ephemeral, before[1].ephemeral,
+        "the second heading's id must not come to name the first"
+    );
+    assert_ne!(
+        after[1].ephemeral, before[0].ephemeral,
+        "the first heading's id must not come to name the second"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: a heading's level change does not expire the identical bullets beside it.
+///
+/// The heading states unique text, so it is the only block that text can name and it keeps its id.
+/// The two bullets below it read alike and none of them changed, so they keep theirs as well: a
+/// level change is a change to one block's own reading, not to its neighbours'.
+#[test]
+fn changing_a_headings_level_leaves_its_sibling_bullets_alone() {
+    let graph = TempGraph::new("ephemeral-alignment-heading-level-bullets");
+    graph.write("pages/Studio.md", "# Plan\n- a\n- a\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 3);
+    let (heading, first_bullet, second_bullet) =
+        (id_at(&before, 0), id_at(&before, 1), id_at(&before, 2));
+
+    rewrite(&graph, "pages/Studio.md", "## Plan\n- a\n- a\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(id_at(&after, 0), heading, "the heading kept its id");
+    assert_eq!(
+        id_at(&after, 1),
+        first_bullet,
+        "the first bullet kept its id"
+    );
+    assert_eq!(
+        id_at(&after, 2),
+        second_bullet,
+        "the second bullet kept its id"
+    );
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
