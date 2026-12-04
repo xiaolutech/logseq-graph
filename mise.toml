@@ -7,7 +7,7 @@
 rust = "1.100.1"
 # Git hook runner: replaced the hand-written .githooks/ scripts. Run `prek install` after any
 # change to prek.toml, and `prek install --force` after upgrading this version.
-prek = "0.5.11"
+prek = "0.6.0"
 # Spelling checker, used by the pre-commit hook and `just check`.
 typos = "1.53.0"
 # The scripts under scripts/ are plain stdlib Python. Pinned so the hooks and `just check`
