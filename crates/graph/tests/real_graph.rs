@@ -3,11 +3,12 @@
 //! The tests run only when `LOGSEQ_GRAPH_REAL` names a graph root. Without that variable they print
 //! `SKIP=` and pass, so CI and any machine without a checked-out graph still run the suite.
 //!
-//! The graph named by the variable is reference data and is only read. The first test discovers,
-//! reads, and projects it into a temporary index. The second test copies the source directories into
-//! a temporary sandbox and changes only the copy, because the scan under test deletes and renames
-//! files and must never do that to the reference graph. Both temporary directories are removed when
-//! the tests end, so a run cannot leave state behind or reuse an index from an earlier run.
+//! The graph named by the variable is reference data and is only read. The first test
+//! discovers, reads, and projects it into a temporary index. The other two copy the source
+//! directories into a temporary sandbox and change only the copy: the scan under test deletes and
+//! renames files, and the spelling test adds a property line, so neither may touch the reference
+//! graph. Both temporary directories are removed when the tests end, so a run cannot leave state
+//! behind or reuse an index from an earlier run.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use logseq_graph::document::{PageDocument, PageFacts};
-use logseq_graph::domain::PageKind;
+use logseq_graph::domain::{BlockId, BlockSelector, PageKind};
 use logseq_graph::engine::{Freshness, Graph, OpenOptions};
 use logseq_graph::source::{GraphSource, PageFile};
 
@@ -780,6 +781,156 @@ struct Copied {
 /// A real graph also holds assets and screenshots that are not part of the graph model and can be
 /// hundreds of megabytes, so only `pages/`, `journals/`, and `logseq/` move. Those are exactly the
 /// directories discovery and configuration read, which makes the copy a faithful graph root.
+/// How many of the graph's pages the spelling test writes to before it has enough evidence.
+const SPELLING_SAMPLE: usize = 40;
+
+#[test]
+fn a_real_graph_keeps_the_property_spelling_its_pages_use() {
+    let Some(root) = graph_root() else {
+        println!("SKIP={GRAPH_ENV} is not set; real-graph verification skipped");
+        return;
+    };
+
+    // The write below lands in this copy; the graph named by the environment is reference data.
+    let sandbox = TempGraph::new("real-graph-spelling");
+    copy_graph(&root, &sandbox.graph_root());
+    let mut graph = Graph::open(sandbox.options()).expect("project the copied graph");
+
+    // A page's own `id::` line is the only oracle for the spelling of a property line: the bytes
+    // are three characters wide with three tabs and with a tab plus two spaces, and the official
+    // parser answers the same block and property for both. So the comparison here is against the
+    // indentation the page already used, read off the file rather than composed by any rule.
+    let mut pages: Vec<PathBuf> = Vec::new();
+    collect_markdown_files(&sandbox.graph_root(), &mut pages);
+    pages.sort();
+    let mut checked = 0;
+    let mut refused = 0;
+    let mut damaged = 0;
+    for path in pages {
+        if checked == SPELLING_SAMPLE {
+            break;
+        }
+        // `logseq/` holds backups and settings, not the pages the graph projects.
+        let relative = path.strip_prefix(sandbox.graph_root()).unwrap_or(&path);
+        if relative.starts_with("logseq") {
+            continue;
+        }
+        let Ok(before) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let Some((spelled, id, line)) = stated_id_indent(&before) else {
+            continue;
+        };
+        // A page that predates this rule can still state `\t\t\tid::`; the writer converges it to
+        // the block's own spelling rather than copying the damage, so those pages are counted and
+        // not compared. Every page that already follows the convention is.
+        if block_lead(&before, line).map(|lead| format!("{lead}  ")) != Some(spelled.clone()) {
+            damaged += 1;
+            continue;
+        }
+        let selector = BlockSelector::Durable(id);
+        match graph.upsert_block_property(&selector, "spelling", "probe") {
+            Ok(_) => {}
+            Err(error) => {
+                // A duplicated id, an id on a page property, or a block the projection does not
+                // hold: named as a refusal, not silently counted as agreement.
+                println!("REFUSED {}: {error}", relative.display());
+                refused += 1;
+                continue;
+            }
+        }
+        let after = fs::read_to_string(&path).expect("read the written page");
+        let added = line_indent(&after, "spelling:: probe").unwrap_or_else(|| {
+            panic!(
+                "the property write left no `spelling:: probe` line in {}",
+                relative.display()
+            )
+        });
+        assert_eq!(
+            added,
+            spelled,
+            "{}: the added property line must copy the spelling the page already used",
+            relative.display()
+        );
+        checked += 1;
+    }
+    println!("REAL_GRAPH spelling pages={checked} refused={refused} damaged={damaged}");
+    assert!(
+        checked > 0,
+        "no page of {} was checked, so the run produced no evidence",
+        root.display()
+    );
+}
+
+/// The leading whitespace of the first `id::` line in `text`, with the id it states.
+fn stated_id_indent(text: &str) -> Option<(String, BlockId, usize)> {
+    for (index, line) in text.lines().enumerate() {
+        let trimmed = line.trim_start();
+        let Some((head, rest)) = trimmed.split_once(' ') else {
+            continue;
+        };
+        if !head.eq_ignore_ascii_case("id::") {
+            continue;
+        }
+        let Ok(id) = BlockId::parse(rest.trim()) else {
+            continue;
+        };
+        let indent = line[..line.len() - trimmed.len()].to_owned();
+        return Some((indent, id, index));
+    }
+    None
+}
+
+/// The leading whitespace of the marker line that owns the property line at `property_line`.
+fn block_lead(text: &str, property_line: usize) -> Option<&str> {
+    let mut lead = None;
+    for (index, line) in text.lines().enumerate() {
+        if index >= property_line {
+            break;
+        }
+        let trimmed = line.trim_start();
+        let marker = trimmed.starts_with("- ")
+            || trimmed == "-"
+            || trimmed.starts_with("* ")
+            || trimmed.starts_with("+ ")
+            || trimmed.starts_with('#');
+        if marker {
+            lead = Some(&line[..line.len() - trimmed.len()]);
+        } else if trimmed.is_empty() {
+            lead = None;
+        }
+    }
+    lead
+}
+
+/// The leading whitespace of the first line whose trimmed text is `content`.
+fn line_indent(text: &str, content: &str) -> Option<String> {
+    text.lines()
+        .find(|line| line.trim_start() == content)
+        .map(|line| line[..line.len() - line.trim_start().len()].to_owned())
+}
+
+/// Every Markdown file under `root`, following directories.
+fn collect_markdown_files(root: &Path, into: &mut Vec<PathBuf>) {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => panic!("read {}: {error}", root.display()),
+    };
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|error| panic!("read {}: {error}", root.display()));
+        let path = entry.path();
+        let metadata = entry
+            .metadata()
+            .unwrap_or_else(|error| panic!("stat {}: {error}", path.display()));
+        if metadata.is_dir() {
+            collect_markdown_files(&path, into);
+        } else if path.extension().is_some_and(|extension| extension == "md") {
+            into.push(path);
+        }
+    }
+}
+
 fn copy_graph(root: &Path, destination: &Path) -> Copied {
     let mut copied = Copied { files: 0, bytes: 0 };
     for directory in ["pages", "journals", "logseq"] {

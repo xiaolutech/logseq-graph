@@ -16,7 +16,7 @@ use logseq_graph::source::WriteLock;
 
 mod support;
 
-use support::{selector_at, TempGraph};
+use support::{document_fixture, selector_at, TempGraph};
 
 /// The durable id the identified fixture block states.
 const ID: &str = "01234567-89ab-cdef-0123-456789abcdef";
@@ -367,6 +367,51 @@ fn an_appended_property_line_follows_the_block_content_column() {
 \t- sibling
 - top
 "
+    );
+}
+
+/// A page copied unmodified from a real Logseq graph, so its lines are the spelling Logseq writes:
+/// a tab-indented child states its properties as `\t  id:: …`.
+const REAL_PAGE: &str = document_fixture!("predecessor-fixture-parser.md");
+
+/// The leading whitespace of the line that states `marker`, in `text`.
+fn indent_of_line(text: &str, marker: &str) -> String {
+    let line = text
+        .lines()
+        .find(|line| line.trim_start().starts_with(marker))
+        .unwrap_or_else(|| panic!("no line states {marker:?}"));
+    line[..line.len() - line.trim_start().len()].to_owned()
+}
+
+#[test]
+fn a_property_line_we_add_is_spelled_like_the_real_page_already_spells_them() {
+    // The oracle for this test is the page, not a string typed here: the fixture is a copy of a
+    // page Logseq wrote, and that block already states `id::` and `collapsed::`. A width- or
+    // parse-based check cannot stand in for it — `\t  id:: …` and `\t\t\tid:: …` are both three
+    // characters wide, and the official parser answers the same block and property for either — so
+    // the only thing that tells the two apart is the spelling Logseq itself used on the page.
+    let fixture = TempGraph::new("property-real-page");
+    fixture.write("pages/real.md", REAL_PAGE);
+    let mut graph = fixture.open();
+    let before = read_text(&fixture, "pages/real.md");
+    let spelled = indent_of_line(&before, "id:: ");
+
+    // The block that states `id::` is the second child of the first root block, at preorder 2.
+    let selector = selector_at(&mut graph, "real", 2);
+    graph
+        .upsert_block_property(&selector, "status", "done")
+        .expect("upsert a new key");
+
+    let after = read_text(&fixture, "pages/real.md");
+    assert_eq!(
+        indent_of_line(&after, "status:: "),
+        spelled,
+        "the new line must copy the block's own spelling, not reach the same column another way"
+    );
+    assert_eq!(
+        after.replace(&format!("{spelled}status:: done\n"), ""),
+        before,
+        "the write adds that one line and changes nothing else"
     );
 }
 
