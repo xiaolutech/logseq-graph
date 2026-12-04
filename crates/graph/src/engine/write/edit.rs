@@ -189,7 +189,7 @@ impl Graph {
         let outcome = EditOutcome::unchanged(&document, candidate)?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, outcome)?;
+        let committed = self.commit_page_edit(&file, &original, outcome)?;
 
         // The answer is the row the replacement just committed, not the block this call parsed: the
         // preorder, depth, text, and selector are facts about what was stored, and re-deriving them
@@ -328,7 +328,7 @@ impl Graph {
         }
         let outcome = EditOutcome::unchanged(&document, candidate)?;
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, outcome)?;
+        let committed = self.commit_page_edit(&file, &original, outcome)?;
 
         // The answer is the row the replacement just committed, read by the position resolved before
         // the edit, exactly as `update_block` reads its answer back. Its selector is whatever the row

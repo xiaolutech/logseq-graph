@@ -144,7 +144,7 @@ impl Graph {
         )?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, outcome)?;
+        let committed = self.commit_page_edit(&file, &original, outcome)?;
 
         // The metadata comes from the projection, like the append's and the remove's: a move keeps
         // every block, so `block_count` is the same number as before, and it is read from what was

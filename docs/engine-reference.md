@@ -227,9 +227,11 @@ matches refuses as a stale page instead of editing a neighbour (ADR-0012). Singl
 writes carry an explicit old-to-new block lineage into both incremental and full publication, and a
 batch composes one lineage per operation. Surviving blocks keep their ids when their own text is
 unchanged, including across marker-only edits and moves of identical blocks; editing a block's text
-still rotates its id. If the re-read bytes differ from the candidate, that evidence is discarded and
-conservative external alignment applies instead. Cross-page moves, page renames and scans do not yet
-carry a cross-page identity handoff, so they retain conservative alignment (ADR-0019).
+still rotates its id. Lineage is used only when the stored baseline matches the edit's starting
+bytes and the re-read bytes match its candidate. An unindexed external edit invalidates the first
+condition, and a racing writer invalidates the second; either discards the lineage and applies
+conservative external alignment instead. Cross-page moves, page renames and scans do not yet carry
+a cross-page identity handoff, so they retain conservative alignment (ADR-0019).
 `insert_block`, `insert_batch`, and `prepend_block_in_page` answer the block or blocks they created
 instead of the page, so a caller can keep editing what it just inserted without another read. The two property writes set
 or remove one `key:: value` line of a block, and treat `id::` as an ordinary key: assigning one is
