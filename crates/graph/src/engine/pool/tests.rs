@@ -1,8 +1,9 @@
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use super::*;
 use crate::domain::{JournalDate, QueryContext, QueryOutcome};
@@ -14,14 +15,15 @@ struct Sandbox(PathBuf);
 
 impl Sandbox {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "graph-read-pool-{}-{}",
-            std::process::id(),
-            SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos()
-        ));
+        // The serial, not a timestamp: `SystemTime::now` reports the same nanosecond to threads
+        // that ask within one tick of the clock, so two of this module's tests could be handed one
+        // directory and delete each other's index mid-run. Every other test sandbox in this crate
+        // is named the same way, for the same reason.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("graph-read-pool-{}-{serial}", std::process::id()));
+        let _ = fs::remove_dir_all(&path);
         fs::create_dir_all(path.join("pages")).expect("pages");
         fs::write(
             path.join("pages/alpha.md"),

@@ -469,8 +469,9 @@ mod tests {
     use super::*;
     use std::fs;
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::mpsc;
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::time::{Duration, SystemTime};
 
     use crate::engine::OpenOptions;
 
@@ -478,14 +479,15 @@ mod tests {
 
     impl Sandbox {
         fn new() -> Self {
+            // A serial, not a timestamp: `SystemTime::now` repeats across threads within one clock
+            // tick, and two of this module's tests sharing a directory delete each other's index.
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let serial = NEXT.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
-                "graph-prepared-scan-{}-{}",
-                std::process::id(),
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .expect("clock")
-                    .as_nanos()
+                "graph-prepared-scan-{}-{serial}",
+                std::process::id()
             ));
+            let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(path.join("pages")).expect("pages");
             fs::create_dir_all(path.join("logseq")).expect("config directory");
             fs::write(path.join("pages/alpha.md"), "- original\n").expect("page");
