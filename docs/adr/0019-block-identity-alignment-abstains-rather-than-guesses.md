@@ -49,8 +49,9 @@ Alternatives considered and rejected:
   projection is not entitled to overrule a file. An `id::` duplicated on either side (an externally
   copied subtree) pairs nothing: the file no longer says which is the original.
 - **(b) An identical unique subtree anchors its root and every descendant.** A subtree that reads
-  identically on both sides — marker, own text, structure, children in order, and stated ids — and
-  occurs exactly once on each side pairs as a whole. This is the pass that carries an id across a
+  identically on both sides — marker, heading level, own text, structure, children in order, and
+  stated ids — and occurs exactly once on each side, counted with heading levels left out, pairs as
+  a whole. This is the pass that carries an id across a
   move or a reordering, because the subtree's own bytes are the evidence that it is the same
   subtree; the page's order is not evidence.
 - **(c) Two paired parents align their children among themselves, and only among themselves.** A key
@@ -60,11 +61,14 @@ Alternatives considered and rejected:
   by new position — relative order is the only evidence that survives a reorder, so crossing anchors
   are dropped rather than put in some order. An anchor whose own reading repeats among the siblings
   is unique only through its children, and children that moved between two same-text blocks do not
-  say which of them moved, so such an anchor that crosses any other anchors nothing. A heading whose
-  level alone changed is still paired, but only when its kind and text occur once among the
-  parent's children on each side and its paired children agree. A run of children
-  between two anchors pairs positionally only when the old run and the new run read identically key
-  for key; a run differing in any key pairs nothing.
+  say which of them moved, so such an anchor that crosses any other anchors nothing. Uniqueness is
+  counted with the heading level left out: a level changes in place as easily as a block moves, so
+  `# Notes`, `## Notes` → `## Notes`, `# Notes` is a swap or a level exchange and the file cannot
+  say which. Same-text headings are therefore twins whatever their levels, and a heading whose level
+  alone changed is paired by its unchanged text. A run of children between two pairs is paired
+  positionally only when the old run and the new run read identically key for key, levels
+  included, and every key in it occurs the same number of times in every gap on both sides: in
+  `a`, `Plan`, `a` → `a`, `Plan` the remaining `a` could be either old one.
 - **(d) Everything else abstains.** A block that states no `id::` and that no pass paired mints a
   fresh random id. There is no fallback to first-with-first, no similarity threshold, and no
   stripping from the ends of a gap; a gap is not evidence of anything.

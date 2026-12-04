@@ -14,7 +14,7 @@
 //! Everything below is a private detail of that rule except [`reuse_by_content`], the entry point,
 //! and [`StoredIdentity`], the shape the projection layer fills in.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::domain::EphemeralId;
 
@@ -40,10 +40,12 @@ pub(crate) struct StoredIdentity {
 
 /// What an alignment compares between one stored block and one fresh one.
 ///
-/// The kind, the heading level and the text are the block's own. The level belongs to the key because
-/// two same-text headings of different levels are distinguishable, and a key without it pairs them by
-/// position once they swap; a level change alone is recovered by [`relevelled`], only where the text
-/// leaves no other candidate. The last element is the evidence its children already carry: for each
+/// The kind, the heading level and the text are the block's own. The level does not make a block
+/// unique: a level changes in place as easily as a block moves, so `# Notes` and `## Notes` that
+/// exchanged levels read exactly like two that exchanged places, and the file cannot say which
+/// happened. Anchors are therefore counted by [`blind`] keys, which leave the level out, and two
+/// same-text headings are twins whatever their levels. The level only stops a run of twins from
+/// being paired by position when the levels in it changed. The last element is the evidence its children already carry: for each
 /// child an earlier pass matched, the stored position that child was matched with, sorted. Two blocks
 /// that read alike but whose matched children are different children are therefore not the same
 /// block, which is what stops a parent from keeping its id while its children moved out and another
@@ -156,33 +158,6 @@ pub(crate) fn reuse_by_content<'a>(
         let stored_kids = sibling_keys(&rows, &stored_children, &paired_stored, stored_parent);
         let fresh_kids = fresh_sibling_keys(&fresh, &fresh_children, &paired_fresh, fresh_parent);
         let mut found = align_siblings(&stored_kids, &fresh_kids);
-        let stored_readings = readings(
-            stored_children
-                .get(&stored_parent)
-                .into_iter()
-                .flatten()
-                .filter_map(|preorder| rows.get(preorder))
-                .map(|row| (row.kind.as_str(), row.text.as_str())),
-        );
-        let fresh_readings = readings(
-            fresh_children
-                .get(&fresh_parent)
-                .into_iter()
-                .flatten()
-                .filter_map(|preorder| fresh.get(preorder))
-                .map(|block| (marker_kind(block.marker).0, block.text.as_str())),
-        );
-        let relevelled = relevelled(
-            &stored_kids,
-            &fresh_kids,
-            &found,
-            &stored_readings,
-            &fresh_readings,
-        );
-        found.extend(relevelled);
-        // The runs are filled last, once every pair the passes above trust is known: a pair found
-        // after the first alignment (a heading whose level changed) is a boundary too, and the
-        // siblings it separates must still be able to keep their ids.
         let runs = fill_identical_runs(&stored_kids, &fresh_kids, &found);
         found.extend(runs);
         for (stored_preorder, fresh_preorder) in found {
@@ -341,53 +316,67 @@ fn durable_pairs(
 /// together with the interned numbers of its children, so two subtrees are one story exactly when
 /// they read the same all the way down. Uniqueness is therefore exact rather than a 64-bit guess,
 /// which is what it has to be: a collision here would be a silent alias.
+///
+/// Uniqueness is decided on level-blind stories and the match must then be exact, levels included.
+/// A story that counted levels would tell `# Notes` from `## Notes` and pair each by its level, which
+/// hands one heading's id to the other when the two exchanged levels in place; a match that ignored
+/// levels would walk two subtrees positionally even where their headings exchanged levels inside.
 fn subtree_pairs(
     rows: &HashMap<u32, StoredIdentity>,
     stored_children: &HashMap<Option<u32>, Vec<u32>>,
     fresh: &HashMap<u32, &ProjectedBlock>,
     fresh_children: &HashMap<Option<u32>, Vec<u32>>,
 ) -> Vec<(u32, u32)> {
-    let mut interner: HashMap<Story, u32> = HashMap::new();
-    let stored_story = story_ids(
-        rows.keys().copied(),
-        stored_children,
-        |preorder| {
+    let stored_key = |levels: bool| {
+        move |preorder: u32| {
             rows.get(&preorder).map(|row| {
                 (
                     row.kind.clone(),
-                    row.level,
+                    row.level.filter(|_| levels),
                     row.text.clone(),
                     row.durable.clone(),
                 )
             })
-        },
+        }
+    };
+    let fresh_key = |levels: bool| {
+        move |preorder: u32| {
+            fresh.get(&preorder).map(|block| {
+                let (kind, level) = marker_kind(block.marker);
+                (
+                    kind.to_owned(),
+                    level.filter(|_| levels),
+                    block.text.clone(),
+                    block.durable_id.as_ref().map(ToString::to_string),
+                )
+            })
+        }
+    };
+    let mut interner: HashMap<Story, u32> = HashMap::new();
+    let stored_story = story_ids(
+        rows.keys().copied(),
+        stored_children,
+        stored_key(false),
         &mut interner,
     );
     let fresh_story = story_ids(
         fresh.keys().copied(),
         fresh_children,
-        |preorder| {
-            fresh.get(&preorder).map(|block| {
-                let (kind, level) = marker_kind(block.marker);
-                (
-                    kind.to_owned(),
-                    level,
-                    block.text.clone(),
-                    block.durable_id.as_ref().map(ToString::to_string),
-                )
-            })
-        },
+        fresh_key(false),
         &mut interner,
     );
-
-    // A page whose levels changed somewhere cannot be aligned by level alone, and a subtree anchor is
-    // the strongest form of that: `# Notes` and `## Notes` demoted one level make the old `## Notes`
-    // story equal to the fresh one at the *other* position. Where any level moved, only a block whose
-    // text is unique on both sides may be anchored, because no other block could be it.
-    let levels_changed = page_levels(rows.values().map(|row| row.level))
-        != page_levels(fresh.values().map(|block| marker_kind(block.marker).1));
-    let stored_texts = text_counts(rows.values().map(|row| row.text.as_str()));
-    let fresh_texts = text_counts(fresh.values().map(|block| block.text.as_str()));
+    let stored_exact = story_ids(
+        rows.keys().copied(),
+        stored_children,
+        stored_key(true),
+        &mut interner,
+    );
+    let fresh_exact = story_ids(
+        fresh.keys().copied(),
+        fresh_children,
+        fresh_key(true),
+        &mut interner,
+    );
 
     let stored_counts = story_counts(&stored_story);
     let fresh_counts = story_counts(&fresh_story);
@@ -408,16 +397,9 @@ fn subtree_pairs(
             continue;
         }
         if let Some(fresh_preorder) = fresh_by_story.get(story) {
-            let row = rows.get(&preorder);
-            let block = fresh.get(fresh_preorder);
-            if levels_changed {
-                let unique = row.is_some_and(|row| stored_texts.get(row.text.as_str()) == Some(&1))
-                    && block.is_some_and(|block| fresh_texts.get(block.text.as_str()) == Some(&1));
-                if !unique {
-                    continue;
-                }
+            if stored_exact.get(&preorder) == fresh_exact.get(fresh_preorder) {
+                pairs.push((preorder, *fresh_preorder));
             }
-            pairs.push((preorder, *fresh_preorder));
         }
     }
     pairs
@@ -463,20 +445,6 @@ fn story_ids(
         stories.insert(preorder, story);
     }
     stories
-}
-
-/// The distinct levels a page states.
-fn page_levels(levels: impl IntoIterator<Item = Option<u8>>) -> HashSet<Option<u8>> {
-    levels.into_iter().collect()
-}
-
-/// How often each own text occurs on one side.
-fn text_counts<'a>(texts: impl IntoIterator<Item = &'a str>) -> HashMap<&'a str, usize> {
-    let mut counts = HashMap::new();
-    for text in texts {
-        *counts.entry(text).or_default() += 1;
-    }
-    counts
 }
 
 /// How often each story occurs on one side.
@@ -556,18 +524,18 @@ fn fresh_child_evidence(
 /// result is 1-1 by construction: an anchor is unique on both sides, and the runs between anchors are
 /// paired positionally only when they read identically, so no entry is taken twice.
 fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32, u32)> {
-    let mut stored_counts: HashMap<&OwnKey, usize> = HashMap::new();
+    let mut stored_counts: HashMap<BlindKey<'_>, usize> = HashMap::new();
     for (_, key) in stored {
-        *stored_counts.entry(key).or_default() += 1;
+        *stored_counts.entry(blind(key)).or_default() += 1;
     }
-    let mut fresh_counts: HashMap<&OwnKey, usize> = HashMap::new();
+    let mut fresh_counts: HashMap<BlindKey<'_>, usize> = HashMap::new();
     for (_, key) in fresh {
-        *fresh_counts.entry(key).or_default() += 1;
+        *fresh_counts.entry(blind(key)).or_default() += 1;
     }
-    let mut stored_unique: HashMap<&OwnKey, usize> = HashMap::new();
+    let mut stored_unique: HashMap<BlindKey<'_>, usize> = HashMap::new();
     for (index, (_, key)) in stored.iter().enumerate() {
-        if stored_counts[key] == 1 {
-            stored_unique.insert(key, index);
+        if stored_counts[&blind(key)] == 1 {
+            stored_unique.insert(blind(key), index);
         }
     }
 
@@ -575,10 +543,10 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
     // for it on either side, so pairing it cannot take an id that belongs to a different block.
     let mut anchors: Vec<(usize, usize)> = Vec::new();
     for (fresh_index, (_, key)) in fresh.iter().enumerate() {
-        if fresh_counts[key] != 1 {
+        if fresh_counts[&blind(key)] != 1 {
             continue;
         }
-        if let Some(stored_index) = stored_unique.get(key) {
+        if let Some(stored_index) = stored_unique.get(&blind(key)) {
             anchors.push((*stored_index, fresh_index));
         }
     }
@@ -608,21 +576,6 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
         })
         .copied()
         .collect();
-    // A list whose levels changed cannot say which heading moved which way: demoting `# Notes` and
-    // `## Notes` one level leaves a `## Notes` that could be either of them, and pairing by level
-    // would hand the second one's id to the first. Where the levels differ at all, an anchor is kept
-    // only when its neighbours read the same on both sides — the one arrangement that rules the
-    // permutation out.
-    let anchors: Vec<(usize, usize)> = if level_set(stored) == level_set(fresh) {
-        anchors
-    } else {
-        anchors
-            .into_iter()
-            .filter(|&(stored_index, fresh_index)| {
-                neighbours(stored, stored_index) == neighbours(fresh, fresh_index)
-            })
-            .collect()
-    };
     longest_increasing(&anchors)
         .into_iter()
         .map(|(stored_index, fresh_index)| (stored[stored_index].0, fresh[fresh_index].0))
@@ -635,6 +588,11 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
 /// old and new runs read identically, key for key, every block in it is where it was and keeps its
 /// id — including a run of twins, which no unique key could anchor. A run that differs anywhere pairs
 /// nothing: the difference is exactly what makes its members indistinguishable.
+///
+/// A run that reads the same is still not enough when its keys repeat across the boundaries: in
+/// `a`, `Plan`, `a` → `a`, `Plan`, the `a` before `Plan` could be the old first one or the old second
+/// one moved past `Plan` while the first was deleted. A key is paired positionally only where the
+/// count of it in every gap between boundaries is the same on both sides.
 fn fill_identical_runs(
     stored: &[(u32, OwnKey)],
     fresh: &[(u32, OwnKey)],
@@ -657,12 +615,29 @@ fn fill_identical_runs(
     boundaries.sort_unstable();
     boundaries.push((stored.len(), fresh.len()));
 
+    let mut stored_gaps: HashMap<&OwnKey, Vec<usize>> = HashMap::new();
+    let mut fresh_gaps: HashMap<&OwnKey, Vec<usize>> = HashMap::new();
+    let mut start = (0usize, 0usize);
+    for (gap, (stored_end, fresh_end)) in boundaries.iter().enumerate() {
+        for (_, key) in stored.get(start.0..*stored_end).into_iter().flatten() {
+            stored_gaps.entry(key).or_default().push(gap);
+        }
+        for (_, key) in fresh.get(start.1..*fresh_end).into_iter().flatten() {
+            fresh_gaps.entry(key).or_default().push(gap);
+        }
+        start = (stored_end + 1, fresh_end + 1);
+    }
+    let settled = |key: &OwnKey| stored_gaps.get(key) == fresh_gaps.get(key);
+
     let mut pairs = Vec::new();
     let mut start = (0usize, 0usize);
     for (stored_end, fresh_end) in boundaries {
         let run = stored_end.saturating_sub(start.0);
         let same_run = run == fresh_end.saturating_sub(start.1)
-            && (0..run).all(|offset| stored[start.0 + offset].1 == fresh[start.1 + offset].1);
+            && (0..run).all(|offset| {
+                let key = &stored[start.0 + offset].1;
+                key == &fresh[start.1 + offset].1 && settled(key)
+            });
         if same_run {
             for offset in 0..run {
                 pairs.push((stored[start.0 + offset].0, fresh[start.1 + offset].0));
@@ -675,76 +650,20 @@ fn fill_identical_runs(
     pairs
 }
 
-/// A key without its evidence: what the block itself reads.
-/// The distinct levels a sibling list states, so a list whose levels changed as a whole is visible.
-///
-/// Distinct levels, not their counts: adding a block to a list adds an entry without changing which
-/// levels the list states, and a guard that fired on every insert would expire ids it has no reason
-/// to touch.
-fn level_set(keys: &[(u32, OwnKey)]) -> HashSet<Option<u8>> {
-    keys.iter().map(|(_, key)| key.1).collect()
-}
+/// One block's own reading without its level: the marker that opened it and its own text.
+type Reading<'a> = (&'a str, &'a str);
 
-/// One block's own reading: the marker that opened it, its heading level, and its own text.
-type Reading<'a> = (&'a str, Option<u8>, &'a str);
-
-/// What stands immediately before and after one entry, as the alignment reads a block.
-fn neighbours(keys: &[(u32, OwnKey)], index: usize) -> (Option<Reading<'_>>, Option<Reading<'_>>) {
-    let before = index.checked_sub(1).and_then(|index| keys.get(index));
-    let after = keys.get(index + 1);
-    (
-        before.map(|(_, key)| own_reading(key)),
-        after.map(|(_, key)| own_reading(key)),
-    )
-}
-
+/// What the block itself reads, level aside.
 fn own_reading(key: &OwnKey) -> Reading<'_> {
-    (key.0.as_str(), key.1, key.2.as_str())
+    (key.0.as_str(), key.2.as_str())
 }
 
-/// How often each `(kind, text)` reading occurs among one parent's children, paired or not.
-fn readings<'a>(
-    children: impl Iterator<Item = (&'a str, &'a str)>,
-) -> HashMap<(&'a str, &'a str), usize> {
-    let mut counts = HashMap::new();
-    for reading in children {
-        *counts.entry(reading).or_default() += 1;
-    }
-    counts
-}
+/// A key without its heading level: the kind, the text, and the matched-children evidence.
+type BlindKey<'a> = (&'a str, &'a str, &'a [u32]);
 
-/// The children whose heading level alone changed, paired after [`align_siblings`] left them.
-///
-/// The `#` count is formatting, so a heading that only changed level is still the block that was
-/// read. A level-blind match is safe only where it cannot pick between distinguishable blocks: the
-/// kind and text must occur exactly once among *all* children of the parent on each side, the
-/// matched children's evidence must agree, and the level must differ — a same-level pair the
-/// alignment refused (a crossing anchor) stays refused.
-fn relevelled(
-    stored: &[(u32, OwnKey)],
-    fresh: &[(u32, OwnKey)],
-    taken: &[(u32, u32)],
-    stored_readings: &HashMap<(&str, &str), usize>,
-    fresh_readings: &HashMap<(&str, &str), usize>,
-) -> Vec<(u32, u32)> {
-    let unique = |key: &OwnKey| {
-        let reading = (key.0.as_str(), key.2.as_str());
-        stored_readings.get(&reading) == Some(&1) && fresh_readings.get(&reading) == Some(&1)
-    };
-    let fresh_by_reading: HashMap<(&str, &str), &(u32, OwnKey)> = fresh
-        .iter()
-        .filter(|(preorder, key)| unique(key) && !taken.iter().any(|pair| pair.1 == *preorder))
-        .map(|entry| ((entry.1 .0.as_str(), entry.1 .2.as_str()), entry))
-        .collect();
-    stored
-        .iter()
-        .filter(|(preorder, key)| unique(key) && !taken.iter().any(|pair| pair.0 == *preorder))
-        .filter_map(|(preorder, key)| {
-            let (fresh_preorder, fresh_key) =
-                fresh_by_reading.get(&(key.0.as_str(), key.2.as_str()))?;
-            (fresh_key.1 != key.1 && fresh_key.3 == key.3).then_some((*preorder, *fresh_preorder))
-        })
-        .collect()
+/// The key an anchor must be unique by. See [`OwnKey`] for why the level is not part of it.
+fn blind(key: &OwnKey) -> BlindKey<'_> {
+    (key.0.as_str(), key.2.as_str(), key.3.as_slice())
 }
 
 /// One longest subsequence of `pairs` whose second element strictly increases.

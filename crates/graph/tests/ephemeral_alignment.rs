@@ -609,12 +609,12 @@ fn a_parent_whose_matched_child_changed_place_mints() {
     assert_surviving_ids_kept_their_text(&before, &after);
 }
 
-/// SAFETY and LIVENESS: two same-text headings of different levels that swap places.
+/// SAFETY: two same-text headings of different levels that swap places.
 ///
-/// `# Notes` and `## Notes` read the same apart from their `#` count, and that count is what tells
-/// them apart. Each id follows its own heading; neither may land on the other.
+/// `## Notes` then `# Notes` is also what exchanging the two levels in place produces, so the file
+/// cannot say which block is which. Neither id may land on the other heading; both may expire.
 #[test]
-fn swapped_headings_of_different_levels_keep_their_own_ids() {
+fn swapped_headings_of_different_levels_hand_no_id_across() {
     let graph = TempGraph::new("ephemeral-alignment-heading-levels");
     graph.write("pages/Studio.md", "# Notes\n## Notes\n");
     let mut opened = graph.open();
@@ -624,16 +624,103 @@ fn swapped_headings_of_different_levels_keep_their_own_ids() {
     rewrite(&graph, "pages/Studio.md", "## Notes\n# Notes\n");
     let after = reproject(&mut opened, "Studio");
 
+    assert!(
+        ids(&before).is_disjoint(&ids(&after)),
+        "a move and a level exchange read the same, so no heading id survives"
+    );
+}
+
+/// SAFETY: two same-text headings that exchange levels without moving.
+#[test]
+fn exchanging_same_text_heading_levels_in_place_hands_no_id_across() {
+    let graph = TempGraph::new("ephemeral-alignment-heading-exchange");
+    graph.write("pages/Studio.md", "# Notes\n## Notes\n- other\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+
+    rewrite(&graph, "pages/Studio.md", "## Notes\n# Notes\n- other\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_ne!(id_at(&after, 0), id_at(&before, 1));
+    assert_ne!(id_at(&after, 1), id_at(&before, 0));
+    assert_eq!(id_of(&after, "other"), id_of(&before, "other"));
+}
+
+/// SAFETY: a relevelled heading that moved is no boundary for twins whose sides changed.
+///
+/// `- a`, `# Plan`, `- a` → `- a`, `## Plan` is the first `a` kept or the second moved up while the
+/// first was deleted; the survivor must not inherit the first one's id on the strength of position.
+#[test]
+fn a_moved_relevelled_heading_hands_no_twin_id_across() {
+    let graph = TempGraph::new("ephemeral-alignment-relevel-boundary");
+    graph.write("pages/Studio.md", "- a\n# Plan\n- a\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 3);
+
+    rewrite(&graph, "pages/Studio.md", "- a\n## Plan\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_ne!(id_at(&after, 0), id_at(&before, 0));
+    assert_ne!(id_at(&after, 0), id_at(&before, 2));
+    assert_eq!(id_of(&after, "Plan"), id_of(&before, "Plan"));
+}
+
+/// SAFETY and LIVENESS: an unrelated demotion leaves swapped same-text subtrees their own ids.
+#[test]
+fn an_unrelated_demotion_leaves_swapped_subtrees_their_own_ids() {
+    let graph = TempGraph::new("ephemeral-alignment-unrelated-demotion");
+    graph.write(
+        "pages/Studio.md",
+        "- Notes\n  - Alpha\n- Notes\n  - Beta\n- Reference\n  - Alpha\n  - Beta\n# Plan\n",
+    );
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 8);
+
+    rewrite(
+        &graph,
+        "pages/Studio.md",
+        "- Notes\n  - Beta\n- Notes\n  - Alpha\n- Reference\n  - Alpha\n  - Beta\n## Plan\n",
+    );
+    let after = reproject(&mut opened, "Studio");
+
     assert_eq!(
-        id_at(&after, 1),
+        id_at(&after, 2),
         id_at(&before, 0),
-        "the `#` heading keeps its id at its new place"
+        "Notes(Alpha) follows Alpha"
     );
     assert_eq!(
         id_at(&after, 0),
-        id_at(&before, 1),
-        "the `##` heading keeps its id at its new place"
+        id_at(&before, 2),
+        "Notes(Beta) follows Beta"
     );
+    assert_eq!(id_of(&after, "Plan"), id_of(&before, "Plan"));
+    assert_surviving_ids_kept_their_text(&before, &after);
+}
+
+/// LIVENESS: inserting the first heading beside an unchanged bullet leaves the bullet its id.
+#[test]
+fn inserting_a_first_heading_leaves_an_unchanged_sibling_its_id() {
+    let graph = TempGraph::new("ephemeral-alignment-first-heading");
+    graph.write(
+        "pages/Studio.md",
+        "- Group A\n  - Topic\n- Group B\n  - Topic\n",
+    );
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    let topic = id_at(&before, 1);
+
+    rewrite(
+        &graph,
+        "pages/Studio.md",
+        "- Group A\n  # Plan\n  - Topic\n- Group B\n  - Topic\n",
+    );
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(after[2].text, "Topic");
+    assert_eq!(id_at(&after, 2), topic);
+    assert_eq!(id_at(&after, 4), id_at(&before, 3));
 }
 
 /// LIVENESS: a heading whose level alone changed is still the block that was read.
