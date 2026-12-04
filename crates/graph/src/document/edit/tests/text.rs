@@ -127,7 +127,7 @@ fn set_text_reaches_a_tab_indented_block_with_tabs() {
         &format!("- parent\n\t- child\n\t  id:: {ID_A}\n"),
         ID_A,
         "one\ntwo",
-        &format!("- parent\n\t- one\n\t\t\ttwo\n\t  id:: {ID_A}\n"),
+        &format!("- parent\n\t- one\n\t  two\n\t  id:: {ID_A}\n"),
     );
 }
 

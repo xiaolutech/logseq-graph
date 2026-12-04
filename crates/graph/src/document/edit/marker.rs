@@ -91,7 +91,6 @@ impl PageDocument {
         // `update_block_text` reads it, so a trimmed marker line gets its own narrower column
         // instead of the width the untrimmed marker would have had.
         let new_column = marker_content_start(&first_rendered).unwrap_or(first_rendered.len());
-        let unit = self.indent_unit();
         let marker_ending = lines[own_span.start()]
             .ending()
             .unwrap_or_else(|| self.line_ending(own_span.start()));
@@ -101,7 +100,7 @@ impl PageDocument {
                 let text = if index == own_span.start() {
                     first_rendered.clone()
                 } else {
-                    reindent(lines[index].text(), old_column, new_column, &unit)
+                    reindent(lines[index].text(), old_column, new_column)
                 };
                 PastedLine {
                     text,

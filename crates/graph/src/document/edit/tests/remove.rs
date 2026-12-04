@@ -194,12 +194,12 @@ fn a_target_with_continuation_lines_takes_them_along() {
 
 #[test]
 fn a_tab_indented_block_keeps_tab_indentation_when_its_text_grows() {
-    // The continuation column is filled from the document's own unit, so a tab-indented page
-    // gains tabs instead of turning into a file that mixes tabs and spaces.
+    // The block keeps its tab and the marker's width is padded with spaces, so the continuation
+    // and the preserved `id::` line sit at the block's content column instead of two levels deeper.
     assert_update(
         &format!("- parent\n\t- child\n\t  id:: {ID_A}\n"),
         ID_A,
         "one\ntwo",
-        &format!("- parent\n\t- one\n\t\t\ttwo\n\t\t\tid:: {ID_A}\n"),
+        &format!("- parent\n\t- one\n\t  two\n\t  id:: {ID_A}\n"),
     );
 }

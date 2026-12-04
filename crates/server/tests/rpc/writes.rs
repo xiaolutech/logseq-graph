@@ -429,7 +429,7 @@ fn update_block_rewrites_the_block_and_preserves_identity_matches_logseq_Editor_
     );
     assert_eq!(
         sandbox.read("pages/Bravo.md"),
-        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- edited by RPC\n\t\t\tid:: 01234567-89AB-CDEF-0123-456789ABCDEF\n"
+        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- edited by RPC\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n"
     );
 }
 
@@ -538,7 +538,7 @@ fn upsert_block_property_writes_the_property_line_matches_logseq_Editor_upsertBl
     );
     assert_eq!(
         sandbox.read("pages/Bravo.md"),
-        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n\t\t\tstatus:: done by RPC\n"
+        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n\t  status:: done by RPC\n"
     );
 }
 
@@ -596,7 +596,7 @@ fn set_block_collapsed_writes_the_fold_property_matches_logseq_Editor_setBlockCo
     );
     assert_eq!(
         sandbox.read("pages/Bravo.md"),
-        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n\t\t\tcollapsed:: true\n"
+        b"- bravo sees [[alpha]]\n- bravo tagged #project\n\t- stable block\n\t  id:: 01234567-89AB-CDEF-0123-456789ABCDEF\n\t  collapsed:: true\n"
     );
 
     let unfolded = server

@@ -156,8 +156,8 @@ fn collapsed_true_writes_the_property_line() {
 
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t\tcollapsed:: true\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
-        "the property line aligns to the block's content column, counted in the document's own tab unit"
+        "- first\n  collapsed:: true\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
+        "the property line aligns to the block's content column: its own indentation, then spaces across the marker's width"
     );
 }
 
@@ -198,7 +198,7 @@ fn the_folded_state_survives_an_update_of_the_block_text() {
 
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first, edited\n\t\tcollapsed:: true\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
+        "- first, edited\n  collapsed:: true\n\t- child\n\t\t- grandchild\n\t- second child\n- last\n",
         "update_block preserves collapsed:: the way it preserves id::"
     );
 }
@@ -216,7 +216,7 @@ fn a_page_that_never_held_the_key_writes_it_in_the_blocks_own_place() {
 
     assert_eq!(
         read_text(&graph, "pages/alpha.md"),
-        "- first\n\t- child\n\t\t\tcollapsed:: true\n\t\t- grandchild\n\t- second child\n- last\n"
+        "- first\n\t- child\n\t  collapsed:: true\n\t\t- grandchild\n\t- second child\n- last\n"
     );
 }
 

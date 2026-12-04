@@ -288,11 +288,13 @@ fn a_property_line_can_end_a_page_with_or_without_a_final_newline() {
 }
 
 #[test]
-fn a_tab_indented_block_is_realigned_with_the_documents_own_unit() {
+fn a_tab_indented_block_keeps_its_tab_and_pads_the_wider_marker() {
+    // The block's own tab stays; the two extra characters the heading marker adds are spaces, so
+    // the line still sits at the block's content column without gaining two indent levels.
     assert_marker(
         &format!("- parent\n\t- child\n\t  more\n\t  id:: {ID_A}\n"),
         1,
         BlockMarker::Heading { level: 2 },
-        &format!("- parent\n\t## child\n\t\t\t\tmore\n\t\t\t\tid:: {ID_A}\n"),
+        &format!("- parent\n\t## child\n\t   more\n\t   id:: {ID_A}\n"),
     );
 }

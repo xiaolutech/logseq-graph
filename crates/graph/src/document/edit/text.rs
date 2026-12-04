@@ -6,7 +6,7 @@ use super::super::parser::{marker_content_start, trim_indent, PageDocument, UTF8
 use super::error::EditError;
 use super::locator::{block_shapes, facts_of, BlockLocator};
 use super::property::property_sides;
-use super::render::{indent_of, Piece};
+use super::render::{indent_to_column, Piece};
 use super::subtree::PastedLine;
 
 impl PageDocument {
@@ -92,7 +92,7 @@ impl PageDocument {
         // indentation unit comes from the document, so a tab-indented page stays tab-indented
         // instead of turning into a file that mixes both styles.
         let align = marker_content_start(&first_line).unwrap_or(first_line.len());
-        let indent = indent_of(&self.indent_unit(), align);
+        let indent = indent_to_column(&first_line, align);
         let mut rendered = vec![first_line];
         if let Some(rest) = continuation {
             let mut pieces = rest.split('\n').peekable();
@@ -272,7 +272,7 @@ impl PageDocument {
         } else if text.is_empty() {
             Vec::new()
         } else {
-            let indent = indent_of(&self.indent_unit(), content_column);
+            let indent = indent_to_column(marker_line, content_column);
             text.split('\n')
                 .map(|piece| {
                     if piece.is_empty() {

@@ -99,6 +99,25 @@ fn assert_invalid_key(error: WriteError, before: &str, graph: &TempGraph) {
 }
 
 #[test]
+fn ensure_block_id_on_a_tab_page_writes_the_line_logseq_writes() {
+    let fixture = TempGraph::new("ensure-block-id-tabs");
+    fixture.write("pages/alpha.md", "- first\n\t- second\n\t- third\n");
+    let mut graph = fixture.open();
+
+    // The shape that reported the wrong position: a tab-indented page and an `id::` granted to a
+    // nested block. The line keeps the block's tab and pads the marker's width with spaces, so it
+    // sits at the block's content column instead of two levels below it.
+    let selector = selector_at(&mut graph, "alpha", 1);
+    let answer = graph
+        .ensure_block_id(&selector)
+        .expect("grant identity")
+        .into_value();
+
+    let expected = format!("- first\n\t- second\n\t  id:: {}\n\t- third\n", answer.id);
+    assert_file(&fixture, &expected);
+}
+
+#[test]
 fn ensure_block_id_grants_logseq_identity_after_existing_properties_and_then_writes_nothing() {
     let fixture = TempGraph::new("ensure-block-id");
     let original = "- first\n  note:: before\n  color:: blue\n  - child\n- last\n";
@@ -333,19 +352,45 @@ fn an_appended_property_line_follows_the_block_content_column() {
         .upsert_block_property(&selector, "status", "done")
         .expect("upsert a new key");
 
-    // The rule is `update_block_text`'s: the new line aligns to the block's content column counted
-    // in characters — `\t- middle` starts its content at character 3 — and the unit is the
-    // document's, so the line gets three tab characters. The block's hand-written property line
-    // keeps its own bytes.
+    // The new line aligns to the block's content column — `\t- middle` starts its content at
+    // character 3 — but reaches it the way Logseq does: the block's own leading whitespace, then
+    // spaces across the marker's width. Repeating the document's tab unit once per character would
+    // write three tabs, two levels deeper than the block that owns the line. The block's
+    // hand-written property line keeps its own bytes.
     assert_eq!(
         read_text(&graph, "pages/tabs.md"),
         "\
 - outer
 \t- middle
 \t  note:: before
-\t\t\tstatus:: done
+\t  status:: done
 \t- sibling
 - top
+"
+    );
+}
+
+#[test]
+fn a_top_level_property_line_on_a_tab_page_pads_with_spaces() {
+    let graph = TempGraph::new("property-tabs-top");
+    let mut opened = open_tabs(&graph);
+
+    // `top` is the last root block, so it is preorder 3: the tab page's indent unit is a tab, but a
+    // root block has no indentation to copy and the marker's width is spelled with spaces.
+    let selector = selector_at(&mut opened, "tabs", 3);
+    opened
+        .upsert_block_property(&selector, "status", "done")
+        .expect("upsert a new key");
+
+    assert_eq!(
+        read_text(&graph, "pages/tabs.md"),
+        "\
+- outer
+\t- middle
+\t  note:: before
+\t- sibling
+- top
+  status:: done
 "
     );
 }

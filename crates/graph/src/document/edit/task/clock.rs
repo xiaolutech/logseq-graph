@@ -1,5 +1,5 @@
 use super::{Changes, ClockSettings};
-use crate::document::edit::render::indent_of;
+use crate::document::edit::render::indent_to_column;
 use crate::document::facts::{parse_logbook_entry, LogbookEntry};
 use crate::document::parser::{marker_content_start, trim_indent, Fence};
 use crate::document::{BlockFacts, PageDocument};
@@ -78,7 +78,7 @@ impl PageDocument {
             } else {
                 marker_content_start(line).unwrap_or(line.len())
             };
-            let indent = indent_of(&self.indent_unit(), column);
+            let indent = indent_to_column(line, column);
             changes.insert(
                 at,
                 vec![

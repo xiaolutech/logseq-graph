@@ -84,8 +84,8 @@ impl PageDocument {
     ///
     /// Empty `text` renders a marker without trailing whitespace. A leading empty content line
     /// keeps the marker separator, and a trailing empty continuation keeps its indentation, so
-    /// projection retains both. Interior empty lines stay empty. The indentation unit is the
-    /// document's own.
+    /// projection retains both. Interior empty lines stay empty. Continuation lines copy the
+    /// marker line's own leading whitespace and pad the marker's width with spaces.
     pub(super) fn content_lines(&self, prefix: &str, text: &str) -> Vec<String> {
         let mut prefix = prefix.to_owned();
         let mut pieces = text.split('\n');
@@ -99,7 +99,7 @@ impl PageDocument {
             format!("{prefix}{first}")
         };
         let align = marker_content_start(&first_line).unwrap_or(first_line.len());
-        let indent = indent_of(&self.indent_unit(), align);
+        let indent = indent_to_column(&first_line, align);
         let mut rendered = vec![first_line];
         let mut pieces = pieces.peekable();
         while let Some(piece) = pieces.next() {
@@ -146,7 +146,7 @@ impl PageDocument {
             Vec::new()
         } else {
             let align = marker_content_start(marker_line).unwrap_or(marker_line.len());
-            let indent = indent_of(&self.indent_unit(), align);
+            let indent = indent_to_column(marker_line, align);
             text.split('\n')
                 .map(|piece| {
                     if piece.is_empty() {
@@ -254,12 +254,35 @@ pub(super) fn indent_width(text: &str) -> usize {
     lead_whitespace(text).chars().count()
 }
 
+/// `unit` repeated to `width` characters, then cut to exactly `width`.
+///
+/// For a delta in indentation, where one unit is one level: a tab-indented file gains tabs and a
+/// space-indented file gains spaces. Not for an absolute column, where the marker's width is part
+/// of the distance — see [`indent_to_column`].
 pub(super) fn indent_of(unit: &str, width: usize) -> String {
     let mut out = String::new();
     while out.chars().count() < width {
         out.push_str(unit);
     }
     out.chars().take(width).collect()
+}
+
+/// The indentation a line gets to sit at `width`, the content column it must align with.
+///
+/// The line keeps its own leading whitespace and the rest of the column is filled with spaces; a
+/// line indented deeper than the column is cut back to it, the way a narrower marker moves its own
+/// lines. That is how Logseq writes a block's property lines: their indentation is the block's
+/// plus the marker's width, so `\t- text` is followed by `\t  key:: value`, and a top-level
+/// `- text` by `  key:: value`. Repeating the document's unit once per character would reach the
+/// same column only where a unit is one space wide; on a tab-indented page it wrote
+/// `\t\t\tkey:: value`, two levels deeper than the block that owns the line.
+pub(super) fn indent_to_column(line: &str, width: usize) -> String {
+    let lead = lead_whitespace(line);
+    let mut out: String = lead.chars().take(width).collect();
+    for _ in out.chars().count()..width {
+        out.push(' ');
+    }
+    out
 }
 
 /// `text` with its leading whitespace shifted by `delta` characters.
@@ -289,19 +312,20 @@ pub(super) fn shift_indent(text: &str, delta: isize, unit: &str) -> String {
 /// `text` re-indented from the content column `from` to the content column `to`.
 ///
 /// The leading whitespace up to `from` characters is the block's alignment, which belongs to the
-/// marker's width; it is replaced by `to` characters of `unit`. Whatever indentation a line carries
-/// beyond that column stays as bytes, so a line indented deeper than its block — a fenced code
-/// block's inner lines, for one — keeps its relative shape. A blank line keeps its own bytes,
-/// because indenting an empty line is whitespace the file never had.
+/// marker's width; it is replaced by the same leading whitespace padded with spaces to `to`, the
+/// rule every column-aligned line here follows. Whatever indentation a line carries beyond that
+/// column stays as bytes, so a line indented deeper than its block — a fenced code block's inner
+/// lines, for one — keeps its relative shape. A blank line keeps its own bytes, because indenting
+/// an empty line is whitespace the file never had.
 ///
 /// This is [`shift_indent`] stated against the two columns instead of a delta, because that is what
 /// a marker change does: the old and new content columns are read off the two markers, not counted
 /// from the edit's own arithmetic.
-pub(super) fn reindent(text: &str, from: usize, to: usize, unit: &str) -> String {
+pub(super) fn reindent(text: &str, from: usize, to: usize) -> String {
     if text.trim().is_empty() {
         return text.to_owned();
     }
-    let mut out = indent_of(unit, to);
+    let mut out = indent_to_column(text, to);
     out.push_str(&text[indent_cut(text, from)..]);
     out
 }

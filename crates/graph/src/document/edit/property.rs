@@ -4,7 +4,7 @@ use super::super::facts::{consume, BlockFacts, PageFacts};
 use super::super::parser::{marker_content_start, PageDocument, UTF8_BOM};
 use super::error::EditError;
 use super::locator::{block_shapes, facts_of, BlockLocator};
-use super::render::indent_of;
+use super::render::indent_to_column;
 use super::{COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 
 impl PageDocument {
@@ -59,9 +59,11 @@ impl PageDocument {
     /// other byte of the document is copied unchanged, so the other property lines, the marker,
     /// the children, the BOM, each line's ending, and a missing final newline all survive.
     ///
-    /// The new line is rendered `{indent}{key}:: {value}` at the block's content column, with the
-    /// indentation unit `Self::indent_unit` reads from the document, so a tab-indented page gains
-    /// tabs. An empty `value` renders as `{key}::`, the way Logseq writes an empty property.
+    /// The new line is rendered `{indent}{key}:: {value}` at the block's content column, where
+    /// `{indent}` is the marker line's own leading whitespace followed by spaces across the
+    /// marker's width: `\t- text` gets `\t  key:: value`, the way Logseq writes a property line,
+    /// and a top-level `- text` gets `  key:: value`. An empty `value` renders as `{key}::`, the
+    /// way Logseq writes an empty property.
     ///
     /// `id::` and `collapsed::` are ordinary properties here. Upserting `id::` assigns a durable id
     /// — ADR-0009's explicit write, which is the only way one is created — and removing it with
@@ -100,7 +102,7 @@ impl PageDocument {
             let at = self.property_insertion_line(block);
             let marker_line = lines[own_span.start()].text();
             let align = marker_content_start(marker_line).unwrap_or(marker_line.len());
-            let indent = indent_of(&self.indent_unit(), align);
+            let indent = indent_to_column(marker_line, align);
             let line = replace_property_value(&format!("{indent}{key}"), value);
             let candidate = self.splice_in(at, &line);
 

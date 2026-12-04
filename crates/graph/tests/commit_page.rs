@@ -975,19 +975,19 @@ fn a_collapse_on_a_single_block_page_ends_the_file_with_the_property_line() {
 fn folding_and_editing_a_continuation_block_in_one_commit_preserves_its_bytes() {
     let (graph, mut opened) = open(
         "alpha",
-        "\u{feff}- Outer\r\n\t- Parent\r\n\t\t\tContinuation\r\n\t\t- Note",
+        "\u{feff}- Outer\r\n\t- Parent\r\n\t  Continuation\r\n\t\t- Note",
     );
 
     for (collapsed, text, expected) in [
         (
             true,
             "Folded\nContinuation",
-            "\u{feff}- Outer\r\n\t- Folded\r\n\t\t\tContinuation\r\n\t\t\tcollapsed:: true\r\n\t\t- Note",
+            "\u{feff}- Outer\r\n\t- Folded\r\n\t  Continuation\r\n\t  collapsed:: true\r\n\t\t- Note",
         ),
         (
             false,
             "Unfolded\nContinuation",
-            "\u{feff}- Outer\r\n\t- Unfolded\r\n\t\t\tContinuation\r\n\t\t- Note",
+            "\u{feff}- Outer\r\n\t- Unfolded\r\n\t  Continuation\r\n\t\t- Note",
         ),
     ] {
         let result = commit(

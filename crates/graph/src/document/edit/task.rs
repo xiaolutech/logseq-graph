@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use super::error::EditError;
 use super::locator::{block_path, block_shapes, facts_of, BlockLocator};
-use super::render::indent_of;
+use super::render::indent_to_column;
 use crate::document::facts::{read_planning_value, PlanningFields};
 use crate::document::parser::{marker_content_start, trim_indent, Fence, UTF8_BOM};
 use crate::document::{BlockFacts, PageDocument, PageFacts};
@@ -379,7 +379,7 @@ impl PageDocument {
         }
         let raw = self.lines()[block.own_span().start()].text();
         let column = marker_content_start(raw).ok_or(EditError::InvalidTaskEdit)?;
-        let indent = indent_of(&self.indent_unit(), column);
+        let indent = indent_to_column(raw, column);
         Ok(self.splice_in(
             block.first_content_line() + 1,
             &format!("{indent}{label}: {value}"),
