@@ -53,10 +53,12 @@ Alternatives considered and rejected:
   composes it operation by operation. Publication reuses an ephemeral id only when lineage connects
   the rows and the block's own text is unchanged. A marker-only edit may therefore retain its id,
   while a text edit still rotates the target's id. Invalid lineage is an error, never a reason to
-  fall back to position or text guessing. If the bytes re-read after the write differ from the
-  candidate, another writer has invalidated that evidence and publication uses external alignment
-  instead. Cross-page moves, renames, and scans currently carry no cross-page lineage and use the
-  same conservative external rule.
+  fall back to position or text guessing. Lineage is valid only when both endpoints match: the
+  stored baseline must carry the fingerprint of the bytes the edit started from, and the bytes
+  re-read after the write must equal its candidate. An unindexed external edit invalidates the first
+  endpoint; another writer between replacement and re-read invalidates the second. Either case uses
+  external alignment instead. Cross-page moves, renames, and scans currently carry no cross-page
+  lineage and use the same conservative external rule.
 - **External alignment is decided in ordered passes, and every pass is a partial bijection.** An old
   block pairs with at most one new block, a new block inherits at most one old id, and a pair made by
   one pass is never revised by a later one. The order runs from the strongest evidence to the

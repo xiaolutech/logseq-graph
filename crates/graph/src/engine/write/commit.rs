@@ -6,7 +6,7 @@ use crate::document::{EditOutcome, PageDocument};
 use crate::domain::{BlockSelector, BlockView, GraphMetadata};
 use crate::engine::{baseline_for, Graph};
 use crate::index::{IndexError, PageUpdate};
-use crate::source::PageFile;
+use crate::source::{content_fingerprint, PageFile};
 use std::path::PathBuf;
 
 /// The text of the file a write just replaced, or the error that says only the index is behind.
@@ -38,9 +38,11 @@ impl Graph {
     pub(super) fn commit_page_edit(
         &mut self,
         file: &PageFile,
+        original: &str,
         outcome: EditOutcome,
     ) -> Result<GraphMetadata, WriteError> {
-        let (committed, _text) = self.commit_page_edit_observed(file, outcome)?;
+        let base_fingerprint = content_fingerprint(original);
+        let (committed, _text) = self.commit_page_edit_observed(file, base_fingerprint, outcome)?;
         Ok(committed)
     }
 
@@ -57,6 +59,7 @@ impl Graph {
     pub(in crate::engine) fn commit_page_edit_observed(
         &mut self,
         file: &PageFile,
+        base_fingerprint: u64,
         outcome: EditOutcome,
     ) -> Result<(GraphMetadata, String), WriteError> {
         let EditOutcome { source, lineage } = outcome;
@@ -88,9 +91,25 @@ impl Graph {
         let fresh_text = reread_after_write(&fresh)?;
         let fresh_document = PageDocument::parse(&fresh_text);
         let baseline = baseline_for(observed, &fresh_text);
-        // The operation's lineage describes exactly the candidate bytes. If another writer changed
-        // the file before this read, only the conservative two-reading alignment can describe it.
-        let lineage = (fresh_text == source).then_some(&lineage);
+        // Lineage has two endpoints: the stored rows must describe the bytes the edit started from,
+        // and the re-read must describe its candidate. An unindexed external edit breaks the first;
+        // another writer between replacement and re-read breaks the second. Either leaves only the
+        // conservative two-reading alignment as valid identity evidence.
+        let lineage = if fresh_text == source {
+            let indexed_base =
+                self.index
+                    .file_baseline(fresh.relative_path())
+                    .map_err(|cause| WriteError::IndexAfterWrite {
+                        page: fresh.name().to_owned(),
+                        path: fresh.path().to_owned(),
+                        cause,
+                    })?;
+            indexed_base
+                .is_some_and(|base| base.content_hash() == base_fingerprint)
+                .then_some(&lineage)
+        } else {
+            None
+        };
 
         #[cfg(test)]
         let injected_index_failure = self.test_fault == Some(TestFault::IndexAfterWrite);

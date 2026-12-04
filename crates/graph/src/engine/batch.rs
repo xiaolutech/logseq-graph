@@ -106,6 +106,7 @@ impl Graph {
         // Step 4: apply every operation to the in-memory candidate. Each one sees the document the
         // previous one produced, so its path is resolved against that state and not against the bytes
         // the commit was computed from.
+        let base_fingerprint = crate::source::content_fingerprint(&original);
         let mut candidate = original;
         let mut lineage = BlockLineage::identity(&PageDocument::parse(&candidate));
         let mut needs_write = false;
@@ -155,7 +156,8 @@ impl Graph {
             source: candidate,
             lineage,
         };
-        let (committed, fresh_text) = self.commit_page_edit_observed(&file, outcome)?;
+        let (committed, fresh_text) =
+            self.commit_page_edit_observed(&file, base_fingerprint, outcome)?;
 
         Ok(Read::new(
             PageCommitResult::new(

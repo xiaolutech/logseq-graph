@@ -104,3 +104,45 @@ fn deleting_the_first_identical_sibling_keeps_the_survivors_own_id() {
 
     assert_eq!(selectors(&mut graph, 1), vec![before[1].clone()]);
 }
+
+#[test]
+fn an_append_after_an_unindexed_subtree_reorder_uses_external_alignment() {
+    let (fixture, mut graph) = open("- Work\n  - TODO review\n- Home\n  - TODO review\n");
+    let before = selectors(&mut graph, 4);
+    fixture.write(
+        "pages/alpha.md",
+        "- Home\n  - TODO review\n- Work\n  - TODO review\n",
+    );
+
+    graph
+        .append_block("alpha", "note")
+        .expect("append after an external reorder");
+
+    let after = selectors(&mut graph, 5);
+    assert_eq!(
+        &after[..4],
+        &[
+            before[2].clone(),
+            before[3].clone(),
+            before[0].clone(),
+            before[1].clone(),
+        ]
+    );
+    assert!(!before.contains(&after[4]));
+}
+
+#[test]
+fn an_append_after_an_unindexed_insert_does_not_reject_the_stale_lineage() {
+    let (fixture, mut graph) = open("- first\n- tail\n");
+    let before = selectors(&mut graph, 2);
+    fixture.write("pages/alpha.md", "- inserted\n- first\n- tail\n");
+
+    graph
+        .append_block("alpha", "note")
+        .expect("append after an external insertion");
+
+    let after = selectors(&mut graph, 4);
+    assert_eq!(&after[1..3], &before);
+    assert!(!before.contains(&after[0]));
+    assert!(!before.contains(&after[3]));
+}

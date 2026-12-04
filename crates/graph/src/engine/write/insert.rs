@@ -88,7 +88,7 @@ impl Graph {
         let outcome = EditOutcome::appended(&document, candidate)?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&target, outcome)?;
+        let committed = self.commit_page_edit(&target, &original, outcome)?;
 
         // The metadata comes from the projection rather than from the parsed document: the block
         // count is a fact about what was stored, and re-deriving it here would be a second opinion
@@ -201,7 +201,7 @@ impl Graph {
         // Steps 5 to 7, and the answer read back from the projection, are the single-page
         // pipeline [`Self::commit_page_edit`] and [`Self::answer_selector`] share with the batch
         // insert and the page prepend.
-        let committed = self.commit_page_edit(&file, outcome)?;
+        let committed = self.commit_page_edit(&file, &original, outcome)?;
         let selector = self.answer_selector(file.name(), &new_path)?;
 
         Ok(Read::new(
@@ -299,7 +299,7 @@ impl Graph {
         let outcome = EditOutcome::inserted_many(&document, candidate, &paths)?;
 
         // Steps 5 to 7 run once for the whole run, and the answer is one selector per block.
-        let committed = self.commit_page_edit(&file, outcome)?;
+        let committed = self.commit_page_edit(&file, &original, outcome)?;
         let mut selectors = Vec::with_capacity(paths.len());
         for path in &paths {
             selectors.push(self.answer_selector(file.name(), path)?);
@@ -375,7 +375,7 @@ impl Graph {
         let outcome = EditOutcome::inserted(&document, candidate, &new_path)?;
         // Steps 5 to 7, and the answer, are the pipeline [`Self::commit_page_edit`] and
         // [`Self::answer_selector`] share with the single insert and the batch.
-        let committed = self.commit_page_edit(&target, outcome)?;
+        let committed = self.commit_page_edit(&target, &original, outcome)?;
         let selector = self.answer_selector(target.name(), &new_path)?;
 
         Ok(Read::new(
