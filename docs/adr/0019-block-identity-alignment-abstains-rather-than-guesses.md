@@ -61,7 +61,9 @@ Alternatives considered and rejected:
   by new position — relative order is the only evidence that survives a reorder, so crossing anchors
   are dropped rather than put in some order. An anchor whose own reading repeats among the siblings
   is unique only through its children, and children that moved between two same-text blocks do not
-  say which of them moved, so such an anchor that crosses any other anchors nothing. Uniqueness is
+  say which of them moved, so such an anchor that crosses any other anchors nothing, and neither
+  does one whose twins number differently on the two sides: deleting one twin's line hands its
+  children to the other. Uniqueness is
   counted with the heading level left out: a level changes in place as easily as a block moves, so
   `# Notes`, `## Notes` → `## Notes`, `# Notes` is a swap or a level exchange and the file cannot
   say which. Same-text headings are therefore twins whatever their levels, and a heading whose level
