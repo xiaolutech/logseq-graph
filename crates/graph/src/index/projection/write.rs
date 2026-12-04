@@ -10,7 +10,7 @@ use std::path::Path;
 
 use rusqlite::{params, OptionalExtension, Transaction};
 
-use crate::document::{BlockFacts, Embed, Property, PropertyFacts, PropertyValue};
+use crate::document::{BlockFacts, BlockLineage, Embed, Property, PropertyFacts, PropertyValue};
 use crate::domain::{
     page_name_key, BlockId, BlockMarker, EphemeralId, JournalDate, Priority, TaskMarker,
 };
@@ -27,6 +27,7 @@ pub(crate) struct PageWrite<'a> {
     pub(crate) page: &'a ProjectedPage,
     pub(crate) baseline: FileBaseline,
     pub(crate) revision: u64,
+    pub(crate) lineage: Option<&'a BlockLineage>,
 }
 
 pub(crate) const PAGE_PROPERTY_INSERTS: (&str, &str) = (
@@ -239,17 +240,21 @@ fn graph_asset_target(source: &Path, destination: &str) -> Option<String> {
 /// column is written (ADR-0012): a block that states an `id::` takes none, and a block that states
 /// none keeps the id its previous row held when the block's own text did not change, or takes a
 /// freshly minted random one otherwise. An unchanged page is the fast path and reuses every id by
-/// preorder; a changed one matches each block against the one old row that states the same text
-/// ([`reuse_by_content`]), so editing one block no longer expires the ids of the others on its page.
+/// preorder. A changed internal edit carries explicit lineage; other replacements use conservative
+/// content alignment ([`reuse_by_content`]), so editing one block does not expire its neighbours.
 pub(crate) fn write_prepared_page(
     tx: &Transaction<'_>,
-    relative_path: &Path,
-    name: &str,
-    journal_date: Option<JournalDate>,
-    page: &ProjectedPage,
-    baseline: FileBaseline,
-    revision: u64,
+    write: &PageWrite<'_>,
 ) -> Result<(), IndexError> {
+    let PageWrite {
+        path: relative_path,
+        fallback: name,
+        date: journal_date,
+        page,
+        baseline,
+        revision,
+        lineage,
+    } = *write;
     // Deleting the page row is the only deletion: `blocks.page_id` cascades, so the page can
     // never be removed while its blocks survive, and `blocks` in turn cascades to every fact row
     // of a block, while `pages` cascades to the page properties. Foreign key enforcement is a
@@ -273,8 +278,13 @@ pub(crate) fn write_prepared_page(
         .optional()?
     {
         Some(existing) => {
-            let reusable =
-                reusable_ephemeral_ids(tx, existing, baseline.content_hash(), page.blocks())?;
+            let reusable = reusable_ephemeral_ids(
+                tx,
+                existing,
+                baseline.content_hash(),
+                page.blocks(),
+                lineage,
+            )?;
             tx.execute("DELETE FROM pages WHERE id = ?1", [existing])?;
             reusable
         }
@@ -449,18 +459,19 @@ pub(crate) fn marker_kind(marker: BlockMarker) -> (&'static str, Option<u8>) {
 
 /// The ephemeral ids the page's new blocks keep from its current rows.
 ///
-/// A page whose recorded content fingerprint equals the one being stored is the same text, so every
-/// block sits at the same preorder and the id its old row held there is still its id. That is the
-/// fast path, and it is what keeps a re-projection that changes nothing from expiring every
-/// ephemeral selector in the graph.
+/// A page whose recorded content fingerprint equals the one being stored is the same text. With no
+/// lineage, or identity lineage, every block sits at the same preorder and keeps its old id. That
+/// fast path keeps a no-op re-projection from expiring every selector; a non-identity lineage must
+/// still run because moving identical blocks can leave the fingerprint unchanged.
 ///
-/// A different fingerprint does not mean every block is new: [`reuse_by_content`] decides which
-/// blocks are the ones the old rows described.
+/// A different fingerprint does not mean every block is new: explicit lineage identifies survivors
+/// of an internal edit, while [`reuse_by_content`] conservatively aligns two external readings.
 fn reusable_ephemeral_ids(
     tx: &Transaction<'_>,
     page_id: i64,
     content_hash: u64,
     blocks: &[ProjectedBlock],
+    lineage: Option<&BlockLineage>,
 ) -> Result<HashMap<u32, EphemeralId>, IndexError> {
     let stored_hash: Option<i64> = tx
         .query_row(
@@ -473,7 +484,9 @@ fn reusable_ephemeral_ids(
         )
         .optional()?;
 
-    if stored_hash.map(|stored| stored as u64) == Some(content_hash) {
+    if stored_hash.map(|stored| stored as u64) == Some(content_hash)
+        && lineage.is_none_or(BlockLineage::is_identity)
+    {
         let mut statement = tx.prepare(
             "SELECT preorder, ephemeral_id FROM blocks
               WHERE page_id = ?1 AND ephemeral_id IS NOT NULL",
@@ -511,7 +524,47 @@ fn reusable_ephemeral_ids(
             ephemeral: ephemeral.map(parse_ephemeral).transpose()?,
         });
     }
-    Ok(reuse_by_content(stored, blocks))
+    match lineage {
+        Some(lineage) => reuse_by_lineage(&stored, blocks, lineage),
+        None => Ok(reuse_by_content(stored, blocks)),
+    }
+}
+
+/// Reuse ids only across the continuity an internal edit explicitly proved.
+///
+/// Unlike external content alignment, this evidence can distinguish identical blocks and can retain
+/// identity across a marker-only edit. Text edits still rotate the target's id. An invalid mapping is
+/// corrupt internal evidence, not a reason to fall back to positional or textual guessing.
+pub(crate) fn reuse_by_lineage(
+    stored: &[StoredIdentity],
+    blocks: &[ProjectedBlock],
+    lineage: &BlockLineage,
+) -> Result<HashMap<u32, EphemeralId>, IndexError> {
+    lineage
+        .validate(stored.len(), blocks.len())
+        .map_err(|error| IndexError::CorruptRow {
+            column: "blocks.preorder",
+            value: format!("invalid internal block lineage: {error}"),
+        })?;
+    let mut reusable = HashMap::new();
+    for (expected, old) in stored.iter().enumerate() {
+        if old.preorder != expected as u32 {
+            return Err(IndexError::CorruptRow {
+                column: "blocks.preorder",
+                value: format!("expected {expected}, stored {}", old.preorder),
+            });
+        }
+        let Some(new) = lineage.new_preorder(old.preorder) else {
+            continue;
+        };
+        let block = &blocks[new as usize];
+        if block.durable_id.is_none() && block.text == old.text {
+            if let Some(id) = &old.ephemeral {
+                reusable.insert(block.preorder, id.clone());
+            }
+        }
+    }
+    Ok(reusable)
 }
 
 /// One stored `blocks.ephemeral_id`, or the corrupt-row error that names the column.

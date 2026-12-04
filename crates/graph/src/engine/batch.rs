@@ -15,7 +15,9 @@
 
 use super::snapshot::{page_version, snapshot_from_text};
 use super::{Graph, WriteError};
-use crate::document::{BlockLocator, EditError, MoveTarget, PageDocument};
+use crate::document::{
+    BlockLineage, BlockLocator, EditError, EditOutcome, MoveTarget, PageDocument,
+};
 use crate::domain::{BatchMoveTarget, PageCommit, PageCommitResult, PageOperation, Read};
 
 impl Graph {
@@ -105,6 +107,7 @@ impl Graph {
         // previous one produced, so its path is resolved against that state and not against the bytes
         // the commit was computed from.
         let mut candidate = original;
+        let mut lineage = BlockLineage::identity(&PageDocument::parse(&candidate));
         let mut needs_write = false;
         for (index, operation) in commit.operations().iter().enumerate() {
             let next = {
@@ -117,7 +120,16 @@ impl Graph {
                 operation: operation.name(),
                 cause,
             })? {
-                candidate = next;
+                lineage =
+                    lineage
+                        .compose(&next.lineage)
+                        .map_err(|cause| WriteError::Operation {
+                            page: file.name().to_owned(),
+                            index,
+                            operation: operation.name(),
+                            cause,
+                        })?;
+                candidate = next.source;
                 needs_write = true;
             }
         }
@@ -139,7 +151,11 @@ impl Graph {
         // once here for the answer. The second parse is the price of the answer being the bytes
         // rather than a second opinion about the candidate; a batch pays it once, however many
         // operations it applied.
-        let (committed, fresh_text) = self.commit_page_edit_observed(&file, candidate)?;
+        let outcome = EditOutcome {
+            source: candidate,
+            lineage,
+        };
+        let (committed, fresh_text) = self.commit_page_edit_observed(&file, outcome)?;
 
         Ok(Read::new(
             PageCommitResult::new(
@@ -167,46 +183,55 @@ impl Graph {
 fn apply_operation(
     document: &PageDocument,
     operation: &PageOperation,
-) -> Result<Option<String>, EditError> {
-    match operation {
-        PageOperation::EditText { block, text } => {
-            document.set_block_text_text(BlockLocator::Indices(block), text)
-        }
+) -> Result<Option<EditOutcome>, EditError> {
+    let outcome = match operation {
+        PageOperation::EditText { block, text } => EditOutcome::unchanged(
+            document,
+            document.set_block_text_text(BlockLocator::Indices(block), text)?,
+        )?,
         PageOperation::SplitBlock { block, offset } => {
-            document.split_block_text(BlockLocator::Indices(block), *offset)
+            document.split_block_with_lineage(BlockLocator::Indices(block), *offset)?
         }
         PageOperation::MergeBlock { block } => {
-            document.merge_block_text(BlockLocator::Indices(block))
+            document.merge_block_with_lineage(BlockLocator::Indices(block))?
         }
         PageOperation::UnwrapBlock { block } => {
-            document.unwrap_block_text(BlockLocator::Indices(block))
+            document.unwrap_block_with_lineage(BlockLocator::Indices(block))?
         }
         PageOperation::IndentBlock { block } => {
-            document.indent_block_text(BlockLocator::Indices(block))
+            document.indent_block_with_lineage(BlockLocator::Indices(block))?
         }
         PageOperation::OutdentBlock { block } => {
-            document.outdent_block_text(BlockLocator::Indices(block))
+            document.outdent_block_with_lineage(BlockLocator::Indices(block))?
         }
-        PageOperation::InsertBlock { after: None, text } => document.append_block(text),
+        PageOperation::InsertBlock { after: None, text } => {
+            EditOutcome::appended(document, document.append_block(text)?)?
+        }
         PageOperation::InsertBlock {
             after: Some(anchor),
             text,
         } => {
-            let (candidate, _new_path) = document
+            let (candidate, new_path) = document
                 .insert_block_text(MoveTarget::After(BlockLocator::Indices(anchor)), text)?;
-            Ok(candidate)
+            EditOutcome::inserted(document, candidate, &new_path)?
         }
         PageOperation::MoveBlock { block, target } => {
-            document.move_block_text(BlockLocator::Indices(block), move_target(target))
+            document.move_block_with_lineage(BlockLocator::Indices(block), move_target(target))?
         }
         PageOperation::SetCollapsed { block, collapsed } => {
-            return document.set_block_collapsed_text(BlockLocator::Indices(block), *collapsed);
+            let Some(candidate) =
+                document.set_block_collapsed_text(BlockLocator::Indices(block), *collapsed)?
+            else {
+                return Ok(None);
+            };
+            EditOutcome::unchanged(document, candidate)?
         }
-        PageOperation::SetMarker { block, marker } => {
-            document.set_block_marker_text(BlockLocator::Indices(block), *marker)
-        }
-    }
-    .map(Some)
+        PageOperation::SetMarker { block, marker } => EditOutcome::unchanged(
+            document,
+            document.set_block_marker_text(BlockLocator::Indices(block), *marker)?,
+        )?,
+    };
+    Ok(Some(outcome))
 }
 
 /// The document layer's version of a batch move target.

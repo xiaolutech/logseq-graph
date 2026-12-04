@@ -137,13 +137,14 @@ impl Graph {
         let original = file.read_text()?;
         check_ephemeral_freshness(file.name(), &original, source.page_fingerprint())?;
         check_ephemeral_freshness(file.name(), &original, anchor.page_fingerprint)?;
-        let candidate = PageDocument::parse(&original).move_block_text(
+        let document = PageDocument::parse(&original);
+        let outcome = document.move_block_with_lineage(
             source.locator(),
             target.as_document_target(anchor.locator.as_locator()),
         )?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
 
         // The metadata comes from the projection, like the append's and the remove's: a move keeps
         // every block, so `block_count` is the same number as before, and it is read from what was

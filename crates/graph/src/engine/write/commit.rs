@@ -2,10 +2,10 @@ use super::error::{answer_after_write, WriteError};
 use super::target::{answer_address, view_of, AnswerAddress, WriteTarget};
 #[cfg(test)]
 use super::TestFault;
-use crate::document::PageDocument;
+use crate::document::{EditOutcome, PageDocument};
 use crate::domain::{BlockSelector, BlockView, GraphMetadata};
 use crate::engine::{baseline_for, Graph};
-use crate::index::IndexError;
+use crate::index::{IndexError, PageUpdate};
 use crate::source::PageFile;
 use std::path::PathBuf;
 
@@ -38,9 +38,9 @@ impl Graph {
     pub(super) fn commit_page_edit(
         &mut self,
         file: &PageFile,
-        candidate: String,
+        outcome: EditOutcome,
     ) -> Result<GraphMetadata, WriteError> {
-        let (committed, _text) = self.commit_page_edit_observed(file, candidate)?;
+        let (committed, _text) = self.commit_page_edit_observed(file, outcome)?;
         Ok(committed)
     }
 
@@ -57,9 +57,10 @@ impl Graph {
     pub(in crate::engine) fn commit_page_edit_observed(
         &mut self,
         file: &PageFile,
-        candidate: String,
+        outcome: EditOutcome,
     ) -> Result<(GraphMetadata, String), WriteError> {
-        self.source.write_text(file.path(), &candidate)?;
+        let EditOutcome { source, lineage } = outcome;
+        self.source.write_text(file.path(), &source)?;
 
         #[cfg(test)]
         if self.test_fault == Some(TestFault::ReReadAfterWrite) {
@@ -87,6 +88,9 @@ impl Graph {
         let fresh_text = reread_after_write(&fresh)?;
         let fresh_document = PageDocument::parse(&fresh_text);
         let baseline = baseline_for(observed, &fresh_text);
+        // The operation's lineage describes exactly the candidate bytes. If another writer changed
+        // the file before this read, only the conservative two-reading alignment can describe it.
+        let lineage = (fresh_text == source).then_some(&lineage);
 
         #[cfg(test)]
         let injected_index_failure = self.test_fault == Some(TestFault::IndexAfterWrite);
@@ -115,11 +119,14 @@ impl Graph {
             }
         }
         let replacement = self.index.update_page_with_rules(
-            fresh.relative_path(),
-            fresh.fallback_name(),
-            fresh.journal_date(),
-            &fresh_document,
-            baseline,
+            PageUpdate {
+                path: fresh.relative_path(),
+                fallback: fresh.fallback_name(),
+                date: fresh.journal_date(),
+                document: &fresh_document,
+                baseline,
+                lineage,
+            },
             self.source.property_rules(),
         );
         #[cfg(test)]

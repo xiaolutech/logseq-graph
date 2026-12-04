@@ -51,11 +51,14 @@ Three properties are needed at once, and only a value the index owns can have al
   under the write lock before a byte is computed, so an index that missed an external edit refuses
   instead of editing a neighbour.
 - **A re-projection of unchanged bytes reuses the ids it already minted**, matched by preorder. Equal
-  fingerprints mean one text and one parser version, so the block at a preorder is the same block.
-  Without this, a scan that re-projects without changing anything (`VerifyContent`, a stat-only
-  refresh) would expire every ephemeral id in the graph, which is the granularity ADR-0009 rejected.
-  Amendment (2026-12-03): unchanged bytes are the fast path of a wider rule — a changed page also
-  reuses the id of every block whose own content did not change (see the amendment below).
+  fingerprints mean one text and one parser version, so an external re-projection can keep the block
+  at each preorder. Without this, a scan that re-projects without changing anything (`VerifyContent`,
+  a stat-only refresh) would expire every ephemeral id in the graph, which is the granularity
+  ADR-0009 rejected. Amendment (2026-12-03): unchanged bytes are the fast path of a wider rule — a
+  changed page also reuses the id of every block whose own content did not change (see the amendment
+  below). Amendment (2026-12-04): an internal operation may move identical blocks without changing
+  the page's bytes; the preorder fast path therefore also requires identity lineage, and a
+  non-identity internal move follows its explicit lineage instead (ADR-0019).
 - **Any change to a page's bytes invalidates every ephemeral id of that page.** Publication mints
   fresh IDs even for rows retained by the block delta (ADR-0004). Ids of other pages are untouched.
   Amendment (2026-12-03): superseded — a changed page mints only for the blocks whose own content

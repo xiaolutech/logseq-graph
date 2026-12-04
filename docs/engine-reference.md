@@ -223,7 +223,14 @@ and every read answers the selector of the block it reports, so the 98.8% of blo
 graph that state no `id::` are editable through the id a read handed out, with no read in between.
 That id is minted by the projection, lives only in the index, and names one block while its row
 exists and the page's bytes are the ones that row was projected from; a write whose file no longer
-matches refuses as a stale page instead of editing a neighbour (ADR-0012). `insert_block`, `insert_batch`, and `prepend_block_in_page` answer the block or blocks they created
+matches refuses as a stale page instead of editing a neighbour (ADR-0012). Single-page internal
+writes carry an explicit old-to-new block lineage into both incremental and full publication, and a
+batch composes one lineage per operation. Surviving blocks keep their ids when their own text is
+unchanged, including across marker-only edits and moves of identical blocks; editing a block's text
+still rotates its id. If the re-read bytes differ from the candidate, that evidence is discarded and
+conservative external alignment applies instead. Cross-page moves, page renames and scans do not yet
+carry a cross-page identity handoff, so they retain conservative alignment (ADR-0019).
+`insert_block`, `insert_batch`, and `prepend_block_in_page` answer the block or blocks they created
 instead of the page, so a caller can keep editing what it just inserted without another read. The two property writes set
 or remove one `key:: value` line of a block, and treat `id::` as an ordinary key: assigning one is
 ADR-0009's explicit way to give a block durable identity. `ensure_block_id(&BlockSelector)` is the
@@ -507,7 +514,9 @@ them.
 page read. `logseq.Editor.renamePage` observes the current version under the same write lock.
 Rename rejects collisions (including aliases and derived names), journals, case-only changes,
 namespace cascades and affected references it cannot rewrite safely. It preserves explicit aliases
-and durable block IDs and expires ephemeral selectors on moved or rewritten pages. The destination,
+and durable block IDs. It does not yet carry an ephemeral identity handoff across file paths, so
+selectors on renamed or rewritten pages still follow conservative external alignment rather than a
+guaranteed cross-path transfer. The destination,
 rewritten references and old-path removal are installed in that order, with forward recovery from
 the durable intent on reopen. The index publishes one revision; the filesystem is not atomic across
 paths. Unsafe recovery retains the intent and blocks further writes and scan publication.

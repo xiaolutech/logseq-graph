@@ -114,8 +114,9 @@ index/projection/alignment.rs which old row continues which new block
 index/projection/incremental.rs the block-delta shortcut over the same write and alignment
 ```
 
-Both publication paths call the same alignment function rather than keeping a copy of the rule, and
-neither keeps its own writer.
+Both publication paths consume the same identity evidence rather than keeping a copy of the rule:
+explicit lineage from an internal edit when it is present, and the shared external alignment
+otherwise. Neither path keeps its own writer.
 
 No lint enforces this. `clippy::too_many_lines` measures a function, not a module, and it would not
 have caught the case above; module cohesion is a review question, and this amendment is what a

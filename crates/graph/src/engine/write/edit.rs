@@ -4,7 +4,7 @@ use super::error::WriteError;
 use super::target::{check_ephemeral_freshness, AnswerAddress, WriteTarget};
 #[cfg(doc)]
 use crate::document::EditError;
-use crate::document::{BlockLocator, PageDocument};
+use crate::document::{BlockLocator, EditOutcome, PageDocument};
 use crate::domain::{BlockSelector, BlockView, JournalDate, Read, ReadMeta, TaskEdit, TaskTime};
 use crate::engine::Graph;
 use crate::source::GraphSource;
@@ -184,14 +184,12 @@ impl Graph {
         // is stated in the bytes the edit reads.
         let original = file.read_text()?;
         check_ephemeral_freshness(file.name(), &original, target.page_fingerprint())?;
-        let candidate = edit(
-            &PageDocument::parse(&original),
-            target.locator(),
-            &self.source,
-        )?;
+        let document = PageDocument::parse(&original);
+        let candidate = edit(&document, target.locator(), &self.source)?;
+        let outcome = EditOutcome::unchanged(&document, candidate)?;
 
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
 
         // The answer is the row the replacement just committed, not the block this call parsed: the
         // preorder, depth, text, and selector are facts about what was stored, and re-deriving them
@@ -199,9 +197,9 @@ impl Graph {
         // row is there because step 7 replaced this page; a missing one means the stored projection
         // contradicts itself.
         //
-        // Every write of this shape reprojects the whole page, so the answer is a new row with a new
-        // ephemeral id: an update keeps the block's preorder and a durable id it does not edit, and
-        // both are addresses the edit cannot invalidate, which is why they can be read back after it.
+        // Every write of this shape reprojects the whole page. An update keeps the block's preorder
+        // and a durable id it does not edit, so both addresses can be read back after it; the stored
+        // selector also tells the caller whether changing its text rotated an ephemeral id.
         let view = self.answer_block(file.name(), &target)?;
 
         // Stale means an earlier scan failed, which is all this write can say about the graph: step 7
@@ -328,8 +326,9 @@ impl Graph {
             let meta = self.read_meta(self.index.metadata()?, self.is_stale());
             return Ok((view, meta));
         }
+        let outcome = EditOutcome::unchanged(&document, candidate)?;
         // Steps 5 to 7 are the shared single-page commit. The caller still holds the write lock.
-        let committed = self.commit_page_edit(&file, candidate)?;
+        let committed = self.commit_page_edit(&file, outcome)?;
 
         // The answer is the row the replacement just committed, read by the position resolved before
         // the edit, exactly as `update_block` reads its answer back. Its selector is whatever the row
