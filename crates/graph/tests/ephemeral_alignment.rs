@@ -723,6 +723,31 @@ fn inserting_a_first_heading_leaves_an_unchanged_sibling_its_id() {
     assert_eq!(id_at(&after, 4), id_at(&before, 3));
 }
 
+/// SAFETY: deleting one of two same-text headings hands its id to neither survivor.
+///
+/// Removing the `# Notes` line hands `Task` to `## Notes`, and the result reads the same as deleting
+/// `## Notes` and promoting nothing; the deleted heading's id must find no block.
+#[test]
+fn deleting_one_of_two_same_text_headings_hands_its_id_to_neither() {
+    let graph = TempGraph::new("ephemeral-alignment-heading-delete");
+    graph.write("pages/Studio.md", "## Notes\n# Notes\n  - Task\n");
+    let mut opened = graph.open();
+    let before = read_page(&mut opened, "Studio");
+    assert_eq!(before.len(), 3);
+
+    rewrite(&graph, "pages/Studio.md", "## Notes\n  - Task\n");
+    let after = reproject(&mut opened, "Studio");
+
+    assert_eq!(after.len(), 2);
+    assert_ne!(
+        id_at(&after, 0),
+        id_at(&before, 1),
+        "the deleted heading's id names no block"
+    );
+    assert!(!ids(&after).contains(&id_at(&before, 1)));
+    assert_eq!(id_of(&after, "Task"), id_of(&before, "Task"));
+}
+
 /// LIVENESS: a heading whose level alone changed is still the block that was read.
 #[test]
 fn a_heading_whose_level_changed_keeps_its_id_when_its_text_is_unique() {

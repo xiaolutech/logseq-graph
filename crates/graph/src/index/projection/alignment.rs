@@ -555,7 +555,10 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
     // An anchor whose own reading repeats among the siblings is unique only through its children's
     // evidence. That evidence says which children a block holds, not which of two same-text blocks
     // stayed put: when such an anchor crosses another, a child moved between twins and either twin
-    // could be the one that moved, so it anchors nothing rather than letting the order pick one.
+    // could be the one that moved, so it anchors nothing rather than letting the order pick one. Nor
+    // does it anchor when the twins number differently on the two sides: removing one twin's line
+    // hands its children to the other, and `## Notes`, `# Notes(Task)` → `## Notes(Task)` reads the
+    // same whichever heading line was deleted.
     let mut stored_own: HashMap<Reading<'_>, usize> = HashMap::new();
     for (_, key) in stored {
         *stored_own.entry(own_reading(key)).or_default() += 1;
@@ -569,10 +572,15 @@ fn align_siblings(stored: &[(u32, OwnKey)], fresh: &[(u32, OwnKey)]) -> Vec<(u32
         stored_own[&reading] != 1 || fresh_own.get(&reading) != Some(&1)
     };
     let crosses = |a: &(usize, usize), b: &(usize, usize)| (a.0 < b.0) != (a.1 < b.1);
+    let twins_kept = |&(stored_index, _): &(usize, usize)| {
+        let reading = own_reading(&stored[stored_index].1);
+        fresh_own.get(&reading) == Some(&stored_own[&reading])
+    };
     let anchors: Vec<(usize, usize)> = anchors
         .iter()
         .filter(|anchor| {
-            !by_evidence(anchor) || !anchors.iter().any(|other| crosses(anchor, other))
+            !by_evidence(anchor)
+                || (twins_kept(anchor) && !anchors.iter().any(|other| crosses(anchor, other)))
         })
         .copied()
         .collect();
