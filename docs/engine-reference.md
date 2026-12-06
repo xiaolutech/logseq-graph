@@ -163,8 +163,8 @@ or `NOW` to `LATER` and records completion in `:LOGBOOK:`. `TaskEdit::SetRepeate
 or clears one field's repeater and touches nothing else in the stamp: the day, weekday, start time,
 time range, label spelling and line endings stay as written, and the other planning field is left
 alone. It refuses a field with no timestamp (a repeater lives in a stamp) and a spelling the grammar
-does not accept; clearing a token that carries a `/…` suffix removes the suffix with it, so no
-stamp is ever left meaning something the caller did not ask for. Ordinary marker edits clock compatible
+does not accept. A `/…` warning suffix is kept when the rhythm around it changes — the caller
+changed how often, not whether to warn — and goes with the token when the repeater is cleared. Ordinary marker edits clock compatible
 workflow transitions when enabled (`:feature/enable-timetracking?`, on by default). Clock timestamps
 include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. If the task
 priority is on a continuation line, a new drawer goes after it so the priority stays attached to

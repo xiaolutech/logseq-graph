@@ -806,10 +806,10 @@ fn a_repeater_needs_a_stamp_and_a_spelling_the_grammar_accepts() {
 }
 
 #[test]
-fn a_repeater_with_a_warning_suffix_can_be_replaced_but_not_silently_shortened() {
-    // `+1m/3d` warns three days ahead; its `d` is not the repeater's unit. Clearing it whole is
-    // fine, and replacing it is fine, but removing "the repeat token" while keeping the suffix
-    // would leave a stamp that means something else.
+fn a_warning_suffix_survives_a_rhythm_change_and_goes_with_a_clear() {
+    // `+1m/3d` warns three days ahead; its `d` is not the repeater's unit. Changing the rhythm
+    // keeps the warning, because the caller changed how often — not whether to warn. Clearing
+    // takes the whole token, suffix included, because "no repeat" means the stamp has none.
     let fixture = TempGraph::new("task-repeater-suffix");
     let path = "pages/work.md";
     let original = "- TODO item\n  SCHEDULED: <2026-08-13 Thu 09:00 +1m/3d>\n";
@@ -826,26 +826,16 @@ fn a_repeater_with_a_warning_suffix_can_be_replaced_but_not_silently_shortened()
                 repeater: Some("++2w"),
             },
         )
-        .expect("replace the whole token")
+        .expect("replace the rhythm")
         .into_value();
     assert_eq!(
         read(),
-        original.replace("+1m/3d", "++2w"),
-        "the suffix must go with the token it belonged to"
+        original.replace("+1m/3d", "++2w/3d"),
+        "changing how often must not stop the task warning ahead"
     );
 
-    // Back to the suffixed spelling, then clear it: the whole token goes.
-    let suffixed = graph
-        .edit_task(
-            replaced.selector(),
-            TaskEdit::SetPlanning {
-                kind: PlanningKind::Scheduled,
-                timestamp: "<2026-08-13 Thu 09:00 +1m/3d>",
-            },
-        )
-        .expect("write the suffixed stamp")
-        .into_value();
-    assert_eq!(read(), original);
+    // Clearing takes the whole token: "no repeat" means the stamp carries none, warning included.
+    let suffixed = replaced;
     graph
         .edit_task(
             suffixed.selector(),

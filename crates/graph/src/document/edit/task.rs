@@ -281,9 +281,14 @@ impl PageDocument {
                 };
                 let same_stamp = match (before, after) {
                     (Some(before), Some(after)) => {
+                        // The written token may keep a `/…` warning suffix the caller did not
+                        // change, so the check compares the rhythm the caller asked for.
+                        let written = after
+                            .repeater()
+                            .map(|written| written.split('/').next().unwrap_or(written));
                         before.day() == after.day()
                             && before.time() == after.time()
-                            && after.repeater() == spelling.as_deref()
+                            && written == spelling.as_deref()
                     }
                     (None, None) => spelling.is_none(),
                     _ => false,
@@ -453,8 +458,15 @@ fn replace_repeater(
 ) -> Result<Option<String>, EditError> {
     let mut literal = raw[stamp.clone()].to_owned();
     match (&fields.repetition, repeater) {
-        // Replace in place, `/…` suffix included: the parsed span ends with it.
-        (Some(parsed), Some(spelling)) => literal.replace_range(parsed.bytes.clone(), spelling),
+        // Replace the cadence and interval in place, keeping any `/…` warning suffix: the suffix
+        // states its own unit and is not part of the rhythm being changed, so dropping it would
+        // silently stop a task warning ahead of its due day.
+        (Some(parsed), Some(spelling)) => {
+            let written = &literal[parsed.bytes.clone()];
+            let rhythm =
+                parsed.bytes.start..parsed.bytes.start + written.find('/').unwrap_or(written.len());
+            literal.replace_range(rhythm, spelling);
+        }
         // Append after the last field, so a written time range keeps its spelling and the
         // repeater lands after it rather than between the two times.
         (None, Some(spelling)) => {
