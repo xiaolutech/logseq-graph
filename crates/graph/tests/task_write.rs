@@ -1006,6 +1006,43 @@ fn a_warning_suffix_survives_a_rhythm_change_and_goes_with_a_clear() {
 }
 
 #[test]
+fn a_warning_suffixed_repeater_still_states_how_often_it_comes_back() {
+    // The `/…` suffix is outside the rhythm, so a reader that only asks "how often" must get an
+    // answer. Answering `None` here reads as "this stamp has no repeater", which is how a caller
+    // picks the wrong planning field to write back.
+    let fixture = TempGraph::new("task-repeater-rhythm");
+    fixture.write(
+        "pages/work.md",
+        "- TODO warns ahead\n  DEADLINE: <2026-08-13 Thu 09:00 +1m/3d>\n",
+    );
+    let mut graph = fixture.open();
+    let context = QueryContext::new(JournalDate::new(2026, 8, 13).expect("date"), 10);
+    let result = graph
+        .query("(task TODO)", &context)
+        .expect("query tasks")
+        .into_value();
+    let QueryOutcome::Blocks(blocks) = result.outcome() else {
+        panic!("expected blocks")
+    };
+    let stamp = blocks[0]
+        .planning(PlanningKind::Deadline)
+        .expect("deadline stamp");
+
+    assert_eq!(stamp.repeater(), Some("+1m/3d"), "the token as written");
+    assert_eq!(
+        stamp.repetition(),
+        None,
+        "the whole token is still outside the structured value"
+    );
+    let rhythm = stamp.rhythm().expect("a rhythm, despite the suffix");
+    assert_eq!(
+        Some(rhythm.spelling().as_str()),
+        Some("+1m"),
+        "the rhythm drops only the warning"
+    );
+}
+
+#[test]
 fn a_written_repeater_reads_back_as_its_own_parts() {
     let fixture = TempGraph::new("task-repeater-read");
     fixture.write(

@@ -151,6 +151,10 @@ block's written date, local time and repeater. `PlanningTimestamp::repetition` a
 repeater parsed into a `Repetition` (cadence, count, unit), so a caller compares parts instead of
 re-spelling the token. A `/…` warning suffix is part of the written token but outside that value:
 it states its own unit, so reading it as part of the cadence would change what the stamp means.
+`repetition` therefore answers `None` for a suffixed token, which is not the same answer as "this
+stamp has no repeater": `PlanningTimestamp::rhythm` and `TaskTimestamp::rhythm` answer how often the
+stamp repeats with the suffix set aside, for a caller that must tell those two cases apart — one
+that picks which planning field to write, say. `repeater` stays the token as written.
 Repeaters do not shift query results.
 
 Library callers can use `Graph::edit_task` to change a marker or priority, set a planning timestamp,

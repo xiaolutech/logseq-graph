@@ -41,6 +41,16 @@ impl<'a> TaskTimestamp<'a> {
         crate::domain::Repetition::parse(self.repeater?)
     }
 
+    /// How often the stamp repeats, even when its token also warns ahead of time.
+    ///
+    /// A `/…` suffix (`+1m/3d`: monthly, warning three days early) is outside the rhythm, so
+    /// [`Self::repetition`] refuses that token whole. A caller that only asks how often — to show
+    /// it, or to decide which field owns it — must not read it as "no repeater", which is what
+    /// [`Self::repeater`] answers.
+    pub fn rhythm(self) -> Option<crate::domain::Repetition> {
+        crate::domain::Repetition::parse_rhythm(self.repeater?)
+    }
+
     pub(in crate::document) fn at(self, day: JournalDate, hour: u8, minute: u8) -> Self {
         Self {
             day: (day.year() as u32) * 10_000 + day.month() * 100 + day.day(),

@@ -376,6 +376,15 @@ impl PlanningTimestamp {
     pub fn repetition(&self) -> Option<crate::domain::Repetition> {
         crate::domain::Repetition::parse(self.repeater()?)
     }
+
+    /// How often the stamp repeats, even when its token also warns ahead of time.
+    ///
+    /// A `/…` suffix (`+1m/3d`: monthly, warning three days early) is outside the rhythm, so
+    /// [`Self::repetition`] refuses that token whole. A caller that only asks how often — to say
+    /// it, or to decide which field owns it — must not read that as "no repeater".
+    pub fn rhythm(&self) -> Option<crate::domain::Repetition> {
+        crate::domain::Repetition::parse_rhythm(self.repeater()?)
+    }
 }
 
 impl QueryBlock {

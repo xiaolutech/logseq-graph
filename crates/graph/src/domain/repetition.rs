@@ -129,6 +129,20 @@ impl Repetition {
         Self::new(cadence, count, unit)
     }
 
+    /// The rhythm a written repeater states, ignoring any `/…` warning suffix.
+    ///
+    /// A stamp's token can carry a warning the rhythm does not own (`+1m/3d` repeats monthly and
+    /// warns three days ahead), and [`Self::parse`] refuses such a token on purpose. A reader that
+    /// only wants to say *how often* the task comes back asks here, so it never has to read an
+    /// unparsable token as "no repeater at all" — the distinction a caller picking which planning
+    /// field to write back depends on.
+    pub fn parse_rhythm(spelling: &str) -> Option<Self> {
+        let rhythm = spelling
+            .split_once('/')
+            .map_or(spelling, |(rhythm, _)| rhythm);
+        Self::parse(rhythm)
+    }
+
     /// What a completion does to the date.
     pub const fn cadence(self) -> Cadence {
         self.cadence
