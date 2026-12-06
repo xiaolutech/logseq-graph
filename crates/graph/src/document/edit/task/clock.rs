@@ -71,7 +71,15 @@ impl PageDocument {
             let line = self.lines()[range.end].text();
             let indent = &line[..line.len() - trim_indent(line).len()];
             changes.insert(range.end, vec![format!("{indent}{entry}")]);
-        } else if let Some(at) = self.new_logbook_line(block) {
+            return;
+        }
+        // A drawer with no `:END:` is not a drawer: Logseq's `insert-drawer` looks for the end
+        // line, finds none and returns the body unchanged, so the entry is dropped rather than
+        // opening a second drawer underneath the malformed one. The stamp still advances.
+        if block.unclosed_logbook() {
+            return;
+        }
+        if let Some(at) = self.new_logbook_line(block) {
             let line = self.lines()[block.own_span().start()].text();
             let column = if trim_indent(line) == "-" {
                 line.len() + 1

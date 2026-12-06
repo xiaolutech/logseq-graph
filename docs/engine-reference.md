@@ -159,7 +159,10 @@ writes. Reopening takes the workflow marker from the caller. Repeating completio
 0.10.9: `+` advances once, `++` advances once unless already in the future, and `.+` advances from
 the written occurrence until it is in the future. Hourly repeaters advance by elapsed hours in
 the system time zone. Repeating completion resets `DOING` to `TODO`
-or `NOW` to `LATER` and records completion in `:LOGBOOK:`. `TaskEdit::SetRepeater` sets, replaces
+or `NOW` to `LATER` and records completion in `:LOGBOOK:`. A `:LOGBOOK:` that no `:END:` closes is
+not a drawer to write into: the entry is dropped and no second drawer is opened, the way Logseq's
+`insert-drawer` leaves such a body unchanged, while the stamp and the marker still change.
+`TaskEdit::SetRepeater` sets, replaces
 or clears one field's repeater and touches nothing else in the stamp: the day, weekday, start time,
 time range, label spelling and line endings stay as written, and the other planning field is left
 alone. It refuses a field with no timestamp (a repeater lives in a stamp) and a spelling the grammar

@@ -88,6 +88,25 @@ impl BlockFacts {
         let start = self.first_content_line();
         Some(start + body.start..start + body.end)
     }
+
+    /// Whether the block ends inside a `:LOGBOOK:` that no `:END:` closes.
+    ///
+    /// A half-written drawer is not a drawer to Logseq either: its `insert-drawer` looks for the
+    /// end line, finds none, and hands the body back unchanged. So a write must not open a second
+    /// drawer underneath the malformed one; it has nowhere to put the entry until a person repairs
+    /// the drawer.
+    pub(in crate::document) fn unclosed_logbook(&self) -> bool {
+        let mut open = false;
+        for (_, line) in VisibleLines::new(self.text().lines().enumerate()) {
+            let line = line.trim();
+            if line.eq_ignore_ascii_case(":LOGBOOK:") {
+                open = true;
+            } else if line.eq_ignore_ascii_case(":END:") {
+                open = false;
+            }
+        }
+        open
+    }
 }
 
 struct Drawer<'a> {

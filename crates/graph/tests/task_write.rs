@@ -277,6 +277,54 @@ fn code_quotes_and_unclosed_drawers_do_not_supply_clock_entries() {
     }
 }
 
+/// A `:LOGBOOK:` with no `:END:` is not a drawer to write into: Logseq's `insert-drawer` looks
+/// for the end line, finds none and hands the body back unchanged, so an entry is dropped rather
+/// than opening a second drawer above the malformed one. The marker and the stamp still change.
+#[test]
+fn an_unclosed_logbook_takes_no_entry_and_no_new_drawer() {
+    let source = concat!(
+        "- TODO x\n",
+        "  SCHEDULED: <2026-12-06 Sun .+1d>\n",
+        "  :LOGBOOK:\n",
+        "  * State \"DONE\" from \"TODO\" [2026-12-01 Tue 10:00]"
+    );
+    let document = PageDocument::parse(source);
+    let completed = document
+        .edit_task_text_at(
+            BlockLocator::Path(&[0]),
+            TaskEdit::ToggleDone {
+                reopen_as: TaskMarker::Todo,
+            },
+            task_time_on(2026, 12, 6, 14, 12),
+            true,
+            false,
+        )
+        .expect("complete with a malformed drawer");
+    assert_eq!(
+        completed,
+        "- TODO x\n  SCHEDULED: <2026-12-07 Mon .+1d>\n  :LOGBOOK:\n  * State \"DONE\" from \"TODO\" [2026-12-01 Tue 10:00]"
+    );
+
+    // Clocking in goes through the same `insert-drawer` shape and must not invent a drawer either.
+    let clocked_in = PageDocument::parse(concat!(
+        "- TODO x\n",
+        "  :LOGBOOK:\n",
+        "  * State \"DONE\" from \"TODO\" [2026-12-01 Tue 10:00]"
+    ))
+    .edit_task_text_at(
+        BlockLocator::Path(&[0]),
+        TaskEdit::SetMarker(TaskMarker::Doing),
+        task_time_on(2026, 12, 6, 14, 12),
+        true,
+        false,
+    )
+    .expect("clock in with a malformed drawer");
+    assert_eq!(
+        clocked_in,
+        "- DOING x\n  :LOGBOOK:\n  * State \"DONE\" from \"TODO\" [2026-12-01 Tue 10:00]"
+    );
+}
+
 #[test]
 fn structured_clock_entries_follow_the_logseq_0109_drawer_probe() {
     let source = concat!(
@@ -357,6 +405,16 @@ fn task_time(hour: u8, minute: u8, second: u8) -> TaskTime {
         hour,
         minute,
         second,
+    )
+    .expect("local time")
+}
+
+fn task_time_on(year: i64, month: u32, day: u32, hour: u8, minute: u8) -> TaskTime {
+    TaskTime::new(
+        JournalDate::new(year, month, day).expect("day"),
+        hour,
+        minute,
+        0,
     )
     .expect("local time")
 }
@@ -478,6 +536,71 @@ fn hourly_recurrences_advance_by_elapsed_time_across_dst() {
     }
 }
 
+/// Day and week repeaters count calendar days, so they keep the written wall clock across a
+/// daylight-saving change instead of drifting by an hour the way an elapsed-time step would.
+#[test]
+fn day_and_week_recurrences_keep_their_written_clock_across_dst() {
+    const CHILD: &str = "LOGSEQ_GRAPH_DAILY_DST_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let output = Command::new(std::env::current_exe().expect("test executable"))
+            .args([
+                "--exact",
+                "day_and_week_recurrences_keep_their_written_clock_across_dst",
+            ])
+            .env(CHILD, "1")
+            .env("TZ", "America/New_York")
+            .output()
+            .expect("run the test in New York time");
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        return;
+    }
+
+    // 2026-11-01 02:00 ends daylight saving in New York: from Oct 25 09:00 the wall clock is
+    // 6d23h30m and the real time 7d0h30m. The step counts calendar days, so it lands on Nov 1 at
+    // 09:00 (not Nov 2) and keeps the hour.
+    for (repeater, next) in [
+        (".+1d", "2026-11-01 Sun 09:00 .+1d"),
+        (".+1w", "2026-11-01 Sun 09:00 .+1w"),
+    ] {
+        let source = format!("- TODO work\n  SCHEDULED: <2026-10-25 Sun 09:00 {repeater}>");
+        let result = PageDocument::parse(&source)
+            .edit_task_text_at(
+                BlockLocator::Path(&[0]),
+                TaskEdit::ToggleDone {
+                    reopen_as: TaskMarker::Todo,
+                },
+                task_time_on(2026, 11, 1, 8, 30),
+                false,
+                false,
+            )
+            .expect("complete recurrence");
+        assert!(result.contains(&format!("SCHEDULED: <{next}>")), "{result}");
+    }
+
+    // 2026-03-08 02:00 starts daylight saving: a weekly step that would land at 09:00 is still
+    // before the 09:30 completion, so it moves a whole week rather than the same day.
+    let result = PageDocument::parse("- TODO work\n  SCHEDULED: <2026-03-01 Sun 09:00 .+1w>")
+        .edit_task_text_at(
+            BlockLocator::Path(&[0]),
+            TaskEdit::ToggleDone {
+                reopen_as: TaskMarker::Todo,
+            },
+            task_time_on(2026, 3, 8, 9, 30),
+            false,
+            false,
+        )
+        .expect("complete recurrence");
+    assert!(
+        result.contains("SCHEDULED: <2026-03-15 Sun 09:00 .+1w>"),
+        "{result}"
+    );
+}
+
 #[test]
 fn repeating_completion_uses_the_logseq_0109_cadence_and_records_state() {
     // https://github.com/logseq/logseq/blob/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968/src/main/frontend/handler/repeated.cljs#L68-L108
@@ -504,6 +627,9 @@ fn repeating_completion_uses_the_logseq_0109_cadence_and_records_state() {
             "2025-01-20 Mon 09:00 .+1w",
             "2025-02-17 Mon 09:00 .+1w",
         ),
+        ("TODO", "TODO", "2025-02-09 Sun .+1d", "2025-02-11 Tue .+1d"),
+        ("TODO", "TODO", "2024-12-31 Tue .+1m", "2025-02-28 Fri .+1m"),
+        ("TODO", "TODO", "2019-02-28 Thu .+1y", "2025-02-28 Fri .+1y"),
     ];
     for (before, after, old, next) in cases {
         let fixture = TempGraph::new("repeat-task");
@@ -523,6 +649,33 @@ fn repeating_completion_uses_the_logseq_0109_cadence_and_records_state() {
             .expect("complete recurrence");
         assert_eq!(fs::read_to_string(fixture.graph_root().join(path)).expect("read file"), format!("- {after} recurring\r\n  SCHEDULED: <{next}> DEADLINE: <{next}>\n  note:: untouched\r\n  :LOGBOOK:\r\n  * State \"DONE\" from \"{before}\" [2025-02-10 Mon 10:11]\r\n  :END:\r\n  - child"));
     }
+}
+
+/// A block whose drawer already records an occurrence takes a second line: completing again
+/// advances from the date the first completion left and appends rather than rewriting it.
+#[test]
+fn a_second_completion_appends_its_own_state_line() {
+    let fixture = TempGraph::new("repeat-second");
+    let path = "pages/work.md";
+    fixture.write(
+        path,
+        "- TODO water plants\n  SCHEDULED: <2026-12-07 Mon .+1d>\n  :LOGBOOK:\n  * State \"DONE\" from \"TODO\" [2026-12-06 Sun 14:12]\n  :END:",
+    );
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    graph
+        .edit_task_at(
+            &selector,
+            TaskEdit::ToggleDone {
+                reopen_as: TaskMarker::Todo,
+            },
+            task_time_on(2026, 12, 6, 14, 30),
+        )
+        .expect("complete the next occurrence");
+    assert_eq!(
+        fs::read_to_string(fixture.graph_root().join(path)).expect("read file"),
+        "- TODO water plants\n  SCHEDULED: <2026-12-08 Tue .+1d>\n  :LOGBOOK:\n  * State \"DONE\" from \"TODO\" [2026-12-06 Sun 14:12]\n  * State \"DONE\" from \"TODO\" [2026-12-06 Sun 14:30]\n  :END:"
+    );
 }
 
 #[test]
