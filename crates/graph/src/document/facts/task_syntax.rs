@@ -1,31 +1,16 @@
 use std::ops::Range;
 
-use crate::domain::{JournalDate, TaskTime};
+use crate::domain::{Cadence, JournalDate, RepeatUnit, TaskTime};
 
 use super::TaskTimestamp;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::document) enum Cadence {
-    Once,
-    IfDue,
-    UntilFuture,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::document) enum RepeatUnit {
-    Hour,
-    Day,
-    Week,
-    Month,
-    Year,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::document) struct Repetition {
     pub(in crate::document) cadence: Cadence,
     pub(in crate::document) count: i64,
     pub(in crate::document) unit: RepeatUnit,
-    bytes: Range<usize>,
+    /// The whole token as written, from the cadence prefix to the end of any `/…` suffix.
+    pub(in crate::document) bytes: Range<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,6 +26,25 @@ pub(in crate::document) struct PlanningFields {
     pub(in crate::document) time: Option<TimeField>,
     pub(in crate::document) end_time: Option<TimeField>,
     pub(in crate::document) repetition: Option<Repetition>,
+}
+
+impl PlanningFields {
+    /// Where a repeater goes when the stamp has none: after the last field written, before the
+    /// closing delimiter, so a time range keeps its own spelling and order.
+    ///
+    /// Offsets in this struct are relative to the stamp literal (the `<…>` itself), the same
+    /// coordinate system `repeat::advance` edits in.
+    pub(in crate::document) fn repetition_offset(&self) -> Option<usize> {
+        let end = self
+            .end_time
+            .as_ref()
+            .map(|field| field.bytes.end)
+            .or_else(|| self.time.as_ref().map(|field| field.bytes.end))
+            .unwrap_or(self.weekday.end);
+        // `end` is the literal index just past the last field; the closing delimiter is the last
+        // byte of the literal, so inserting here keeps the repeater inside the brackets.
+        Some(end)
+    }
 }
 
 pub(super) struct PlanningStamp<'a> {
@@ -181,29 +185,28 @@ fn planning_time(token: &str) -> Option<(u8, u8)> {
 }
 
 fn parse_repeater(part: &str, start: usize) -> Option<Repetition> {
+    // The prefixes are matched longest first, so `++1d` is not read as `+` followed by `+1d`.
+    // A `/…` suffix is part of the token for span purposes and is never rewritten, but it does
+    // not take part in the cadence, so only the token before the slash is read for the unit.
     let token = part.split_once('/').map_or(part, |(token, _)| token);
-    let (cadence, interval) = [
-        ("++", Cadence::IfDue),
-        (".+", Cadence::UntilFuture),
-        ("+", Cadence::Once),
+    let (cadence, rest) = [
+        (Cadence::IfDue, "++"),
+        (Cadence::UntilFuture, ".+"),
+        (Cadence::Once, "+"),
     ]
     .into_iter()
-    .find_map(|(prefix, cadence)| Some((cadence, token.strip_prefix(prefix)?)))?;
-    let (count, unit) = interval.split_at_checked(interval.len().checked_sub(1)?)?;
+    .find_map(|(cadence, prefix)| Some((cadence, token.strip_prefix(prefix)?)))?;
+    let (count, unit) = rest.split_at_checked(rest.len().checked_sub(1)?)?;
     let count = i64::from(decimal(count, 10)?);
-    let unit = match unit {
-        "h" => RepeatUnit::Hour,
-        "d" => RepeatUnit::Day,
-        "w" => RepeatUnit::Week,
-        "m" => RepeatUnit::Month,
-        "y" => RepeatUnit::Year,
-        _ => return None,
-    };
+    let unit = RepeatUnit::ALL
+        .into_iter()
+        .find(|candidate| candidate.as_str() == unit)?;
     Some(Repetition {
         cadence,
         count,
         unit,
-        bytes: start..start + token.len(),
+        // The span covers the suffix too, so a write that clears the repeater removes it whole.
+        bytes: start..start + part.len(),
     })
 }
 

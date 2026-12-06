@@ -147,7 +147,11 @@ The graph's own `(between scheduled start end)` and `(between deadline start end
 filter a block's written planning day, on ordinary pages as well as journals. The inclusive
 endpoints accept the same operands as the journal form. To restrict this to tasks, combine it
 with `(task TODO DOING)` or any other marker list. `QueryBlock::planning` returns the matching
-block's written date, local time and repeater. Repeaters do not shift query results.
+block's written date, local time and repeater. `PlanningTimestamp::repetition` answers the same
+repeater parsed into a `Repetition` (cadence, count, unit), so a caller compares parts instead of
+re-spelling the token. A `/…` warning suffix is part of the written token but outside that value:
+it states its own unit, so reading it as part of the cadence would change what the stamp means.
+Repeaters do not shift query results.
 
 Library callers can use `Graph::edit_task` to change a marker or priority, set a planning timestamp,
 or complete or reopen a task. `Graph::edit_task_at` accepts a local `TaskTime` for deterministic
@@ -155,7 +159,12 @@ writes. Reopening takes the workflow marker from the caller. Repeating completio
 0.10.9: `+` advances once, `++` advances once unless already in the future, and `.+` advances from
 the written occurrence until it is in the future. Hourly repeaters advance by elapsed hours in
 the system time zone. Repeating completion resets `DOING` to `TODO`
-or `NOW` to `LATER` and records completion in `:LOGBOOK:`. Ordinary marker edits clock compatible
+or `NOW` to `LATER` and records completion in `:LOGBOOK:`. `TaskEdit::SetRepeater` sets, replaces
+or clears one field's repeater and touches nothing else in the stamp: the day, weekday, start time,
+time range, label spelling and line endings stay as written, and the other planning field is left
+alone. It refuses a field with no timestamp (a repeater lives in a stamp) and a spelling the grammar
+does not accept; clearing a token that carries a `/…` suffix removes the suffix with it, so no
+stamp is ever left meaning something the caller did not ask for. Ordinary marker edits clock compatible
 workflow transitions when enabled (`:feature/enable-timetracking?`, on by default). Clock timestamps
 include seconds unless disabled by `:logbook/settings {:with-second-support? false}`. If the task
 priority is on a continuation line, a new drawer goes after it so the priority stays attached to

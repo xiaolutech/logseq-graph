@@ -32,6 +32,15 @@ impl<'a> TaskTimestamp<'a> {
         self.repeater
     }
 
+    /// The repeater parsed into its parts, or `None` when the stamp has none.
+    ///
+    /// The document layer already validated the token when it read the stamp, so a `None` here
+    /// means a spelling this library would not have produced; a caller should fall back to
+    /// [`Self::repeater`] rather than guess.
+    pub fn repetition(self) -> Option<crate::domain::Repetition> {
+        crate::domain::Repetition::parse(self.repeater?)
+    }
+
     pub(in crate::document) fn at(self, day: JournalDate, hour: u8, minute: u8) -> Self {
         Self {
             day: (day.year() as u32) * 10_000 + day.month() * 100 + day.day(),

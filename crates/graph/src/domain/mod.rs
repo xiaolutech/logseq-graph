@@ -25,6 +25,7 @@ mod page;
 mod page_candidate;
 mod query;
 mod read;
+mod repetition;
 mod search;
 mod snapshot;
 mod task_marker;
@@ -52,6 +53,7 @@ pub use query::{
     QueryOutcome, QueryPage, QueryResult, SortOrder,
 };
 pub use read::{Read, ReadMeta};
+pub use repetition::{Cadence, RepeatUnit, Repetition};
 pub use search::{search_key, search_key_char, SearchHit};
 pub use snapshot::{
     BlockRefResolution, PageSnapshot, PageVersion, PageVersions, RootedSnapshot, SnapshotBlock,

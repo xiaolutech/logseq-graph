@@ -102,6 +102,9 @@ impl PageDocument {
         edit: TaskEdit<'_>,
         clock: Option<ClockSettings>,
     ) -> Result<String, EditError> {
+        // A repeater write is verified against the stamp it asked for: the day and time must be
+        // what they were, and the repeater exactly what was requested.
+        let mut repeater_edit: Option<(PlanningKind, Option<String>)> = None;
         let facts = PageFacts::extract(self);
         let span = Self::block_span(&facts, self, &locator)?;
         let block = facts_of(&facts, span);
@@ -163,6 +166,28 @@ impl PageDocument {
                 } else {
                     self.clear_task_planning(block, kind)?
                 }
+            }
+            TaskEdit::SetRepeater { kind, repeater } => {
+                marker.ok_or(EditError::NotATask)?;
+                let Some(source) = block.timestamp_source(kind) else {
+                    // A repeater lives inside a stamp. Writing one here would have to invent the
+                    // date, which is the caller's decision, not this edit's.
+                    return Err(EditError::InvalidTaskEdit);
+                };
+                if repeater
+                    .is_some_and(|spelling| crate::domain::Repetition::parse(spelling).is_none())
+                {
+                    return Err(EditError::InvalidPlanningTimestamp);
+                }
+                let raw = self.lines()[source.line].text();
+                let line = replace_repeater(raw, &source.bytes, &source.fields, repeater)?;
+                repeater_edit = Some((kind, repeater.map(str::to_owned)));
+                match line {
+                    Some(line) => changes.replace(source.line, line),
+                    // Nothing written, nothing asked for: the file stays byte-identical.
+                    None => return Ok(self.to_source()),
+                }
+                changes.render(self)
             }
             TaskEdit::ToggleDone { reopen_as } => {
                 let before = marker.ok_or(EditError::NotATask)?;
@@ -239,11 +264,36 @@ impl PageDocument {
         let after_facts = PageFacts::extract(&after);
         let span = Self::block_span(&after_facts, &after, &BlockLocator::Path(&path))?;
         let block = facts_of(&after_facts, span);
-        if block.task_marker() != marker
-            || block.priority() != priority
-            || block.timestamps() != planning
-        {
+        if block.task_marker() != marker || block.priority() != priority {
             return Err(EditError::InvalidTaskEdit);
+        }
+        // A repeater write is checked field by field: the day and time it kept must be what they
+        // were, and the repeater must be exactly what was asked for.
+        match &repeater_edit {
+            Some((kind, spelling)) => {
+                let after = match kind {
+                    PlanningKind::Scheduled => block.timestamps().scheduled,
+                    PlanningKind::Deadline => block.timestamps().deadline,
+                };
+                let before = match kind {
+                    PlanningKind::Scheduled => planning.scheduled,
+                    PlanningKind::Deadline => planning.deadline,
+                };
+                let same_stamp = match (before, after) {
+                    (Some(before), Some(after)) => {
+                        before.day() == after.day()
+                            && before.time() == after.time()
+                            && after.repeater() == spelling.as_deref()
+                    }
+                    (None, None) => spelling.is_none(),
+                    _ => false,
+                };
+                if !same_stamp {
+                    return Err(EditError::InvalidTaskEdit);
+                }
+            }
+            None if block.timestamps() != planning => return Err(EditError::InvalidTaskEdit),
+            None => {}
         }
         Ok(source)
     }
@@ -389,6 +439,45 @@ impl PageDocument {
 
 fn weekday(day: JournalDate) -> &'static str {
     ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.weekday()]
+}
+
+/// Rewrite one stamp's repeater, keeping its day, weekday, start time and time range.
+///
+/// `fields` addresses the stamp literal, not the line, so the edit happens on the literal slice and
+/// the line is rebuilt around it. `Ok(None)` means the write changed nothing.
+fn replace_repeater(
+    raw: &str,
+    stamp: &std::ops::Range<usize>,
+    fields: &PlanningFields,
+    repeater: Option<&str>,
+) -> Result<Option<String>, EditError> {
+    let mut literal = raw[stamp.clone()].to_owned();
+    match (&fields.repetition, repeater) {
+        // Replace in place, `/…` suffix included: the parsed span ends with it.
+        (Some(parsed), Some(spelling)) => literal.replace_range(parsed.bytes.clone(), spelling),
+        // Append after the last field, so a written time range keeps its spelling and the
+        // repeater lands after it rather than between the two times.
+        (None, Some(spelling)) => {
+            let at = fields
+                .repetition_offset()
+                .ok_or(EditError::InvalidPlanningTimestamp)?;
+            literal.insert_str(at, &format!(" {spelling}"));
+        }
+        // Remove the token together with the one separator in front of it.
+        (Some(parsed), None) => {
+            let mut from = parsed.bytes.start;
+            if literal[..from].ends_with(' ') {
+                from -= 1;
+            }
+            literal.replace_range(from..parsed.bytes.end, "");
+        }
+        (None, None) => return Ok(None),
+    }
+    Ok(Some(format!(
+        "{}{literal}{}",
+        &raw[..stamp.start],
+        &raw[stamp.end..]
+    )))
 }
 
 fn replace_planning_day(literal: &mut String, fields: &PlanningFields, day: JournalDate) {

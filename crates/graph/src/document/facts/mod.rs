@@ -34,7 +34,7 @@ pub(crate) use properties::normalized_property_key;
 pub(super) use properties::ID_PROPERTY;
 pub use properties::{Property, PropertyFacts, PropertyRules};
 pub(crate) use rename::RenameDocument;
-pub(super) use task_syntax::{Cadence, PlanningFields, RepeatUnit, Repetition};
+pub(super) use task_syntax::{PlanningFields, Repetition};
 pub use timestamps::{BlockTimestamps, TaskTimestamp};
 
 pub(super) fn read_planning_value(text: &str) -> Option<TaskTimestamp<'_>> {

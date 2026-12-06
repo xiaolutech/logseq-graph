@@ -371,6 +371,11 @@ impl PlanningTimestamp {
     pub fn repeater(&self) -> Option<&str> {
         self.repeater.as_deref()
     }
+
+    /// The repeater parsed into its parts, or `None` when the stamp has none.
+    pub fn repetition(&self) -> Option<crate::domain::Repetition> {
+        crate::domain::Repetition::parse(self.repeater()?)
+    }
 }
 
 impl QueryBlock {

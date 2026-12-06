@@ -264,6 +264,19 @@ pub enum TaskEdit<'a> {
         /// New day, or `None` to remove this planning field.
         day: Option<super::JournalDate>,
     },
+    /// Set, replace or clear the repeater of one planning timestamp.
+    ///
+    /// The day, weekday, start time and time range are kept: only the repeater token inside the
+    /// brackets changes, so a task keeps its schedule when its rhythm changes.
+    SetRepeater {
+        /// Which planning field to edit.
+        kind: super::PlanningKind,
+        /// A repeater as spelled inside a stamp, such as `.+1w`, or `None` to remove the written one.
+        ///
+        /// Setting one on a field that has no timestamp is refused: a repeater lives in a stamp,
+        /// so the caller gives the date first instead of this edit inventing one.
+        repeater: Option<&'a str>,
+    },
     /// Complete a task (advancing any recurrence), or reopen it with the caller's workflow marker.
     ToggleDone {
         /// Marker to restore when the current marker is `DONE`.

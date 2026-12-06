@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use logseq_graph::document::{BlockLocator, EditError, PageDocument, PageFacts};
 use logseq_graph::domain::{
-    JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome, TaskEdit, TaskMarker, TaskTime,
+    BlockSelector, Cadence, JournalDate, PlanningKind, Priority, QueryContext, QueryOutcome,
+    RepeatUnit, Repetition, TaskEdit, TaskMarker, TaskTime,
 };
 use logseq_graph::engine::{Graph, OpenOptions, ScanState, WriteError};
 
@@ -665,4 +666,253 @@ fn recurring_completion_closes_the_last_open_clock_even_with_tracking_disabled()
         )
         .expect("repeat and close clock");
     assert_eq!(fs::read_to_string(fixture.graph_root().join(path)).expect("read file"), "- LATER work\n  DEADLINE: <2025-02-02 Sun +1d>\n  :LOGBOOK:\n  CLOCK: [2025-02-10 Mon 09:00]--[2025-02-10 Mon 10:11] =>  01:11\n  * State \"DONE\" from \"NOW\" [2025-02-10 Mon 10:11]\n  :END:");
+}
+
+/// Every repeater write keeps the day, weekday, start time, time range, label spelling and line
+/// endings of the stamp it edits, and leaves the other planning field alone.
+#[test]
+fn repeater_edits_touch_only_the_repeater_token() {
+    let fixture = TempGraph::new("task-repeater");
+    let path = "pages/work.md";
+    let original = concat!(
+        "- TODO item\r\n",
+        "  scheduled:  <2026-08-13 Thu 09:30-11:00> DEADLINE: <2026-08-17 Mon .+1d>\r\n",
+        "  - child\r\n",
+    );
+    fixture.write(path, original);
+    let mut graph = fixture.open();
+    let mut selector = selector_at(&mut graph, "work", 0);
+    let edit = |graph: &mut Graph, selector: &BlockSelector, edit: TaskEdit<'_>| {
+        let next = graph
+            .edit_task(selector, edit)
+            .expect("edit the repeater")
+            .into_value();
+        next.selector().clone()
+    };
+    let read = || fs::read_to_string(fixture.graph_root().join(path)).expect("read file");
+
+    // Set one on a stamp that has none: it lands after the written range, inside the brackets.
+    selector = edit(
+        &mut graph,
+        &selector,
+        TaskEdit::SetRepeater {
+            kind: PlanningKind::Scheduled,
+            repeater: Some(".+2w"),
+        },
+    );
+    assert_eq!(
+        read(),
+        original.replace("09:30-11:00>", "09:30-11:00 .+2w>")
+    );
+
+    // Replace it in place, cadence and count included.
+    selector = edit(
+        &mut graph,
+        &selector,
+        TaskEdit::SetRepeater {
+            kind: PlanningKind::Scheduled,
+            repeater: Some("++3d"),
+        },
+    );
+    assert_eq!(
+        read(),
+        original.replace("09:30-11:00>", "09:30-11:00 ++3d>")
+    );
+
+    // The other field keeps its own repeater, which this edit never touched.
+    assert!(read().contains("DEADLINE: <2026-08-17 Mon .+1d>"));
+
+    // Clear it: the token goes with the separator before it.
+    selector = edit(
+        &mut graph,
+        &selector,
+        TaskEdit::SetRepeater {
+            kind: PlanningKind::Scheduled,
+            repeater: None,
+        },
+    );
+    assert_eq!(read(), original);
+
+    // Nothing written, nothing asked for: the file stays byte-identical.
+    selector = edit(
+        &mut graph,
+        &selector,
+        TaskEdit::SetRepeater {
+            kind: PlanningKind::Scheduled,
+            repeater: None,
+        },
+    );
+    assert_eq!(read(), original);
+
+    // Clearing the field that does carry one removes exactly that token.
+    edit(
+        &mut graph,
+        &selector,
+        TaskEdit::SetRepeater {
+            kind: PlanningKind::Deadline,
+            repeater: None,
+        },
+    );
+    assert_eq!(
+        read(),
+        original.replace(
+            " DEADLINE: <2026-08-17 Mon .+1d>",
+            " DEADLINE: <2026-08-17 Mon>"
+        )
+    );
+}
+
+#[test]
+fn a_repeater_needs_a_stamp_and_a_spelling_the_grammar_accepts() {
+    let fixture = TempGraph::new("task-repeater-refused");
+    let path = "pages/work.md";
+    let original = "- TODO item\n  SCHEDULED: <2026-08-13 Thu>\n";
+    fixture.write(path, original);
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    let read = || fs::read_to_string(fixture.graph_root().join(path)).expect("read file");
+
+    // A field with no timestamp has nowhere to put a repeater.
+    assert!(matches!(
+        graph.edit_task(
+            &selector,
+            TaskEdit::SetRepeater {
+                kind: PlanningKind::Deadline,
+                repeater: Some("+1w"),
+            }
+        ),
+        Err(WriteError::Edit(EditError::InvalidTaskEdit))
+    ));
+    assert_eq!(read(), original);
+
+    // A spelling the grammar does not accept is refused before any byte is written. The `/…`
+    // warning suffix is included on purpose: it states its own unit, so it is not a repeater.
+    for spelling in ["1w", "+1x", "+0d", "+1w/3d", ""] {
+        assert!(
+            matches!(
+                graph.edit_task(
+                    &selector,
+                    TaskEdit::SetRepeater {
+                        kind: PlanningKind::Scheduled,
+                        repeater: Some(spelling),
+                    }
+                ),
+                Err(WriteError::Edit(EditError::InvalidPlanningTimestamp))
+            ),
+            "{spelling:?} was accepted"
+        );
+        assert_eq!(read(), original, "{spelling:?} wrote something");
+    }
+}
+
+#[test]
+fn a_repeater_with_a_warning_suffix_can_be_replaced_but_not_silently_shortened() {
+    // `+1m/3d` warns three days ahead; its `d` is not the repeater's unit. Clearing it whole is
+    // fine, and replacing it is fine, but removing "the repeat token" while keeping the suffix
+    // would leave a stamp that means something else.
+    let fixture = TempGraph::new("task-repeater-suffix");
+    let path = "pages/work.md";
+    let original = "- TODO item\n  SCHEDULED: <2026-08-13 Thu 09:00 +1m/3d>\n";
+    fixture.write(path, original);
+    let mut graph = fixture.open();
+    let selector = selector_at(&mut graph, "work", 0);
+    let read = || fs::read_to_string(fixture.graph_root().join(path)).expect("read file");
+
+    let replaced = graph
+        .edit_task(
+            &selector,
+            TaskEdit::SetRepeater {
+                kind: PlanningKind::Scheduled,
+                repeater: Some("++2w"),
+            },
+        )
+        .expect("replace the whole token")
+        .into_value();
+    assert_eq!(
+        read(),
+        original.replace("+1m/3d", "++2w"),
+        "the suffix must go with the token it belonged to"
+    );
+
+    // Back to the suffixed spelling, then clear it: the whole token goes.
+    let suffixed = graph
+        .edit_task(
+            replaced.selector(),
+            TaskEdit::SetPlanning {
+                kind: PlanningKind::Scheduled,
+                timestamp: "<2026-08-13 Thu 09:00 +1m/3d>",
+            },
+        )
+        .expect("write the suffixed stamp")
+        .into_value();
+    assert_eq!(read(), original);
+    graph
+        .edit_task(
+            suffixed.selector(),
+            TaskEdit::SetRepeater {
+                kind: PlanningKind::Scheduled,
+                repeater: None,
+            },
+        )
+        .expect("clear the whole token");
+    assert_eq!(
+        read(),
+        original.replace(" +1m/3d", ""),
+        "clearing must take the suffix too"
+    );
+}
+
+#[test]
+fn a_written_repeater_reads_back_as_its_own_parts() {
+    let fixture = TempGraph::new("task-repeater-read");
+    fixture.write(
+        "pages/work.md",
+        concat!(
+            "- TODO weekly\n  SCHEDULED: <2026-08-13 Thu 09:30 .+2w>\n",
+            "- TODO twice a day\n  SCHEDULED: <2026-08-13 Thu ++2d>\n",
+            "- TODO plain\n  SCHEDULED: <2026-08-13 Thu>\n",
+        ),
+    );
+    let mut graph = fixture.open();
+    let context = QueryContext::new(JournalDate::new(2026, 8, 13).expect("date"), 10);
+    let blocks = |graph: &mut Graph, context: &QueryContext| {
+        let result = graph
+            .query("(task TODO)", context)
+            .expect("query tasks")
+            .into_value();
+        let QueryOutcome::Blocks(blocks) = result.outcome() else {
+            panic!("expected blocks")
+        };
+        blocks.to_vec()
+    };
+    let blocks = blocks(&mut graph, &context);
+    let repetition = |index: usize| {
+        blocks[index]
+            .planning(PlanningKind::Scheduled)
+            .expect("stamp")
+            .repetition()
+    };
+    assert_eq!(
+        repetition(0),
+        Repetition::new(Cadence::UntilFuture, 2, RepeatUnit::Week)
+    );
+    assert_eq!(
+        repetition(1),
+        Repetition::new(Cadence::IfDue, 2, RepeatUnit::Day)
+    );
+    assert_eq!(repetition(2), None);
+    // The written spelling stays available beside the parsed value.
+    assert_eq!(
+        blocks[0]
+            .planning(PlanningKind::Scheduled)
+            .expect("stamp")
+            .repeater(),
+        Some(".+2w")
+    );
+    for block in blocks.iter().take(3) {
+        let stamp = block.planning(PlanningKind::Scheduled).expect("stamp");
+        if let Some(repetition) = stamp.repetition() {
+            assert_eq!(Some(repetition.spelling().as_str()), stamp.repeater());
+        }
+    }
 }

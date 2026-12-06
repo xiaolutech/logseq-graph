@@ -1,8 +1,8 @@
 use jiff::{civil::DateTime, tz::TimeZone, SignedDuration, Timestamp};
 
-use crate::document::facts::{Cadence, PlanningFields, RepeatUnit, Repetition};
+use crate::document::facts::{PlanningFields, Repetition};
 use crate::document::TaskTimestamp;
-use crate::domain::{JournalDate, TaskTime};
+use crate::domain::{Cadence, JournalDate, RepeatUnit, TaskTime};
 
 pub(super) fn advance<'a>(
     raw: &str,
