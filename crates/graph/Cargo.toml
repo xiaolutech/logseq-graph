@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 getrandom = "0.4.3"
+interim = { version = "0.2.3", features = ["jiff_1"] }
 jiff = "1.0.3"
 rusqlite = { version = "0.43.0", features = ["bundled", "fallible_uint", "functions"] }
 

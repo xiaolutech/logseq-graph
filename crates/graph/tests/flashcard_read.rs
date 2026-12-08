@@ -1,7 +1,8 @@
 //! Flashcard macro queries through discovery, projection, the executor, and the graph facade.
 
 use logseq_graph::domain::{
-    FlashcardQuery, JournalDate, QueryBlock, QueryContext, QueryError, QueryOutcome, QueryResult,
+    CardsQueryContext, FlashcardQuery, JournalDate, QueryBlock, QueryContext, QueryError,
+    QueryOutcome, QueryResult,
 };
 use logseq_graph::engine::{EngineError, Freshness, Graph};
 
@@ -11,6 +12,10 @@ use support::TempGraph;
 
 fn context(limit: u32) -> QueryContext {
     QueryContext::new(JournalDate::new(2026, 12, 8).expect("day"), limit)
+}
+
+fn cards_context(limit: u32) -> CardsQueryContext {
+    CardsQueryContext::new(context(limit), 21, 40).expect("valid explicit time")
 }
 
 fn fixture() -> TempGraph {
@@ -133,7 +138,94 @@ fn filters_sorting_limits_and_complete_macros_use_the_ordinary_query_contract() 
 }
 
 #[test]
-fn malformed_queries_and_dynamic_templates_are_errors_before_a_scan() {
+fn dynamic_templates_use_the_journal_format_loaded_by_the_freshness_scan() {
+    let fixture = TempGraph::new("flashcard-dynamic-journals");
+    fixture.write("journals/2026_12_07.md", "- yesterday #card\n");
+    fixture.write("journals/2026_12_08.md", "- today #card\n  at:: 21:40\n");
+    fixture.write("journals/2026_12_09.md", "- tomorrow #card\n");
+    fixture.write("journals/2026_12_11.md", "- later #card\n");
+    fixture.write("pages/Deck.md", "- deck #card\n");
+    let mut graph = fixture.open();
+    fixture.write_config(r#"{:journal/page-title-format "yyyy-MM-dd"}"#);
+
+    for (template, expected) in [
+        ("yesterday", "yesterday"),
+        ("today", "today"),
+        ("tomorrow", "tomorrow"),
+        ("in 3 days", "later"),
+    ] {
+        let macro_text = format!("{{{{cards (page <% {template} %>)}}}}");
+        let read = graph
+            .reads(Freshness::CheckNow)
+            .cards_with(&macro_text, &cards_context(20))
+            .unwrap_or_else(|error| panic!("dynamic template {template:?}: {error}"))
+            .into_value();
+        let matched = blocks(read);
+        assert_eq!(matched.len(), 1, "{template}");
+        assert_eq!(matched[0].text().split(" #card").next(), Some(expected));
+    }
+
+    let read = graph
+        .cards_with(
+            "{{cards (page <% today %>) (property at <% time %>)}}",
+            &cards_context(20),
+        )
+        .expect("explicit time and configured journal title")
+        .into_value();
+    let matched = blocks(read);
+    assert_eq!(matched.len(), 1);
+    assert!(matched[0].text().starts_with("today #card"));
+}
+
+#[test]
+fn current_page_time_and_unrecognised_templates_follow_the_complete_macro_contract() {
+    let fixture = fixture();
+    fixture.write(
+        "pages/Deck.md",
+        "- deck #card\n  at:: 21:40\n- other #card\n  at:: 21:41\n",
+    );
+    fixture.write("journals/2026_12_08.md", "- journal #card\n");
+    fixture.write("pages/not a date.md", "- page body\n");
+    fixture.write("pages/unknown.md", "- unknown [[not a date]] #card\n");
+    let mut graph = fixture.open();
+    let context = cards_context(20).with_current_page("Deck");
+
+    let read = graph
+        .cards_with(
+            "{{cards (page <% CURRENT PAGE %>) (property at <% time %>)}}",
+            &context,
+        )
+        .expect("original current page and time")
+        .into_value();
+    let matched = blocks(read);
+    assert_eq!(matched.len(), 1);
+    assert!(matched[0].text().starts_with("deck #card"));
+
+    let read = graph
+        .cards_with("{{cards (page <% current page %>)}}", &cards_context(20))
+        .expect("current page falls back to today")
+        .into_value();
+    let matched = blocks(read);
+    assert_eq!(matched.len(), 1);
+    assert!(matched[0].text().starts_with("journal #card"));
+
+    let read = graph
+        .cards_with("{{cards <% not a date %>}}", &context)
+        .expect("unrecognised natural language remains a bare page filter")
+        .into_value();
+    let matched = blocks(read);
+    assert_eq!(matched.len(), 1);
+    assert!(matched[0].text().starts_with("unknown [[not a date]]"));
+
+    let all = graph
+        .cards_with("{{cards <% %>}}", &context)
+        .expect("a blank template leaves an empty all-cards query")
+        .into_value();
+    assert_eq!(positions(all), positions(query(&mut graph, "", 20)));
+}
+
+#[test]
+fn static_errors_precede_a_scan_but_dynamic_dsl_errors_follow_it() {
     let fixture = fixture();
     let mut graph = fixture.open();
     let before = graph.metadata().expect("metadata").value().revision();
@@ -146,6 +238,30 @@ fn malformed_queries_and_dynamic_templates_are_errors_before_a_scan() {
                 | Err(EngineError::Query(QueryError::Unsupported { .. }))
         ));
     }
-    let after = graph.metadata().expect("metadata").value().revision();
-    assert_eq!(before, after, "rejected macros must not trigger a scan");
+    assert!(matches!(
+        graph.cards_with("{{cards (and)}}", &cards_context(20)),
+        Err(EngineError::Query(QueryError::Syntax { .. }))
+    ));
+    assert!(matches!(
+        graph.cards_with("{{cards", &cards_context(20)),
+        Err(EngineError::Query(QueryError::Syntax { .. }))
+    ));
+    let after_static = graph.metadata().expect("metadata").value().revision();
+    assert_eq!(before, after_static, "rejected static macros must not scan");
+
+    assert!(matches!(
+        graph
+            .reads(Freshness::CheckNow)
+            .cards_with("{{cards (and <% %>)}}", &cards_context(20)),
+        Err(EngineError::Query(QueryError::Syntax { .. }))
+    ));
+    let after_dynamic = graph.metadata().expect("metadata").value().revision();
+    assert_ne!(
+        before, after_dynamic,
+        "a dynamic body expands after the freshness scan"
+    );
+    assert!(
+        positions(query(&mut graph, "", 20)).contains(&("late".to_owned(), 0)),
+        "the scan before the dynamic error projected the late file"
+    );
 }

@@ -1,10 +1,10 @@
 use crate::document::CardsMacro;
 use crate::domain::{
-    DateOperand, FlashcardQuery, PageCandidate, QueryContext, QueryError, QueryExpr, QueryResult,
-    Read, SearchHit,
+    CardsQueryContext, DateOperand, FlashcardQuery, PageCandidate, QueryContext, QueryError,
+    QueryExpr, QueryResult, Read, SearchHit,
 };
 use crate::engine::{EngineError, Freshness, Graph, Reads};
-use crate::index::QueryExecError;
+use crate::index::{Index, QueryExecError};
 use crate::source::GraphSource;
 
 impl Graph {
@@ -95,10 +95,11 @@ impl Graph {
         self.query_expr(query.expression(), context)
     }
 
-    /// Parse and answer one complete `{{cards …}}` macro.
+    /// Parse and answer one complete static `{{cards …}}` macro.
     ///
-    /// Macro and query parsing happen before the freshness policy runs, so malformed input and
-    /// unsupported dynamic templates cost no scan and are never reported as an empty result.
+    /// Macro and query parsing happen before the freshness policy runs, so malformed input costs no
+    /// scan and is never reported as an empty result. A dynamic `<% … %>` body needs the explicit
+    /// time and current page carried by [`Self::cards_with`].
     pub fn cards(
         &mut self,
         macro_text: &str,
@@ -106,6 +107,38 @@ impl Graph {
     ) -> Result<Read<QueryResult>, EngineError> {
         let query = parse_cards(macro_text)?;
         self.flashcards(&query, context)
+    }
+
+    /// Parse, dynamically expand, and answer one complete `{{cards …}}` macro.
+    ///
+    /// `context` adds an explicit local time and optional original current-page name to the ordinary
+    /// query context. Static input retains the parse-before-scan behaviour of [`Self::cards`]. For a
+    /// dynamic body, the complete macro is validated first, then expansion and DSL parsing run after
+    /// the freshness scan so journal titles use the configuration that scan actually loaded.
+    pub fn cards_with(
+        &mut self,
+        macro_text: &str,
+        context: &CardsQueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        let cards = parse_cards_macro(macro_text)?;
+        if !cards.query().contains("<%") {
+            let query = FlashcardQuery::parse(cards.query())?;
+            return self.query_expr(query.expression(), context.query());
+        }
+        self.cards_dynamic_with(self.freshness, cards.query(), context)
+    }
+
+    fn cards_dynamic_with(
+        &mut self,
+        freshness: Freshness,
+        body: &str,
+        context: &CardsQueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        self.read_answer(freshness, |index, source| {
+            let query =
+                FlashcardQuery::parse_with(body, context, |day| source.journal_page(day).1)?;
+            execute_query(index, source, query.expression(), context.query())
+        })
     }
 
     /// Answer an already-parsed query.
@@ -131,21 +164,33 @@ impl Graph {
         context: &QueryContext,
     ) -> Result<Read<QueryResult>, EngineError> {
         self.read_answer(freshness, |index, source| {
-            match index.query(&with_journal_titles_read(expr, source), context) {
-                Ok(value) => Ok(value),
-                Err(QueryExecError::Query(error)) => Err(EngineError::Query(error)),
-                Err(QueryExecError::Index(error)) => Err(EngineError::Index(error)),
-            }
+            execute_query(index, source, expr, context)
         })
     }
 }
 
-fn parse_cards(text: &str) -> Result<FlashcardQuery, QueryError> {
-    let cards = CardsMacro::parse(text).ok_or_else(|| QueryError::Syntax {
+fn execute_query(
+    index: &Index,
+    source: &GraphSource,
+    expr: &QueryExpr,
+    context: &QueryContext,
+) -> Result<QueryResult, EngineError> {
+    match index.query(&with_journal_titles_read(expr, source), context) {
+        Ok(value) => Ok(value),
+        Err(QueryExecError::Query(error)) => Err(EngineError::Query(error)),
+        Err(QueryExecError::Index(error)) => Err(EngineError::Index(error)),
+    }
+}
+
+fn parse_cards_macro(text: &str) -> Result<CardsMacro<'_>, QueryError> {
+    CardsMacro::parse(text).ok_or_else(|| QueryError::Syntax {
         position: 0,
         detail: "expected exactly one complete `{{cards …}}` macro".to_owned(),
-    })?;
-    FlashcardQuery::parse(cards.query())
+    })
+}
+
+fn parse_cards(text: &str) -> Result<FlashcardQuery, QueryError> {
+    FlashcardQuery::parse(parse_cards_macro(text)?.query())
 }
 
 /// `expr` with every `[[journal title]]` date operand the configuration can read replaced by its
@@ -207,7 +252,7 @@ impl Reads<'_> {
             .query_expr_with(self.freshness, query.expression(), context)
     }
 
-    /// Parse and answer a complete cards macro under this builder's freshness policy.
+    /// Parse and answer a complete static cards macro under this builder's freshness policy.
     pub fn cards(
         &mut self,
         macro_text: &str,
@@ -216,6 +261,25 @@ impl Reads<'_> {
         let query = parse_cards(macro_text)?;
         self.graph
             .query_expr_with(self.freshness, query.expression(), context)
+    }
+
+    /// Expand and answer a complete cards macro under this builder's freshness policy.
+    ///
+    /// This is [`Graph::cards_with`] with the builder's policy instead of the graph default.
+    pub fn cards_with(
+        &mut self,
+        macro_text: &str,
+        context: &CardsQueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        let cards = parse_cards_macro(macro_text)?;
+        if !cards.query().contains("<%") {
+            let query = FlashcardQuery::parse(cards.query())?;
+            return self
+                .graph
+                .query_expr_with(self.freshness, query.expression(), context.query());
+        }
+        self.graph
+            .cards_dynamic_with(self.freshness, cards.query(), context)
     }
 
     /// Answer an already-parsed query under this builder's freshness policy.

@@ -48,9 +48,11 @@
 //! make `(not …)` an unbounded transfer.
 
 mod flashcard;
+mod flashcard_template;
 mod parse;
 
 pub use flashcard::FlashcardQuery;
+pub use flashcard_template::CardsQueryContext;
 
 use std::fmt;
 

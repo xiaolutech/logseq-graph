@@ -1,4 +1,4 @@
-use super::{QueryError, QueryExpr};
+use super::{flashcard_template, CardsQueryContext, JournalDate, QueryError, QueryExpr};
 
 /// A parsed `{{cards …}}` body: an optional simple query intersected with direct card references.
 ///
@@ -11,19 +11,41 @@ pub struct FlashcardQuery {
 }
 
 impl FlashcardQuery {
-    /// Parse the body of a cards macro, not including `{{cards` or `}}`.
+    /// Parse the static body of a cards macro, not including `{{cards` or `}}`.
     ///
     /// Empty or whitespace-only input selects every card. Text beginning with `(` or `[` is parsed
     /// as the ordinary simple-query DSL; any other nonempty text is one bare page name. Dynamic
-    /// `<% … %>` templates need an expander this layer does not have, so they are refused rather
-    /// than executed as literal text or answered with no matches.
+    /// `<% … %>` templates need an explicit clock, current page and journal title format, so this
+    /// method refuses them; use [`parse_with`](Self::parse_with) when the body may contain them.
     pub fn parse(body: &str) -> Result<Self, QueryError> {
-        let body = body.trim();
         if body.contains("<%") {
             return Err(QueryError::Unsupported {
-                form: "dynamic <% … %> cards template".to_owned(),
+                form: "dynamic <% … %> cards template without a CardsQueryContext".to_owned(),
             });
         }
+        Self::parse_static(body)
+    }
+
+    /// Expand dynamic templates and parse a cards body using Logseq 0.10.9's replacement rules.
+    ///
+    /// `journal_title` supplies the graph's configured title for a day. It is a callback because a
+    /// graph can reload that configuration during the freshness scan immediately before this call.
+    /// Built-in variables are trimmed and case-insensitive; blank templates disappear, `time` is
+    /// 24-hour `HH:mm`, and `current page` falls back to today's journal. Other templates are
+    /// parsed as English natural-language dates, with unrecognised text preserved after trimming.
+    /// Expansion is single-pass, then the result follows exactly the same query grammar as
+    /// [`parse`](Self::parse).
+    pub fn parse_with(
+        body: &str,
+        context: &CardsQueryContext,
+        journal_title: impl FnMut(JournalDate) -> String,
+    ) -> Result<Self, QueryError> {
+        let expanded = flashcard_template::expand(body, context, journal_title)?;
+        Self::parse_static(&expanded)
+    }
+
+    fn parse_static(body: &str) -> Result<Self, QueryError> {
+        let body = body.trim();
         let filter = if body.is_empty() {
             None
         } else if body.starts_with(['(', '[']) {

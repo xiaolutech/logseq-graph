@@ -52,8 +52,8 @@ pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use query::{
-    DateOperand, FlashcardQuery, PlanningKind, PlanningTimestamp, QueryBlock, QueryContext,
-    QueryError, QueryExpr, QueryOutcome, QueryPage, QueryResult, SortOrder,
+    CardsQueryContext, DateOperand, FlashcardQuery, PlanningKind, PlanningTimestamp, QueryBlock,
+    QueryContext, QueryError, QueryExpr, QueryOutcome, QueryPage, QueryResult, SortOrder,
 };
 pub use read::{Read, ReadMeta};
 pub use repetition::{Cadence, RepeatUnit, Repetition};

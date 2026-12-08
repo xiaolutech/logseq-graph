@@ -89,14 +89,31 @@ matches upstream trimming. `BlockFacts::cards_queries()` likewise exposes `Cards
 Both skip property lines and inline or fenced code. The shared macro scanner also owns the link
 scanner's non-embed masking, so these readers cannot drift onto different macro boundaries.
 
-`FlashcardQuery::parse` interprets a cards body: empty means all cards, bare text becomes one page
-reference, and text beginning with `(` or `[` uses the ordinary simple-query parser. `Graph::cards`
-accepts a complete macro; `Graph::flashcards` and the corresponding `Reads` methods execute a parsed
-query. Every result is intersected with a **direct** card-reference predicate rather than ordinary
-path-reference semantics, so descendants and unmarked blocks on the `card` page are excluded.
-Ordinary filters, root sorting, limits, truncation, selectors, and freshness metadata are retained.
-Malformed queries and unsupported dynamic `<% … %>` templates are typed errors before any scan,
-never empty answers.
+`FlashcardQuery::parse` interprets a static cards body: empty means all cards, bare text becomes one
+page reference, and text beginning with `(` or `[` uses the ordinary simple-query parser.
+`FlashcardQuery::parse_with` first expands Logseq 0.10.9's dynamic `<% … %>` templates using an
+explicit `CardsQueryContext` and a caller-supplied journal-title formatter. `Graph::cards` accepts a
+complete static macro; `Graph::cards_with` also accepts dynamic templates, and `Graph::flashcards`
+and the corresponding `Reads` methods execute a parsed static query. Every result is intersected
+with a **direct** card-reference predicate rather than ordinary path-reference semantics, so
+descendants and unmarked blocks on the `card` page are excluded. Ordinary filters, root sorting,
+limits, truncation, selectors, and freshness metadata are retained. Malformed static queries are
+typed errors before any scan, never empty answers.
+
+Dynamic expansion is single-pass and matches the upstream `<%([^%].*?)%>` boundary rules. Built-in
+`today`, `yesterday`, `tomorrow`, `time`, and `current page` names are trimmed and case-insensitive;
+blank templates disappear, time is explicit 24-hour `HH:mm`, and an absent current page falls back
+to today's journal. Other content is parsed as an English natural-language date. The pure Rust
+`interim` parser covers absolute dates, relative intervals and weekday/month forms, with compatibility
+rules pinned against upstream's `chrono-node 2.2.4` for `in 3 days`, `2 days from now`, `next Friday`,
+and year inference. It is not a JavaScript `chrono-node` embedding: text outside that Rust grammar is
+preserved verbatim after trimming, just like an upstream parse failure. `CardsQueryContext` supplies
+the date, local time and optional original page name, so no system clock or timezone is read.
+
+A complete macro's outer syntax is always validated before scanning. Static DSL parsing also stays
+before the scan; dynamic expansion and its resulting DSL parse run afterwards, using the journal
+title format loaded by that scan. `Graph::cards_with` and `Reads::cards_with` therefore never guess a
+clock or current page and never answer a malformed expanded query with an empty result.
 
 `FlashcardFacts::review_state()` applies Logseq's defaults (-1 interval, zero repeats, ease 2.5) to
 missing or invalid typed properties. `ReviewState::is_due_at(now)` treats new cards, missing

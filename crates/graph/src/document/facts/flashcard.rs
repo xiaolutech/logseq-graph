@@ -204,8 +204,9 @@ impl<'a> CardsMacro<'a> {
 
     /// The unexpanded query body, empty for `{{cards}}`.
     ///
-    /// Dynamic `<% … %>` templates are deliberately left for [`crate::domain::FlashcardQuery`]
-    /// to refuse until an expander is supplied; they are never silently treated as literal text.
+    /// Dynamic `<% … %>` templates remain verbatim here. Use
+    /// [`crate::domain::FlashcardQuery::parse_with`] with an explicit template context to expand
+    /// them, or [`crate::domain::FlashcardQuery::parse`] for a static body.
     pub fn query(&self) -> &'a str {
         self.query
     }
