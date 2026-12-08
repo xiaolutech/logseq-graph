@@ -72,14 +72,15 @@ pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> 
             if skip_html_comment(&mut lines) {
                 continue;
             } else if let Some((name, options)) = opener(line) {
-                if let Some((end, close)) = find_closer(lines.clone(), name) {
+                let kind = kind(name);
+                if let Some((end, close)) = find_closer(lines.clone(), name, kind) {
                     if index > start {
                         return Some(ContentSection::Text(&text[start..index]));
                     }
                     lines.next();
                     while lines.next_if(|(at, _)| *at <= end).is_some() {}
                     return Some(ContentSection::Directive(DirectiveBlock {
-                        kind: kind(name),
+                        kind,
                         name,
                         options,
                         body: &text[index + raw.len()..end],
@@ -103,10 +104,19 @@ pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> 
 fn find_closer<'a>(
     mut lines: std::iter::Peekable<impl Iterator<Item = (usize, &'a str)> + Clone>,
     name: &str,
+    kind: DirectiveKind,
 ) -> Option<(usize, &'a str)> {
+    let literal = matches!(
+        kind,
+        DirectiveKind::Src
+            | DirectiveKind::Example
+            | DirectiveKind::Comment
+            | DirectiveKind::Query
+            | DirectiveKind::Export
+    );
     lines.next();
     while lines.peek().is_some() {
-        if !skip_html_comment(&mut lines) {
+        if literal || !skip_html_comment(&mut lines) {
             let (at, line) = lines.next()?;
             if closer(trim_indent(line), name) {
                 return Some((at, line));
@@ -278,5 +288,24 @@ mod tests {
         ));
         assert_eq!(sections.next(), Some(ContentSection::Text("after")));
         assert_eq!(sections.next(), None);
+    }
+
+    #[test]
+    fn literal_comment_markers_do_not_hide_directive_closers() {
+        for name in ["SRC", "EXAMPLE", "COMMENT", "QUERY", "EXPORT"] {
+            let directive = format!("#+BEGIN_{name}\n<!--\n#+END_{name}\n");
+            let text = format!("{directive}-->\nafter");
+            let mut sections = content_sections(&text);
+            assert!(
+                matches!(
+                    sections.next(),
+                    Some(ContentSection::Directive(DirectiveBlock { body: "<!--\n", source, .. }))
+                        if source == directive
+                ),
+                "{name}"
+            );
+            assert_eq!(sections.next(), Some(ContentSection::Text("-->\nafter")));
+            assert_eq!(sections.next(), None);
+        }
     }
 }
