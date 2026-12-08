@@ -61,29 +61,18 @@ pub struct DirectiveBlock<'a> {
 ///
 /// The sections cover the original text without changing it. Names are case-insensitive, and
 /// Logseq treats an end line that starts with the opening name as a match. An unmatched opener
-/// stays ordinary text, as do directives inside Markdown code fences and HTML comments. This display parser does
-/// not change the opaque-region rules used to project or edit documents.
+/// stays ordinary text, as do directives inside Markdown code fences and HTML comments. This
+/// display parser does not change the opaque-region rules used to project or edit documents.
 pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> {
     let mut lines = offsets(text).peekable();
     std::iter::from_fn(move || {
         let start = lines.peek()?.0;
         while let Some(&(index, raw)) = lines.peek() {
             let line = trim_indent(raw);
-            if let Some(after_open) = line.strip_prefix("<!--") {
-                if after_open.contains("-->") {
-                    lines.next();
-                    continue;
-                }
-                if let Some((end, _)) = lines.clone().skip(1).find(|(_, raw)| raw.contains("-->")) {
-                    while lines.next_if(|(at, _)| *at <= end).is_some() {}
-                    continue;
-                }
+            if skip_html_comment(&mut lines) {
+                continue;
             } else if let Some((name, options)) = opener(line) {
-                if let Some((end, close)) = lines
-                    .clone()
-                    .skip(1)
-                    .find(|(_, candidate)| closer(trim_indent(candidate), name))
-                {
+                if let Some((end, close)) = find_closer(lines.clone(), name) {
                     if index > start {
                         return Some(ContentSection::Text(&text[start..index]));
                     }
@@ -109,6 +98,42 @@ pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> 
         }
         Some(ContentSection::Text(&text[start..]))
     })
+}
+
+fn find_closer<'a>(
+    mut lines: std::iter::Peekable<impl Iterator<Item = (usize, &'a str)> + Clone>,
+    name: &str,
+) -> Option<(usize, &'a str)> {
+    lines.next();
+    while lines.peek().is_some() {
+        if !skip_html_comment(&mut lines) {
+            let (at, line) = lines.next()?;
+            if closer(trim_indent(line), name) {
+                return Some((at, line));
+            }
+        }
+    }
+    None
+}
+
+fn skip_html_comment<'a>(
+    lines: &mut std::iter::Peekable<impl Iterator<Item = (usize, &'a str)> + Clone>,
+) -> bool {
+    let Some(&(start, raw)) = lines.peek() else {
+        return false;
+    };
+    let Some(after_open) = trim_indent(raw).strip_prefix("<!--") else {
+        return false;
+    };
+    let end = if after_open.contains("-->") {
+        start
+    } else if let Some((end, _)) = lines.clone().skip(1).find(|(_, raw)| raw.contains("-->")) {
+        end
+    } else {
+        return false;
+    };
+    while lines.next_if(|(at, _)| *at <= end).is_some() {}
+    true
 }
 
 fn offsets(text: &str) -> impl Iterator<Item = (usize, &str)> + Clone {
@@ -239,6 +264,19 @@ mod tests {
             sections.next(),
             Some(ContentSection::Directive(DirectiveBlock { source, .. })) if source == visible
         ));
+        assert_eq!(sections.next(), None);
+    }
+
+    #[test]
+    fn closer_inside_html_comment_stays_in_directive_body() {
+        let body = "<!--\n#+END_QUOTE\n-->\nvisible\n";
+        let text = format!("#+BEGIN_QUOTE\n{body}#+END_QUOTE\nafter");
+        let mut sections = content_sections(&text);
+        assert!(matches!(
+            sections.next(),
+            Some(ContentSection::Directive(DirectiveBlock { body: actual, .. })) if actual == body
+        ));
+        assert_eq!(sections.next(), Some(ContentSection::Text("after")));
         assert_eq!(sections.next(), None);
     }
 }
