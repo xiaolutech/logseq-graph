@@ -61,7 +61,7 @@ pub struct DirectiveBlock<'a> {
 ///
 /// The sections cover the original text without changing it. Names are case-insensitive, and
 /// Logseq treats an end line that starts with the opening name as a match. An unmatched opener
-/// stays ordinary text, as do directives inside Markdown code fences. This display parser does
+/// stays ordinary text, as do directives inside Markdown code fences and HTML comments. This display parser does
 /// not change the opaque-region rules used to project or edit documents.
 pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> {
     let mut lines = offsets(text).peekable();
@@ -69,7 +69,16 @@ pub fn content_sections(text: &str) -> impl Iterator<Item = ContentSection<'_>> 
         let start = lines.peek()?.0;
         while let Some(&(index, raw)) = lines.peek() {
             let line = trim_indent(raw);
-            if let Some((name, options)) = opener(line) {
+            if let Some(after_open) = line.strip_prefix("<!--") {
+                if after_open.contains("-->") {
+                    lines.next();
+                    continue;
+                }
+                if let Some((end, _)) = lines.clone().skip(1).find(|(_, raw)| raw.contains("-->")) {
+                    while lines.next_if(|(at, _)| *at <= end).is_some() {}
+                    continue;
+                }
+            } else if let Some((name, options)) = opener(line) {
                 if let Some((end, close)) = lines
                     .clone()
                     .skip(1)
@@ -217,5 +226,19 @@ mod tests {
             content_sections(literal).collect::<Vec<_>>(),
             [ContentSection::Text(literal)]
         );
+    }
+
+    #[test]
+    fn directives_inside_html_comments_stay_literal() {
+        let literal = "  <!--\n#+BEGIN_TIP\nsecret\n#+END_TIP\n  -->\n";
+        let visible = "#+BEGIN_TIP\nvisible\n#+END_TIP\n";
+        let text = format!("{literal}{visible}");
+        let mut sections = content_sections(&text);
+        assert_eq!(sections.next(), Some(ContentSection::Text(literal)));
+        assert!(matches!(
+            sections.next(),
+            Some(ContentSection::Directive(DirectiveBlock { source, .. })) if source == visible
+        ));
+        assert_eq!(sections.next(), None);
     }
 }
