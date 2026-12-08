@@ -5,11 +5,13 @@
 //! facts (block text, properties, refs, tags) as pure functions of the parsed text. Block identity
 //! and edits belong to later layers.
 
+mod content;
 mod edit;
 mod facts;
 mod line;
 mod parser;
 
+pub use content::{content_sections, ContentSection, DirectiveBlock, DirectiveKind};
 pub(crate) use edit::{BlockLineage, EditOutcome, COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 pub use edit::{BlockLocator, EditError, MoveTarget};
 pub(crate) use facts::normalized_property_key;
