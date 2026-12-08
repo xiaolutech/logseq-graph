@@ -158,8 +158,8 @@ mod tests {
                 "    CARD_REPEATS:: 1\r\n    custom:: kept\r\n",
                 "    card-last-interval:: -1\r\n",
                 "    card-ease-factor:: 2.5\r\n",
-                "    card-next-schedule:: 2026-12-09T00:00:00Z\r\n",
-                "    card-last-reviewed:: 2026-12-08T12:00:00Z\r\n",
+                "    card-next-schedule:: 2026-12-09T00:00:00.000Z\r\n",
+                "    card-last-reviewed:: 2026-12-08T12:00:00.000Z\r\n",
                 "    card-last-score:: 1\r\n    - answer"
             )
         );
@@ -174,6 +174,51 @@ mod tests {
         ));
         assert_eq!(fixture.read(PAGE), written);
         assert_eq!(fixture.read(MATRIX), matrix);
+    }
+
+    #[test]
+    fn review_writes_logseq_timestamp_and_number_bytes() {
+        let fixture = Fixture::new("card-review-format");
+        fixture.write(
+            PAGE,
+            concat!(
+                "- remembered #card\n",
+                "  card-next-schedule:: 2026-12-01T00:00:00.123456789Z\n",
+                "- forgotten #card\n",
+                "  card-ease-factor:: 0.00000012345678901234567\n"
+            ),
+        );
+        let mut graph = fixture.open(None);
+        let now = "2026-12-08T12:00:00.913960161+08:00[Asia/Shanghai]"
+            .parse()
+            .expect("review time");
+        let base = version(&mut graph);
+        graph
+            .review_card("Deck", &[0], &base, 5, SrsConfig::default(), &now)
+            .expect("review succeeds");
+        let base = version(&mut graph);
+        graph
+            .review_card("Deck", &[1], &base, 1, SrsConfig::default(), &now)
+            .expect("review succeeds");
+        assert_eq!(
+            fixture.read(PAGE),
+            concat!(
+                "- remembered #card\n",
+                "  card-next-schedule:: 2026-12-12T04:00:00.913Z\n",
+                "  card-last-interval:: 4\n",
+                "  card-repeats:: 1\n",
+                "  card-ease-factor:: 2.6\n",
+                "  card-last-reviewed:: 2026-12-08T04:00:00.913Z\n",
+                "  card-last-score:: 5\n",
+                "- forgotten #card\n",
+                "  card-ease-factor:: 1.2345678901234566e-7\n",
+                "  card-last-interval:: -1\n",
+                "  card-repeats:: 1\n",
+                "  card-next-schedule:: 2026-12-08T16:00:00.000Z\n",
+                "  card-last-reviewed:: 2026-12-08T04:00:00.913Z\n",
+                "  card-last-score:: 1\n"
+            )
+        );
     }
 
     #[test]

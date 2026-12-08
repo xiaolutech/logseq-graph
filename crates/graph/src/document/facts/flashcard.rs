@@ -281,6 +281,25 @@ mod tests {
     }
 
     #[test]
+    fn review_timestamps_read_zero_to_nanosecond_precision() {
+        for time in [
+            "2026-12-08T12:00:00Z",
+            "2026-12-08T12:00:00.913Z",
+            "2026-12-08T12:00:00.913960161Z",
+        ] {
+            let page = facts(&format!(
+                "- card #card\n  card-next-schedule:: {time}\n  card-last-reviewed:: {time}\n"
+            ));
+            let card = page.blocks()[0]
+                .flashcard(&PropertyRules::default())
+                .expect("card marker");
+            let expected = Some(time.parse().expect("valid timestamp"));
+            assert_eq!(card.next_schedule(), expected);
+            assert_eq!(card.last_reviewed(), expected);
+        }
+    }
+
+    #[test]
     fn built_in_fields_are_typed_and_extension_properties_remain_available() {
         let page = facts(concat!(
             "- what's logseq? #card\n",

@@ -131,10 +131,13 @@ hours truncated to a whole hour, as Logseq's `setUTCHours` does.
 `Graph::card_review_matrix` reads the current Logseq EDN matrix for previews. `Graph::review_card`
 takes a page version and child path from a snapshot, an explicit zoned time, score, and SRS config.
 It checks the page version and computes the outcome from the card and matrix under the graph lock.
-The six properties share one parser-backed Markdown replacement; OF learning is then persisted
-to `logseq/srs-of-matrix.edn`. Because the page and matrix are separate files, a durable intent
-allows the next graph open to complete a review interrupted after the page replacement. An
-external change that no longer matches the intent is refused, not overwritten.
+The six properties share one parser-backed Markdown replacement. Written timestamps use Logseq's
+UTC format with exactly three fractional digits (including `.000Z`); reads still accept RFC 3339
+timestamps at other precisions. Interval and ease use Logseq's JavaScript number formatting.
+OF learning is then persisted to `logseq/srs-of-matrix.edn`. Because the page and matrix are
+separate files, a durable intent allows the next graph open to complete a review interrupted
+after the page replacement. An external change that no longer matches the intent is refused,
+not overwritten.
 
 ### Planning timestamps and journal days
 

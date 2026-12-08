@@ -1,5 +1,7 @@
 //! Property edits and property line helpers.
 
+use jiff::Timestamp;
+
 use super::super::facts::{consume, BlockFacts, PageFacts, PropertyRules};
 use super::super::parser::{marker_content_start, PageDocument, UTF8_BOM};
 use super::error::EditError;
@@ -7,6 +9,10 @@ use super::locator::{block_shapes, facts_of, BlockLocator};
 use super::render::indent_to_column;
 use super::{COLLAPSED_PROPERTY, COLLAPSED_TRUE};
 use crate::domain::{ReviewOutcome, ReviewState};
+
+fn card_timestamp(timestamp: Timestamp) -> String {
+    timestamp.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string()
+}
 
 impl PageDocument {
     pub(crate) fn card_review_state(
@@ -27,12 +33,25 @@ impl PageDocument {
         locator: BlockLocator<'_>,
         outcome: &ReviewOutcome,
     ) -> Result<String, EditError> {
+        let mut number = ryu_js::Buffer::new();
         let properties = [
-            ("card-last-interval", outcome.last_interval().to_string()),
+            (
+                "card-last-interval",
+                number.format(outcome.last_interval()).to_owned(),
+            ),
             ("card-repeats", outcome.repeats().to_string()),
-            ("card-ease-factor", outcome.ease_factor().to_string()),
-            ("card-next-schedule", outcome.next_schedule().to_string()),
-            ("card-last-reviewed", outcome.last_reviewed().to_string()),
+            (
+                "card-ease-factor",
+                number.format(outcome.ease_factor()).to_owned(),
+            ),
+            (
+                "card-next-schedule",
+                card_timestamp(outcome.next_schedule()),
+            ),
+            (
+                "card-last-reviewed",
+                card_timestamp(outcome.last_reviewed()),
+            ),
             ("card-last-score", outcome.last_score().to_string()),
         ];
         let mut candidate =
