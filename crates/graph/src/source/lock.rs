@@ -114,6 +114,7 @@ impl WriteLock {
         let file = open_for_write(&target).map_err(LockError::Io)?;
         let lock = Self::lock(file, dir.join(LOCK_FILE_NAME), wait)?;
         require_no_pending_rename(dir)?;
+        require_no_pending_review(dir)?;
         Ok(lock)
     }
 
@@ -127,6 +128,7 @@ impl WriteLock {
     ) -> Result<ScanLock, LockError> {
         let lock = Self::acquire_for_open(dir, wait)?;
         require_no_pending_rename(dir)?;
+        require_no_pending_review(dir)?;
         Ok(lock)
     }
 
@@ -193,6 +195,17 @@ pub(crate) fn require_no_pending_rename(dir: &Path) -> Result<(), LockError> {
         Ok(_) => Err(LockError::Io(io::Error::new(
             io::ErrorKind::InvalidData,
             "a page rename is pending; reopen the graph for recovery",
+        ))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(LockError::Io(error)),
+    }
+}
+
+pub(crate) fn require_no_pending_review(dir: &Path) -> Result<(), LockError> {
+    match fs::symlink_metadata(dir.join(super::review::JOURNAL)) {
+        Ok(_) => Err(LockError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "a card review is pending; reopen the graph for recovery",
         ))),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(LockError::Io(error)),

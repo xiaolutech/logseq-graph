@@ -124,10 +124,17 @@ schedules, and schedules strictly before the explicit time as due. `ReviewState:
 the upstream SM-5 formula with explicit `SrsConfig` (initial interval 4 and learning fraction 0.5 by
 default) and an explicit `OfMatrix`. Its `ReviewOutcome` carries all six new card property values and
 the updated matrix. Failed scores still update the matrix but return interval -1, one repetition,
-and the old ease factor; only schedule conversion clamps a negative interval to zero. The schedule
-adds `24 * interval` hours truncated to a whole hour, as Logseq's `setUTCHours` does, while
-`last_interval` keeps its two decimals. These APIs do
-not read a clock or global configuration, persist the matrix, write properties, or provide review UI.
+and the old ease factor. They schedule the next review at the start of tomorrow, in UTC for
+`review` or the supplied time zone for `review_in_zone`. Successful scores add `24 * interval`
+hours truncated to a whole hour, as Logseq's `setUTCHours` does.
+
+`Graph::card_review_matrix` reads the current Logseq EDN matrix for previews. `Graph::review_card`
+takes a page version and child path from a snapshot, an explicit zoned time, score, and SRS config.
+It checks the page version and computes the outcome from the card and matrix under the graph lock.
+The six properties share one parser-backed Markdown replacement; OF learning is then persisted
+to `logseq/srs-of-matrix.edn`. Because the page and matrix are separate files, a durable intent
+allows the next graph open to complete a review interrupted after the page replacement. An
+external change that no longer matches the intent is refused, not overwritten.
 
 ### Planning timestamps and journal days
 

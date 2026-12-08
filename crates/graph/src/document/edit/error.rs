@@ -7,6 +7,8 @@ use std::fmt;
 pub enum EditError {
     /// The block does not state a leading task marker.
     NotATask,
+    /// The block has no direct card reference.
+    NotAFlashcard,
     /// The supplied task edit would not leave the requested task metadata in the block.
     InvalidTaskEdit,
     /// Completing a repeating task requires a local completion time.
@@ -133,6 +135,7 @@ impl fmt::Display for EditError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NotATask => formatter.write_str("the block is not a task"),
+            Self::NotAFlashcard => formatter.write_str("the block is not a flashcard"),
             Self::InvalidTaskEdit => formatter.write_str("the requested task change cannot be applied"),
             Self::TaskTimeRequired => formatter.write_str("completing a repeating task requires a local completion time"),
             Self::InvalidPlanningTimestamp => formatter.write_str("expected one valid Logseq planning timestamp"),

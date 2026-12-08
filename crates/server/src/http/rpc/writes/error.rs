@@ -13,6 +13,7 @@ pub(crate) fn error_code(error: &WriteError) -> i32 {
         | WriteError::StaleVersion { .. } => -32009,
         WriteError::Lock(_) => -32003,
         WriteError::Edit(_)
+        | WriteError::Review(_)
         | WriteError::RenameRefused { .. }
         | WriteError::RangeAcrossPages
         | WriteError::PageNameNotEncodable { .. }
@@ -23,6 +24,7 @@ pub(crate) fn error_code(error: &WriteError) -> i32 {
         | WriteError::Index(_)
         | WriteError::PartialMove { .. }
         | WriteError::RenamePending { .. }
+        | WriteError::ReviewPending { .. }
         | WriteError::ReReadAfterWrite { .. }
         | WriteError::IndexAfterWrite { .. } => -32603,
     }
@@ -41,6 +43,7 @@ pub(crate) fn error_status(error: &WriteError) -> u16 {
 fn edit_data(error: &EditError) -> Value {
     let (kind, detail) = match error {
         EditError::NotATask => ("not-a-task", json!({})),
+        EditError::NotAFlashcard => ("not-a-flashcard", json!({})),
         EditError::InvalidTaskEdit => ("invalid-task-edit", json!({})),
         EditError::TaskTimeRequired => ("task-time-required", json!({})),
         EditError::InvalidPlanningTimestamp => ("invalid-planning-timestamp", json!({})),
@@ -84,6 +87,8 @@ pub(crate) fn error_data(error: &WriteError) -> Value {
     let kind = match error {
         WriteError::RenameRefused { .. } => "rename-refused",
         WriteError::RenamePending { .. } => "rename-pending",
+        WriteError::Review(_) => "review-refused",
+        WriteError::ReviewPending { .. } => "review-pending",
         WriteError::IdentityGeneration { .. } => "identity-generation",
         WriteError::RangeAcrossPages => "range-across-pages",
         WriteError::Lock(_) => "write-lock",
@@ -114,9 +119,12 @@ pub(crate) fn error_data(error: &WriteError) -> Value {
         }),
     );
     let detail = match error {
-        WriteError::RenameRefused { reason } | WriteError::RenamePending { reason } => {
+        WriteError::RenameRefused { reason }
+        | WriteError::RenamePending { reason }
+        | WriteError::ReviewPending { reason } => {
             json!({"cause": reason})
         }
+        WriteError::Review(cause) => json!({"cause": cause.to_string()}),
         WriteError::IdentityGeneration { reason } => json!({"cause": reason}),
         WriteError::RangeAcrossPages => json!({}),
         WriteError::Lock(cause) => json!({"cause": cause.to_string()}),
