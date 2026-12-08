@@ -1,9 +1,11 @@
 //! Flashcard macro queries through discovery, projection, the executor, and the graph facade.
 
+use logseq_graph::document::{parse, PageFacts};
 use logseq_graph::domain::{
     FlashcardQuery, JournalDate, QueryBlock, QueryContext, QueryError, QueryOutcome, QueryResult,
 };
 use logseq_graph::engine::{EngineError, Freshness, Graph};
+use logseq_graph::source::GraphSource;
 
 mod support;
 
@@ -169,6 +171,31 @@ fn property_markers_follow_the_interpreted_property_references() {
     assert_eq!(
         positions(query(&mut graph, "", 20)),
         [("deck".to_owned(), 0)]
+    );
+}
+
+#[test]
+fn the_accessor_and_the_cards_query_share_the_configured_property_rules() {
+    let graph = TempGraph::new("flashcard-configured-rules");
+    let source = "- tagged\n  tags:: card\n- linked [[card]]\n";
+    graph.write("pages/deck.md", source);
+    graph.write_config("{:ignored-page-references-keywords #{\"tags\"}}");
+    let rules = GraphSource::open(graph.graph_root()).expect("source");
+    let facts = PageFacts::extract(&parse(source));
+    let marked = facts
+        .blocks()
+        .iter()
+        .map(|block| block.flashcard(rules.property_rules()).is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        marked,
+        [false, true],
+        "a literal `tags::` value is not a marker"
+    );
+    let mut graph = graph.open();
+    assert_eq!(
+        positions(query(&mut graph, "", 20)),
+        [("deck".to_owned(), 1)]
     );
 }
 

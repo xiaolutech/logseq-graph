@@ -72,7 +72,7 @@ than an empty answer.
 `BlockFacts::flashcard(rules)` recognizes Logseq 0.10.9's direct card references: `#card`,
 `#[[card]]`, and `[[card]]`, compared by page key. Like the upstream `:block/refs` test, a reference
 in a property value counts as `Property::interpret` reads it under the same `PropertyRules` the
-projection uses, so `tags:: card` marks a card and a quoted `"[[card]]"` does not, and the accessor
+projection uses (`GraphSource::property_rules()` returns the configured ones), so `tags:: card` marks a card and a quoted `"[[card]]"` does not, and the accessor
 agrees with the rows a cards query reads. A child's reference does not make its parent a card, and
 code regions and non-embed macro arguments do not mark a block. This follows the pinned
 [`srs.cljs`](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/extensions/srs.cljs).
