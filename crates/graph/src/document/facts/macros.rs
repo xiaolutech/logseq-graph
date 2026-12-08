@@ -28,7 +28,8 @@ impl MacroCall {
 /// Read macro calls without interpreting their arguments.
 ///
 /// This is the single lexical rule used by link masking, Cloze extraction, and cards queries.
-/// A backslash-escaped opener, an unclosed call, or an empty/invalid name is left as ordinary text.
+/// A backslash-escaped opener, an unclosed call, whitespace before the name, or an empty/invalid
+/// name is left as ordinary text.
 /// Macro arguments do not nest: the first matching close delimiter ends the call, as it did in the
 /// link scanner this rule replaces.
 pub(super) fn macro_calls(line: &str) -> impl Iterator<Item = MacroCall> + '_ {
@@ -65,7 +66,7 @@ impl Iterator for MacroCalls<'_> {
                 continue;
             };
             let name = call.split_ascii_whitespace().next().unwrap_or_default();
-            if name.is_empty() || name.contains(['{', '}', '\0']) {
+            if name.is_empty() || !call.starts_with(name) || name.contains(['{', '}', '\0']) {
                 continue;
             }
             let body_start = offset + opener_len;
@@ -97,6 +98,14 @@ mod tests {
         assert_eq!(&line[calls[0].span()], r"{{cloze yes \\ hint}}");
         assert_eq!(calls[1].name(line), "embed");
         assert_eq!(&line[calls[1].arguments()], "[[page]]");
+    }
+
+    #[test]
+    fn whitespace_before_the_name_is_not_a_call() {
+        assert_eq!(
+            macro_calls("{{ example [[Math]] }} {{{ embed x}}}").count(),
+            0
+        );
     }
 
     #[test]

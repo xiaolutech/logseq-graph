@@ -133,6 +133,46 @@ fn filters_sorting_limits_and_complete_macros_use_the_ordinary_query_contract() 
 }
 
 #[test]
+fn a_sort_alone_orders_every_card() {
+    let fixture = fixture();
+    let mut graph = fixture.open();
+    let sorted = positions(query(&mut graph, "(sort-by card-repeats asc)", 20));
+    assert_eq!(
+        sorted.len(),
+        5,
+        "every card, not a syntax error: {sorted:?}"
+    );
+    let repeated = [2, 0, 3].map(|preorder| ("deck".to_owned(), preorder));
+    assert_eq!(
+        sorted
+            .iter()
+            .filter(|position| repeated.contains(position))
+            .collect::<Vec<_>>(),
+        repeated.iter().collect::<Vec<_>>(),
+        "cards stating card-repeats are in ascending order"
+    );
+}
+
+#[test]
+fn property_markers_follow_the_interpreted_property_references() {
+    let graph = TempGraph::new("flashcard-property-markers");
+    graph.write(
+        "pages/deck.md",
+        concat!(
+            "- tagged\n",
+            "  tags:: card\n",
+            "- quoted\n",
+            "  note:: \"[[card]]\"\n",
+        ),
+    );
+    let mut graph = graph.open();
+    assert_eq!(
+        positions(query(&mut graph, "", 20)),
+        [("deck".to_owned(), 0)]
+    );
+}
+
+#[test]
 fn malformed_queries_and_dynamic_templates_are_errors_before_a_scan() {
     let fixture = fixture();
     let mut graph = fixture.open();

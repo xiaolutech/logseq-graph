@@ -8,8 +8,8 @@ use jiff::Timestamp;
 
 use super::links::inline_code;
 use super::macros::macro_calls;
-use super::{lookup, BlockFacts, Property, VisibleLines};
-use crate::domain::{ReviewState, FLASHCARD_PAGE_NAME};
+use super::{lookup, BlockFacts, Property, PropertyRules, VisibleLines};
+use crate::domain::{page_name_key, ReviewState, FLASHCARD_PAGE_NAME};
 
 /// The flashcard facts stated by one block.
 ///
@@ -22,14 +22,27 @@ pub struct FlashcardFacts<'a> {
 }
 
 impl<'a> FlashcardFacts<'a> {
-    pub(super) fn extract(block: &'a BlockFacts) -> Option<Self> {
+    pub(super) fn extract(block: &'a BlockFacts, rules: &PropertyRules) -> Option<Self> {
         // Logseq's card-block? reads :block/refs directly. Unlike path-ref queries, that set is not
-        // inherited by children; unlike content_links, it also includes references in properties.
-        let marked = block
-            .page_refs()
-            .iter()
-            .chain(block.tags())
-            .any(|name| name.eq_ignore_ascii_case(FLASHCARD_PAGE_NAME));
+        // inherited by children. Its sources are the ones the projection stores for a cards query:
+        // content links plus each property's interpreted references, so a bare `tags:: card`
+        // counts and a quoted `note:: "[[card]]"` does not.
+        let card = page_name_key(FLASHCARD_PAGE_NAME);
+        let is_card = |name: &String| page_name_key(name) == card;
+        let marked = if block.properties().is_empty() {
+            block.page_refs().iter().chain(block.tags()).any(is_card)
+        } else {
+            let content = block.content_links();
+            content
+                .page_refs()
+                .iter()
+                .chain(content.tags())
+                .any(is_card)
+                || block
+                    .properties()
+                    .iter()
+                    .any(|property| property.interpret(rules).refs.iter().any(is_card))
+        };
         marked.then_some(Self { block })
     }
 
@@ -228,10 +241,14 @@ mod tests {
             "- question [[card]]\n",
             "- question [[Card|alias]]\n",
             "- question\n  note:: [[card]]\n",
+            "- question\n  tags:: card\n",
+            "- question\n  tags:: math, Card\n",
         ] {
             let page = facts(source);
             assert!(
-                page.blocks()[0].flashcard().is_some(),
+                page.blocks()[0]
+                    .flashcard(&PropertyRules::default())
+                    .is_some(),
                 "not recognized: {source:?}"
             );
         }
@@ -241,17 +258,25 @@ mod tests {
             "- question\n  card-repeats:: 0\n",
             "- `#card`\n",
             "- {{cloze #card}}\n",
+            "- question\n  note:: \"[[card]]\"\n",
+            "- question\n  note:: card\n",
         ] {
             let page = facts(source);
             assert!(
-                page.blocks()[0].flashcard().is_none(),
+                page.blocks()[0]
+                    .flashcard(&PropertyRules::default())
+                    .is_none(),
                 "false marker: {source:?}"
             );
         }
 
         let page = facts("- parent\n  - child #card\n");
-        assert!(page.blocks()[0].flashcard().is_none());
-        assert!(page.blocks()[1].flashcard().is_some());
+        assert!(page.blocks()[0]
+            .flashcard(&PropertyRules::default())
+            .is_none());
+        assert!(page.blocks()[1]
+            .flashcard(&PropertyRules::default())
+            .is_some());
     }
 
     #[test]
@@ -268,7 +293,9 @@ mod tests {
             "  unrelated:: 7\n",
         ));
         let block = &page.blocks()[0];
-        let card = block.flashcard().expect("card marker");
+        let card = block
+            .flashcard(&PropertyRules::default())
+            .expect("card marker");
         assert_eq!(card.last_interval(), Some(28.3));
         assert_eq!(card.repeats(), Some(4));
         assert_eq!(card.ease_factor(), Some(2.66));
@@ -313,7 +340,9 @@ mod tests {
             "  card-last-interval:: 2.5\n",
             "  Card_Repeats:: 3\n",
         ));
-        let card = page.blocks()[0].flashcard().expect("card marker");
+        let card = page.blocks()[0]
+            .flashcard(&PropertyRules::default())
+            .expect("card marker");
         assert_eq!(card.last_interval(), Some(2.5));
         assert_eq!(card.repeats(), Some(3));
         assert_eq!(card.properties().count(), 3);
@@ -322,7 +351,9 @@ mod tests {
     #[test]
     fn missing_and_invalid_values_do_not_invent_review_state() {
         let page = facts("- question #card\n");
-        let card = page.blocks()[0].flashcard().expect("card marker");
+        let card = page.blocks()[0]
+            .flashcard(&PropertyRules::default())
+            .expect("card marker");
         assert_eq!(card.last_interval(), None);
         assert_eq!(card.repeats(), None);
         assert_eq!(card.ease_factor(), None);
@@ -341,7 +372,9 @@ mod tests {
             "  card-last-score:: 6\n",
         ));
         let block = &page.blocks()[0];
-        let card = block.flashcard().expect("card marker");
+        let card = block
+            .flashcard(&PropertyRules::default())
+            .expect("card marker");
         assert_eq!(card.last_interval(), None);
         assert_eq!(card.repeats(), None);
         assert_eq!(card.ease_factor(), None);
@@ -368,7 +401,9 @@ mod tests {
             "  ```\n",
             "  {{{cloze triple}}}\n",
         ));
-        let card = page.blocks()[0].flashcard().expect("card marker");
+        let card = page.blocks()[0]
+            .flashcard(&PropertyRules::default())
+            .expect("card marker");
         let clozes = card.clozes();
         assert_eq!(
             clozes
