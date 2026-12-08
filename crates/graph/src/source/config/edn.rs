@@ -24,14 +24,14 @@ pub(super) enum Value {
 /// It is a scanner, not a general EDN reader: it recognizes strings, keywords, and balanced
 /// collections well enough to find the top-level keys and to skip nested values without confusing
 /// a nested key for a top-level one.
-pub(super) struct Reader<'a> {
+pub(in crate::source) struct Reader<'a> {
     text: &'a str,
     bytes: &'a [u8],
     pos: usize,
 }
 
 impl<'a> Reader<'a> {
-    pub(super) fn new(text: &'a str) -> Self {
+    pub(in crate::source) fn new(text: &'a str) -> Self {
         Self {
             text,
             bytes: text.as_bytes(),
@@ -39,20 +39,20 @@ impl<'a> Reader<'a> {
         }
     }
 
-    pub(super) fn at_end(&self) -> bool {
+    pub(in crate::source) fn at_end(&self) -> bool {
         self.pos >= self.bytes.len()
     }
 
-    pub(super) fn peek(&self) -> Option<u8> {
+    pub(in crate::source) fn peek(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()
     }
 
-    pub(super) fn bump(&mut self) {
+    pub(in crate::source) fn bump(&mut self) {
         self.pos += 1;
     }
 
     /// Skip whitespace, commas, and `;` comments.
-    pub(super) fn skip_trivia(&mut self) {
+    pub(in crate::source) fn skip_trivia(&mut self) {
         while let Some(byte) = self.peek() {
             match byte {
                 b' ' | b'\t' | b'\r' | b'\n' | b',' => self.bump(),
@@ -67,6 +67,12 @@ impl<'a> Reader<'a> {
                 _ => break,
             }
         }
+    }
+
+    pub(in crate::source) fn atom(&mut self) -> &'a str {
+        let start = self.pos;
+        self.read_atom();
+        &self.text[start..self.pos]
     }
 
     /// Read a keyword without its leading colon. The caller has already checked for `:`.

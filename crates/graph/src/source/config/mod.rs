@@ -66,7 +66,7 @@ const DEFAULT_JOURNAL_FILE_NAME_FORMAT: &str = "yyyy_MM_dd";
 /// Logseq's default `:journal/page-title-format`.
 const DEFAULT_JOURNAL_PAGE_TITLE_FORMAT: &str = "MMM do, yyyy";
 
-mod edn;
+pub(super) mod edn;
 mod name_format;
 
 use edn::{Reader, Value};

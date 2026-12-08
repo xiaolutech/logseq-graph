@@ -61,6 +61,7 @@ mod page;
 mod recovery;
 mod remove;
 mod rename;
+mod review;
 mod target;
 
 #[cfg(test)]

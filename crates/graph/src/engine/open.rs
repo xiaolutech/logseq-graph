@@ -80,6 +80,7 @@ impl Graph {
             #[cfg(test)]
             test_fault_fired: Arc::new(AtomicBool::new(false)),
         };
+        let recovered_review = graph.recover_card_review(&migration_lock)?;
         graph.recover_rename(&migration_lock)?;
         drop(migration_lock);
         // Reconcile pending moves before serving or the ordinary startup scan. Recovery takes
@@ -92,6 +93,7 @@ impl Graph {
         // current asks for a scan. A configuration mismatch overrides skipping it: those rows
         // cannot be used to resolve names for a write. It is on by default for ordinary reads.
         if startup_scan
+            || recovered_review
             || !graph
                 .index
                 .configuration_matches(graph.source.signature())?

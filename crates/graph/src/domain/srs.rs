@@ -6,7 +6,7 @@
 
 use std::fmt;
 
-use jiff::{SignedDuration, Timestamp};
+use jiff::{tz::TimeZone, SignedDuration, Timestamp};
 
 /// The SM-5 tuning values Logseq exposes as `:srs/initial-interval` and
 /// `:srs/learning-fraction`.
@@ -206,16 +206,30 @@ impl ReviewState {
 
     /// Score this card from 0 through 5 and calculate its next properties and OF matrix.
     ///
-    /// Scores below 3 return last interval -1 and one repetition while preserving the old ease
-    /// factor, but still update the OF matrix. Other scores increment repetitions and round the
-    /// interval and ease factor to two decimals. The negative interval is clamped only when it is
-    /// converted to a schedule, so the returned property retains Logseq's -1 sentinel.
+    /// Uses UTC for the review day. Use [`Self::review_in_zone`] for a local review day.
     pub fn review(
         &self,
         score: u8,
         matrix: &OfMatrix,
         config: SrsConfig,
         now: Timestamp,
+    ) -> Result<ReviewOutcome, ReviewError> {
+        self.review_in_zone(score, matrix, config, now, &TimeZone::UTC)
+    }
+
+    /// Review using the given time zone to determine tomorrow for a failed score.
+    ///
+    /// Scores below 3 return last interval -1 and one repetition while preserving the old ease
+    /// factor, but still update the OF matrix and schedule the next review for the start of
+    /// tomorrow. Other scores increment repetitions and round the interval and ease factor to
+    /// two decimals.
+    pub fn review_in_zone(
+        &self,
+        score: u8,
+        matrix: &OfMatrix,
+        config: SrsConfig,
+        now: Timestamp,
+        zone: &TimeZone,
     ) -> Result<ReviewOutcome, ReviewError> {
         if score > 5 {
             return Err(ReviewError::InvalidScore(score));
@@ -251,12 +265,21 @@ impl ReviewState {
         }
         // Logseq adds `24 * interval` hours through JavaScript's setUTCHours, which truncates the
         // fractional hour; the stored interval keeps its two decimals.
-        let hours = (24.0 * last_interval.max(0.0)).trunc();
-        let duration = SignedDuration::try_from_secs_f64(hours * 3_600.0)
-            .map_err(|_| ReviewError::ScheduleOverflow)?;
-        let next_schedule = now
-            .checked_add(duration)
-            .map_err(|_| ReviewError::ScheduleOverflow)?;
+        let next_schedule = if score < 3 {
+            let tomorrow = now
+                .to_zoned_datetime(zone.clone())
+                .date()
+                .tomorrow()
+                .map_err(|_| ReviewError::ScheduleOverflow)?;
+            zone.to_timestamp(tomorrow.at(0, 0, 0, 0))
+                .map_err(|_| ReviewError::ScheduleOverflow)?
+        } else {
+            let hours = (24.0 * last_interval.max(0.0)).trunc();
+            let duration = SignedDuration::try_from_secs_f64(hours * 3_600.0)
+                .map_err(|_| ReviewError::ScheduleOverflow)?;
+            now.checked_add(duration)
+                .map_err(|_| ReviewError::ScheduleOverflow)?
+        };
         Ok(ReviewOutcome {
             last_interval,
             repeats: next_repeats,
@@ -308,8 +331,8 @@ impl ReviewOutcome {
         self.ease_factor
     }
 
-    /// New `card-next-schedule`: review time plus whole hours, `24 * interval` truncated as in
-    /// Logseq, with a negative interval counted as zero.
+    /// New `card-next-schedule`: the start of tomorrow for failures, or review time plus
+    /// `24 * interval` truncated to whole hours for successes.
     pub fn next_schedule(&self) -> Timestamp {
         self.next_schedule
     }
@@ -470,15 +493,39 @@ mod tests {
     }
 
     #[test]
-    fn failure_preserves_ease_but_still_updates_the_matrix_and_schedules_now() {
+    fn failure_preserves_ease_but_still_updates_the_matrix_and_schedules_tomorrow() {
         let outcome = ReviewState::default()
             .review(1, &OfMatrix::default(), SrsConfig::default(), now())
             .expect("failed review");
         assert_eq!(outcome.last_interval(), -1.0);
         assert_eq!(outcome.repeats(), 1);
         assert_eq!(outcome.ease_factor(), 2.5);
-        assert_eq!(outcome.next_schedule(), now());
+        assert_eq!(
+            outcome.next_schedule(),
+            "2026-12-09T00:00:00Z".parse().expect("tomorrow")
+        );
         assert_eq!(outcome.of_matrix().factor(0, 2.5), Some(3.58));
+    }
+
+    #[test]
+    fn failures_schedule_local_midnight_even_across_a_clock_change() {
+        let now: Timestamp = "2026-03-08T05:30:00Z".parse().expect("review time");
+        let zone = TimeZone::get("America/New_York").expect("zone");
+        for score in 0..3 {
+            let outcome = ReviewState::default()
+                .review_in_zone(
+                    score,
+                    &OfMatrix::default(),
+                    SrsConfig::default(),
+                    now,
+                    &zone,
+                )
+                .expect("failed review");
+            assert_eq!(
+                outcome.next_schedule(),
+                "2026-03-09T04:00:00Z".parse().expect("local midnight")
+            );
+        }
     }
 
     #[test]
