@@ -1,10 +1,12 @@
 //! Flashcard macro queries through discovery, projection, the executor, and the graph facade.
 
+use logseq_graph::document::{parse, PageFacts};
 use logseq_graph::domain::{
     CardsQueryContext, FlashcardQuery, JournalDate, QueryBlock, QueryContext, QueryError,
     QueryOutcome, QueryResult,
 };
 use logseq_graph::engine::{EngineError, Freshness, Graph};
+use logseq_graph::source::GraphSource;
 
 mod support;
 
@@ -135,6 +137,71 @@ fn filters_sorting_limits_and_complete_macros_use_the_ordinary_query_contract() 
         .into_value();
     assert!(read.truncated());
     assert_eq!(positions(read), [("card".to_owned(), 1)]);
+}
+
+#[test]
+fn a_sort_alone_orders_every_card() {
+    let fixture = fixture();
+    let mut graph = fixture.open();
+    let sorted = positions(query(&mut graph, "(sort-by card-repeats asc)", 20));
+    assert_eq!(
+        sorted.len(),
+        5,
+        "every card, not a syntax error: {sorted:?}"
+    );
+    let repeated = [2, 0, 3].map(|preorder| ("deck".to_owned(), preorder));
+    assert_eq!(
+        sorted
+            .iter()
+            .filter(|position| repeated.contains(position))
+            .collect::<Vec<_>>(),
+        repeated.iter().collect::<Vec<_>>(),
+        "cards stating card-repeats are in ascending order"
+    );
+}
+
+#[test]
+fn property_markers_follow_the_interpreted_property_references() {
+    let graph = TempGraph::new("flashcard-property-markers");
+    graph.write(
+        "pages/deck.md",
+        concat!(
+            "- tagged\n",
+            "  tags:: card\n",
+            "- quoted\n",
+            "  note:: \"[[card]]\"\n",
+        ),
+    );
+    let mut graph = graph.open();
+    assert_eq!(
+        positions(query(&mut graph, "", 20)),
+        [("deck".to_owned(), 0)]
+    );
+}
+
+#[test]
+fn the_accessor_and_the_cards_query_share_the_configured_property_rules() {
+    let graph = TempGraph::new("flashcard-configured-rules");
+    let source = "- tagged\n  tags:: card\n- linked [[card]]\n";
+    graph.write("pages/deck.md", source);
+    graph.write_config("{:ignored-page-references-keywords #{\"tags\"}}");
+    let rules = GraphSource::open(graph.graph_root()).expect("source");
+    let facts = PageFacts::extract(&parse(source));
+    let marked = facts
+        .blocks()
+        .iter()
+        .map(|block| block.flashcard(rules.property_rules()).is_some())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        marked,
+        [false, true],
+        "a literal `tags::` value is not a marker"
+    );
+    let mut graph = graph.open();
+    assert_eq!(
+        positions(query(&mut graph, "", 20)),
+        [("deck".to_owned(), 1)]
+    );
 }
 
 #[test]

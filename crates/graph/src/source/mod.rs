@@ -93,7 +93,12 @@ impl GraphSource {
         &self.signature
     }
 
-    pub(crate) fn property_rules(&self) -> &PropertyRules {
+    /// The configured rules for interpreting property values and their references.
+    ///
+    /// Pass these to [`BlockFacts::flashcard`](crate::document::BlockFacts::flashcard) or
+    /// [`Property::interpret`](crate::document::Property::interpret) so a parsed block agrees with
+    /// what the index stored for this graph.
+    pub fn property_rules(&self) -> &PropertyRules {
         self.config.property_rules()
     }
 

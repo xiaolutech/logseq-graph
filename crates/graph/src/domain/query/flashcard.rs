@@ -1,4 +1,4 @@
-use super::{flashcard_template, CardsQueryContext, JournalDate, QueryError, QueryExpr};
+use super::{flashcard_template, parse, CardsQueryContext, JournalDate, QueryError, QueryExpr};
 
 /// A parsed `{{cards …}}` body: an optional simple query intersected with direct card references.
 ///
@@ -46,21 +46,15 @@ impl FlashcardQuery {
 
     fn parse_static(body: &str) -> Result<Self, QueryError> {
         let body = body.trim();
-        let filter = if body.is_empty() {
-            None
+        let expression = if body.is_empty() {
+            QueryExpr::Flashcard
         } else if body.starts_with(['(', '[']) {
-            Some(QueryExpr::parse(body)?)
+            parse::parse_with(body, Some(QueryExpr::Flashcard))?
         } else {
-            Some(QueryExpr::PageRef(body.to_owned()))
-        };
-        let expression = match filter {
-            None => QueryExpr::Flashcard,
-            Some(QueryExpr::Sorted { query, key, order }) => QueryExpr::Sorted {
-                query: Box::new(with_card(*query)),
-                key,
-                order,
-            },
-            Some(query) => with_card(query),
+            QueryExpr::And(vec![
+                QueryExpr::Flashcard,
+                QueryExpr::PageRef(body.to_owned()),
+            ])
         };
         Ok(Self { expression })
     }
@@ -69,10 +63,6 @@ impl FlashcardQuery {
     pub fn expression(&self) -> &QueryExpr {
         &self.expression
     }
-}
-
-fn with_card(query: QueryExpr) -> QueryExpr {
-    QueryExpr::And(vec![QueryExpr::Flashcard, query])
 }
 
 #[cfg(test)]
@@ -111,6 +101,23 @@ mod tests {
         assert!(
             matches!(query.as_ref(), QueryExpr::And(children) if children[0] == QueryExpr::Flashcard)
         );
+    }
+
+    #[test]
+    fn a_sort_alone_orders_every_card() {
+        let query = FlashcardQuery::parse("(sort-by card-repeats asc)").expect("sorted cards");
+        assert_eq!(
+            query.expression(),
+            &QueryExpr::Sorted {
+                query: Box::new(QueryExpr::Flashcard),
+                key: "card-repeats".to_owned(),
+                order: SortOrder::Ascending,
+            }
+        );
+        assert!(matches!(
+            QueryExpr::parse("(sort-by card-repeats asc)"),
+            Err(QueryError::Syntax { .. })
+        ));
     }
 
     #[test]

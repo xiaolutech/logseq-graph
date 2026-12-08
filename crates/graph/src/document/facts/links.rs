@@ -519,6 +519,15 @@ mod tests {
     }
 
     #[test]
+    fn a_macro_needs_its_name_right_after_the_braces() {
+        assert_eq!(extract_page_refs("{{ example [[Math]] }}"), vec!["Math"]);
+        assert_eq!(
+            extract_page_refs("{{example [[Hidden]]}}"),
+            Vec::<String>::new()
+        );
+    }
+
+    #[test]
     fn page_refs_and_tags_ignore_code_spans() {
         assert_eq!(extract_page_refs("`[[隐藏]]` 外 [[可见]]"), vec!["可见"]);
         assert_eq!(

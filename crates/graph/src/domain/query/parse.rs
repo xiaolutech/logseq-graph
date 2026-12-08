@@ -51,6 +51,14 @@ enum Sexp {
 
 /// Parse one query.
 pub(super) fn parse(input: &str) -> Result<QueryExpr, QueryError> {
+    parse_with(input, None)
+}
+
+/// Parse one query whose top-level conjunction also holds `implied`.
+///
+/// A cards query adds its card predicate this way, so a body that is only `(sort-by …)` still has
+/// something to order.
+pub(super) fn parse_with(input: &str, implied: Option<QueryExpr>) -> Result<QueryExpr, QueryError> {
     let mut parser = Parser { input, position: 0 };
     let mut forms = Vec::new();
     loop {
@@ -77,12 +85,12 @@ pub(super) fn parse(input: &str) -> Result<QueryExpr, QueryError> {
                 name,
                 args,
             } if name.eq_ignore_ascii_case("and") && !args.is_empty() => {
-                lower_root(*position, args, true)
+                lower_root(*position, args, true, implied)
             }
-            form => lower_root(0, std::slice::from_ref(form), false),
+            form => lower_root(0, std::slice::from_ref(form), false, implied),
         },
         // Adjacent top-level expressions are an implicit `and`: `[[a]] [[b]]` means both.
-        _ => lower_root(0, &forms, true),
+        _ => lower_root(0, &forms, true, implied),
     }
 }
 
@@ -91,9 +99,15 @@ pub(super) fn parse(input: &str) -> Result<QueryExpr, QueryError> {
 /// Logseq reads `sort-by` as a result transform wherever it appears; this build accepts it only
 /// beside the top-level predicates, the one place where it cannot change what a nested `or` or
 /// `not` means. Anywhere else the form is refused by [`lower_form`].
-fn lower_root(position: usize, forms: &[Sexp], conjunction: bool) -> Result<QueryExpr, QueryError> {
+fn lower_root(
+    position: usize,
+    forms: &[Sexp],
+    conjunction: bool,
+    implied: Option<QueryExpr>,
+) -> Result<QueryExpr, QueryError> {
     let mut sort = None;
-    let mut predicates = Vec::with_capacity(forms.len());
+    let mut predicates = Vec::with_capacity(forms.len() + 1);
+    predicates.extend(implied);
     for form in forms {
         match form {
             Sexp::Form {

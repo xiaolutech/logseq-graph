@@ -69,10 +69,12 @@ than an empty answer.
 
 ### Flashcards
 
-`BlockFacts::flashcard()` recognizes Logseq 0.10.9's direct card references: `#card`, `#[[card]]`,
-and `[[card]]`, compared ASCII-case-insensitively. Like the upstream `:block/refs` test, a reference
-in a property value counts; a child's reference does not make its parent a card, and code regions
-and non-embed macro arguments do not mark a block. This follows the pinned
+`BlockFacts::flashcard(rules)` recognizes Logseq 0.10.9's direct card references: `#card`,
+`#[[card]]`, and `[[card]]`, compared by page key. Like the upstream `:block/refs` test, a reference
+in a property value counts as `Property::interpret` reads it under the same `PropertyRules` the
+projection uses (`GraphSource::property_rules()` returns the configured ones), so `tags:: card` marks a card and a quoted `"[[card]]"` does not, and the accessor
+agrees with the rows a cards query reads. A child's reference does not make its parent a card, and
+code regions and non-embed macro arguments do not mark a block. This follows the pinned
 [`srs.cljs`](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/extensions/srs.cljs).
 
 `FlashcardFacts::properties()` retains every normalized `card-*` property in source order, including
@@ -90,8 +92,9 @@ Both skip property lines and inline or fenced code. The shared macro scanner als
 scanner's non-embed masking, so these readers cannot drift onto different macro boundaries.
 
 `FlashcardQuery::parse` interprets a static cards body: empty means all cards, bare text becomes one
-page reference, and text beginning with `(` or `[` uses the ordinary simple-query parser.
-`FlashcardQuery::parse_with` first expands Logseq 0.10.9's dynamic `<% … %>` templates using an
+page reference, and text beginning with `(` or `[` uses the ordinary simple-query parser with the
+card predicate already in its top-level conjunction, so a body that is only `(sort-by …)` orders
+every card. `FlashcardQuery::parse_with` first expands Logseq 0.10.9's dynamic `<% … %>` templates using an
 explicit `CardsQueryContext` and a caller-supplied journal-title formatter. `Graph::cards` accepts a
 complete static macro; `Graph::cards_with` also accepts dynamic templates, and `Graph::flashcards`
 and the corresponding `Reads` methods execute a parsed static query. Every result is intersected
@@ -121,7 +124,9 @@ schedules, and schedules strictly before the explicit time as due. `ReviewState:
 the upstream SM-5 formula with explicit `SrsConfig` (initial interval 4 and learning fraction 0.5 by
 default) and an explicit `OfMatrix`. Its `ReviewOutcome` carries all six new card property values and
 the updated matrix. Failed scores still update the matrix but return interval -1, one repetition,
-and the old ease factor; only schedule conversion clamps a negative interval to zero. These APIs do
+and the old ease factor; only schedule conversion clamps a negative interval to zero. The schedule
+adds `24 * interval` hours truncated to a whole hour, as Logseq's `setUTCHours` does, while
+`last_interval` keeps its two decimals. These APIs do
 not read a clock or global configuration, persist the matrix, write properties, or provide review UI.
 
 ### Planning timestamps and journal days

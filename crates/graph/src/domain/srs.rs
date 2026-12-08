@@ -249,8 +249,10 @@ impl ReviewState {
         if !last_interval.is_finite() || !ease_factor.is_finite() {
             return Err(ReviewError::NonFiniteResult);
         }
-        let seconds = 86_400.0 * last_interval.max(0.0);
-        let duration = SignedDuration::try_from_secs_f64(seconds)
+        // Logseq adds `24 * interval` hours through JavaScript's setUTCHours, which truncates the
+        // fractional hour; the stored interval keeps its two decimals.
+        let hours = (24.0 * last_interval.max(0.0)).trunc();
+        let duration = SignedDuration::try_from_secs_f64(hours * 3_600.0)
             .map_err(|_| ReviewError::ScheduleOverflow)?;
         let next_schedule = now
             .checked_add(duration)
@@ -306,7 +308,8 @@ impl ReviewOutcome {
         self.ease_factor
     }
 
-    /// New `card-next-schedule`: review time plus 24 hours per nonnegative interval day.
+    /// New `card-next-schedule`: review time plus whole hours, `24 * interval` truncated as in
+    /// Logseq, with a negative interval counted as zero.
     pub fn next_schedule(&self) -> Timestamp {
         self.next_schedule
     }
@@ -503,6 +506,19 @@ mod tests {
             .expect("rounded review");
         assert_eq!(rounded.last_interval(), 4.12);
         assert_eq!(rounded.of_matrix().factor(0, 2.5), Some(4.27));
+    }
+
+    #[test]
+    fn a_fractional_hour_is_truncated_from_the_schedule_but_not_the_interval() {
+        let outcome = ReviewState::new(4.0, 2, 2.5, None)
+            .expect("state")
+            .review(3, &OfMatrix::default(), SrsConfig::default(), now())
+            .expect("review");
+        assert_eq!(outcome.last_interval(), 9.44);
+        assert_eq!(
+            outcome.next_schedule(),
+            "2026-12-17T22:00:00Z".parse().expect("schedule")
+        );
     }
 
     #[test]
