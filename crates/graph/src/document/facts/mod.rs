@@ -17,8 +17,10 @@
 use super::parser::{trim_indent, Block, Fence, PageDocument};
 
 mod block;
+mod flashcard;
 mod links;
 mod logbook;
+mod macros;
 mod properties;
 mod rename;
 mod task_syntax;
@@ -26,6 +28,7 @@ mod timestamps;
 
 pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
+pub use flashcard::{CardsMacro, Cloze, FlashcardFacts};
 use links::property_list_targets;
 pub use links::{extract_block_refs, extract_page_refs, extract_tags, Embed, Links};
 pub(super) use logbook::{parse_logbook_entry, LogbookEntry};

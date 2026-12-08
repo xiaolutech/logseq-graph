@@ -28,8 +28,11 @@ mod read;
 mod repetition;
 mod search;
 mod snapshot;
+mod srs;
 mod task_marker;
 mod task_time;
+
+pub(crate) const FLASHCARD_PAGE_NAME: &str = "card";
 
 pub use batch::{BatchMoveTarget, PageCommit, PageCommitResult, PageOperation};
 pub use block::{
@@ -49,8 +52,8 @@ pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use query::{
-    DateOperand, PlanningKind, PlanningTimestamp, QueryBlock, QueryContext, QueryError, QueryExpr,
-    QueryOutcome, QueryPage, QueryResult, SortOrder,
+    CardsQueryContext, DateOperand, FlashcardQuery, PlanningKind, PlanningTimestamp, QueryBlock,
+    QueryContext, QueryError, QueryExpr, QueryOutcome, QueryPage, QueryResult, SortOrder,
 };
 pub use read::{Read, ReadMeta};
 pub use repetition::{Cadence, RepeatUnit, Repetition};
@@ -58,5 +61,6 @@ pub use search::{search_key, search_key_char, SearchHit};
 pub use snapshot::{
     BlockRefResolution, PageSnapshot, PageVersion, PageVersions, RootedSnapshot, SnapshotBlock,
 };
+pub use srs::{OfMatrix, ReviewError, ReviewOutcome, ReviewState, SrsConfig};
 pub use task_marker::{Priority, TaskEdit, TaskMarker};
 pub use task_time::TaskTime;

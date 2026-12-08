@@ -2,8 +2,9 @@ use std::ops::Range;
 
 use super::super::line::{LineSpan, SourceLine};
 use super::super::parser::{marker_content_start, trim_indent, Block, PageDocument};
+use super::flashcard::{CardsMacro, FlashcardFacts};
 use super::links::{extract_line_links, extract_links, Embed, Links};
-use super::properties::{extract_properties, lookup};
+use super::properties::{extract_properties, lookup, PropertyRules};
 use super::{timestamps, BlockTimestamps, Property, ID_PROPERTY};
 use crate::domain::{BlockId, PlanningKind, Priority, TaskMarker};
 
@@ -183,7 +184,7 @@ impl BlockFacts {
         extract_line_links(self.content_lines())
     }
 
-    fn content_lines(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn content_lines(&self) -> impl Iterator<Item = &str> {
         let mut properties = self.properties.iter().peekable();
         self.text
             .split('\n')
@@ -268,6 +269,24 @@ impl BlockFacts {
     /// Distinct relative Markdown destinations written in this block, in source order.
     pub fn assets(&self) -> &[String] {
         self.links.assets()
+    }
+
+    /// Flashcard facts when this block directly references `card`.
+    ///
+    /// Both tag and page-reference spellings are accepted, matching Logseq's `#card` and
+    /// `[[card]]` markers. A child's marker does not make its parent a card. As with Logseq's
+    /// `:block/refs`, a property reference counts as [`Property::interpret`] reads it under
+    /// `rules`, so `tags:: card` marks a card and a quoted value does not; code regions and
+    /// non-embed macros do not.
+    pub fn flashcard(&self, rules: &PropertyRules) -> Option<FlashcardFacts<'_>> {
+        FlashcardFacts::extract(self, rules)
+    }
+
+    /// Cards query macros in this block's non-property content, in source order.
+    ///
+    /// This reports the macro bodies without executing them. Inline and fenced code are opaque.
+    pub fn cards_queries(&self) -> Vec<CardsMacro<'_>> {
+        CardsMacro::extract(self)
     }
 }
 /// Render a block's own text from the lines its `own_span` covers.

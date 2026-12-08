@@ -2,7 +2,7 @@ use super::{QueryExecError, Set, Sub};
 use crate::document::normalized_property_key;
 use crate::domain::{
     page_name_key, search_key, DateOperand, JournalDate, PlanningKind, QueryContext, QueryError,
-    QueryExpr,
+    QueryExpr, FLASHCARD_PAGE_NAME,
 };
 #[cfg(test)]
 use rusqlite::params_from_iter;
@@ -124,6 +124,17 @@ pub(super) fn leaf(
             ))
         }
         QueryExpr::PageRef(name) => page_ref(conn, name, set),
+        QueryExpr::Flashcard => {
+            let key = Value::Text(page_name_key(FLASHCARD_PAGE_NAME));
+            Ok(match set {
+                Set::Blocks => Sub::new(
+                    "SELECT block_id AS id FROM page_refs WHERE target_key = ? \
+                     UNION SELECT block_id AS id FROM tags WHERE name_key = ?",
+                    vec![key.clone(), key],
+                ),
+                Set::Pages => Sub::new("SELECT id FROM pages WHERE 0", Vec::new()),
+            })
+        }
         QueryExpr::Property { key, value } => property(conn, key, value.as_deref(), set),
         QueryExpr::PageProperty { key, value } => page_property(conn, key, value.as_deref(), set),
         QueryExpr::PageTags(tags) => page_tags(conn, tags, set),
