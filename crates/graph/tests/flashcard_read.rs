@@ -248,7 +248,7 @@ fn dynamic_templates_use_the_journal_format_loaded_by_the_freshness_scan() {
 fn current_page_time_and_unrecognised_templates_follow_the_complete_macro_contract() {
     let fixture = fixture();
     fixture.write(
-        "pages/Deck.md",
+        "pages/deck.md",
         "- deck #card\n  at:: 21:40\n- other #card\n  at:: 21:41\n",
     );
     fixture.write("journals/2026_12_08.md", "- journal #card\n");
