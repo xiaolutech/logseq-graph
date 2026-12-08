@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 
+use super::macros::macro_calls;
 use super::VisibleLines;
 use crate::domain::page_name_key;
 
@@ -181,38 +182,11 @@ pub(super) fn extract_line_links<'a>(lines: impl Iterator<Item = &'a str>) -> Li
 }
 
 fn mask_non_embed_macros(line: &str) -> Cow<'_, str> {
-    let mut rest = line;
     let mut masked = None;
-    while let Some(start) = rest.find("{{") {
-        let offset = line.len() - rest.len() + start;
-        let escaped = line[..offset]
-            .bytes()
-            .rev()
-            .take_while(|&b| b == b'\\')
-            .count()
-            % 2
-            != 0;
-        let after = &rest[start + 2..];
-        let (body, close) = after
-            .strip_prefix('{')
-            .map_or((after, "}}"), |body| (body, "}}}"));
-        rest = body;
-        if escaped {
-            continue;
+    for call in macro_calls(line) {
+        if call.name(line) != "embed" {
+            masked.get_or_insert_with(|| line.as_bytes().to_vec())[call.span()].fill(b' ');
         }
-        let Some((call, after)) = body.split_once(close) else {
-            continue;
-        };
-        let name = call.split_ascii_whitespace().next().unwrap_or_default();
-        if name.is_empty() || !call.starts_with(name) || name.contains(['{', '}', '\0']) {
-            continue;
-        }
-        if name != "embed" {
-            masked.get_or_insert_with(|| line.as_bytes().to_vec())
-                [offset..line.len() - after.len()]
-                .fill(b' ');
-        }
-        rest = after;
     }
     masked.map_or(Cow::Borrowed(line), |bytes| {
         Cow::Owned(String::from_utf8_lossy(&bytes).into_owned())
@@ -226,7 +200,7 @@ fn strip_inline_code(line: &str) -> Cow<'_, str> {
     inline_code(line, false)
 }
 
-fn inline_code(line: &str, mask: bool) -> Cow<'_, str> {
+pub(super) fn inline_code(line: &str, mask: bool) -> Cow<'_, str> {
     if !line.contains('`') {
         return Cow::Borrowed(line);
     }

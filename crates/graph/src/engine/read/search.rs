@@ -1,5 +1,7 @@
+use crate::document::CardsMacro;
 use crate::domain::{
-    DateOperand, PageCandidate, QueryContext, QueryExpr, QueryResult, Read, SearchHit,
+    DateOperand, FlashcardQuery, PageCandidate, QueryContext, QueryError, QueryExpr, QueryResult,
+    Read, SearchHit,
 };
 use crate::engine::{EngineError, Freshness, Graph, Reads};
 use crate::index::QueryExecError;
@@ -80,6 +82,32 @@ impl Graph {
         self.query_expr(&expr, context)
     }
 
+    /// Answer one parsed flashcard query.
+    ///
+    /// Every answer is a block with a direct `card` reference, even when the optional filter is an
+    /// ordinary page reference that would otherwise include descendants and the referenced page.
+    /// Sorting, limits, truncation, selectors, and freshness are the same as [`Graph::query`].
+    pub fn flashcards(
+        &mut self,
+        query: &FlashcardQuery,
+        context: &QueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        self.query_expr(query.expression(), context)
+    }
+
+    /// Parse and answer one complete `{{cards …}}` macro.
+    ///
+    /// Macro and query parsing happen before the freshness policy runs, so malformed input and
+    /// unsupported dynamic templates cost no scan and are never reported as an empty result.
+    pub fn cards(
+        &mut self,
+        macro_text: &str,
+        context: &QueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        let query = parse_cards(macro_text)?;
+        self.flashcards(&query, context)
+    }
+
     /// Answer an already-parsed query.
     ///
     /// Same read as [`Self::query`], for a caller that parses once and re-runs the same question —
@@ -110,6 +138,14 @@ impl Graph {
             }
         })
     }
+}
+
+fn parse_cards(text: &str) -> Result<FlashcardQuery, QueryError> {
+    let cards = CardsMacro::parse(text).ok_or_else(|| QueryError::Syntax {
+        position: 0,
+        detail: "expected exactly one complete `{{cards …}}` macro".to_owned(),
+    })?;
+    FlashcardQuery::parse(cards.query())
 }
 
 /// `expr` with every `[[journal title]]` date operand the configuration can read replaced by its
@@ -159,6 +195,27 @@ impl Reads<'_> {
     ) -> Result<Read<QueryResult>, EngineError> {
         let expr = QueryExpr::parse(text)?;
         self.graph.query_expr_with(self.freshness, &expr, context)
+    }
+
+    /// Answer a parsed flashcard query under this builder's freshness policy.
+    pub fn flashcards(
+        &mut self,
+        query: &FlashcardQuery,
+        context: &QueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        self.graph
+            .query_expr_with(self.freshness, query.expression(), context)
+    }
+
+    /// Parse and answer a complete cards macro under this builder's freshness policy.
+    pub fn cards(
+        &mut self,
+        macro_text: &str,
+        context: &QueryContext,
+    ) -> Result<Read<QueryResult>, EngineError> {
+        let query = parse_cards(macro_text)?;
+        self.graph
+            .query_expr_with(self.freshness, query.expression(), context)
     }
 
     /// Answer an already-parsed query under this builder's freshness policy.

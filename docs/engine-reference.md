@@ -67,6 +67,46 @@ back (`durable:<uuid>` or `ephemeral:<uuid>`, with a bare uuid still meaning dur
 `logseq.Graph.query` and `logseq.App.search` state the same identity as JSON. A query that does not parse, or an advanced Datalog query, is a typed error rather
 than an empty answer.
 
+### Flashcards
+
+`BlockFacts::flashcard()` recognizes Logseq 0.10.9's direct card references: `#card`, `#[[card]]`,
+and `[[card]]`, compared ASCII-case-insensitively. Like the upstream `:block/refs` test, a reference
+in a property value counts; a child's reference does not make its parent a card, and code regions
+and non-embed macro arguments do not mark a block. This follows the pinned
+[`srs.cljs`](https://github.com/logseq/logseq/blob/0.10.9/src/main/frontend/extensions/srs.cljs).
+
+`FlashcardFacts::properties()` retains every normalized `card-*` property in source order, including
+duplicates and unknown extension keys. Typed accessors cover the six built-in fields:
+`last_interval` and `ease_factor` return finite `f64` values, `repeats` a nonnegative `u64`,
+`last_score` an integer from 0 through 5, and `next_schedule` and `last_reviewed` RFC 3339
+`jiff::Timestamp` values. Repeated keys use the ordinary last-one-wins and normalized-key rules. A
+missing or invalid value returns `None` rather than a default; the original line remains available
+through `BlockFacts::property`.
+
+`FlashcardFacts::clozes()` reads visible `{{cloze …}}` macros. Two backslashes introduce the cue;
+only the last separator splits, the answer keeps earlier separators, and answer/cue whitespace
+matches upstream trimming. `BlockFacts::cards_queries()` likewise exposes `CardsMacro` bodies.
+Both skip property lines and inline or fenced code. The shared macro scanner also owns the link
+scanner's non-embed masking, so these readers cannot drift onto different macro boundaries.
+
+`FlashcardQuery::parse` interprets a cards body: empty means all cards, bare text becomes one page
+reference, and text beginning with `(` or `[` uses the ordinary simple-query parser. `Graph::cards`
+accepts a complete macro; `Graph::flashcards` and the corresponding `Reads` methods execute a parsed
+query. Every result is intersected with a **direct** card-reference predicate rather than ordinary
+path-reference semantics, so descendants and unmarked blocks on the `card` page are excluded.
+Ordinary filters, root sorting, limits, truncation, selectors, and freshness metadata are retained.
+Malformed queries and unsupported dynamic `<% … %>` templates are typed errors before any scan,
+never empty answers.
+
+`FlashcardFacts::review_state()` applies Logseq's defaults (-1 interval, zero repeats, ease 2.5) to
+missing or invalid typed properties. `ReviewState::is_due_at(now)` treats new cards, missing
+schedules, and schedules strictly before the explicit time as due. `ReviewState::review` implements
+the upstream SM-5 formula with explicit `SrsConfig` (initial interval 4 and learning fraction 0.5 by
+default) and an explicit `OfMatrix`. Its `ReviewOutcome` carries all six new card property values and
+the updated matrix. Failed scores still update the matrix but return interval -1, one repetition,
+and the old ease factor; only schedule conversion clamps a negative interval to zero. These APIs do
+not read a clock or global configuration, persist the matrix, write properties, or provide review UI.
+
 ### Planning timestamps and journal days
 
 A block can state scheduled and deadline timestamps independently, even without a task marker.

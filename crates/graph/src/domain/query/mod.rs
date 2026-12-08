@@ -47,7 +47,10 @@
 //! guessed "today" would answer differently on two machines, and one that guessed "no limit" would
 //! make `(not …)` an unbounded transfer.
 
+mod flashcard;
 mod parse;
+
+pub use flashcard::FlashcardQuery;
 
 use std::fmt;
 
@@ -83,6 +86,12 @@ pub enum QueryExpr {
     /// answers both. The name is the spelling the query used, and the executor compares it under
     /// the page-name key.
     PageRef(String),
+    /// A block that directly references the flashcard page, built by [`FlashcardQuery`].
+    ///
+    /// This is not user DSL syntax and cannot be produced by [`QueryExpr::parse`]. It differs from
+    /// `PageRef("card")` by excluding inherited references, descendants, and unmarked blocks on the
+    /// `card` page itself.
+    Flashcard,
     /// `(task TODO …)`: a block whose text leads with one of these markers.
     Task(Vec<TaskMarker>),
     /// `(priority A …)`: a block that carries one of these priorities.
@@ -191,6 +200,7 @@ impl QueryExpr {
             Self::Not(inner) => inner.is_page_level(),
             Self::Sorted { query, .. } => query.is_page_level(),
             Self::PageRef(_)
+            | Self::Flashcard
             | Self::Task(_)
             | Self::Priority(_)
             | Self::Property { .. }
