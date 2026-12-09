@@ -103,6 +103,7 @@ pub struct Graph {
     source: Arc<GraphSource>,
     journal: source::MoveJournal,
     index: Index,
+    fact_pages: Arc<std::sync::Mutex<read::FactPages>>,
     read_coordinator: Option<Arc<std::sync::Mutex<Graph>>>,
     freshness: Freshness,
     /// Freshness observation and exclusion, optionally shared with another handle of this graph.

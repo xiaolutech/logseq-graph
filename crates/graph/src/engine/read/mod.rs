@@ -2,6 +2,7 @@ use crate::engine::{Freshness, Graph};
 
 mod block;
 mod facts;
+pub(super) use facts::FactPages;
 mod pages;
 mod search;
 

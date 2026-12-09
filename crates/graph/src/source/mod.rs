@@ -156,6 +156,24 @@ impl GraphSource {
         discovery::page_at(&self.root, &self.config, relative_path)
     }
 
+    pub(crate) fn read_indexed_page(
+        &self,
+        relative_path: &Path,
+    ) -> Result<Option<String>, SourceError> {
+        let path = self.root.join(relative_path);
+        if !discovery::is_page_path(relative_path) {
+            return Ok(None);
+        }
+        match file::stat(&path) {
+            Ok(stat) if stat.is_file() => file::read_text_if_exists(&path),
+            Ok(_) => Ok(None),
+            Err(SourceError::Io { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Take a fresh stat of one file [`GraphSource::discover`] returned earlier, and nothing else.
     ///
     /// `file` must have come from this source's discovery: its `kind`, `name`, and `relative_path`

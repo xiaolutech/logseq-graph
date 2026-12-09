@@ -62,6 +62,7 @@ impl Graph {
             source,
             journal,
             index,
+            fact_pages: Default::default(),
             read_coordinator: None,
             freshness,
             scan_state,

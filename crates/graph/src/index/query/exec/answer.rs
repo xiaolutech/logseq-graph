@@ -48,29 +48,40 @@ pub(super) fn answer_blocks(
     plan: &Sub,
     sort: Option<(&str, SortOrder)>,
     limit: u32,
+    after_revision: Option<u64>,
 ) -> Result<QueryResult, QueryExecError> {
     let (join, terms, mut bounds) = sort_terms(sort, "block_properties", "block_id", "blocks.id");
+    let (from, revision_filter) = if after_revision.is_some() {
+        (
+            "pages CROSS JOIN blocks ON blocks.page_id = pages.id",
+            "AND pages.revision > ?",
+        )
+    } else {
+        ("blocks JOIN pages ON pages.id = blocks.page_id", "")
+    };
     let sql = format!(
         "SELECT pages.name, blocks.preorder, blocks.depth, blocks.marker_kind, \
                 blocks.heading_level, blocks.text, blocks.task_marker, blocks.priority, \
                 blocks.durable_id, blocks.ephemeral_id, \
                 scheduled.day, scheduled.minute_of_day, scheduled.repeater, \
                 deadline.day, deadline.minute_of_day, deadline.repeater \
-           FROM blocks \
-           JOIN pages ON pages.id = blocks.page_id{join} \
+           FROM {from}{join} \
            LEFT JOIN block_timestamps AS scheduled ON scheduled.block_id = blocks.id \
                    AND scheduled.kind = 'scheduled' \
            LEFT JOIN block_timestamps AS deadline ON deadline.block_id = blocks.id \
                    AND deadline.kind = 'deadline' \
-          WHERE blocks.id IN ({}) \
+          WHERE blocks.id IN ({}) {revision_filter} \
           ORDER BY {terms}pages.name_key, blocks.preorder \
           LIMIT ?",
         plan.sql
     );
     bounds.extend(plan.params.iter().cloned());
+    if let Some(revision) = after_revision {
+        bounds.push(Value::Integer(revision as i64));
+    }
     bounds.push(Value::Integer(i64::from(limit) + 1));
 
-    let mut stmt = conn.prepare(&sql)?;
+    let mut stmt = conn.prepare_cached(&sql)?;
     let mut rows = stmt.query(params_from_iter(bounds.iter()))?;
     let mut blocks = Vec::new();
     while let Some(row) = rows.next()? {

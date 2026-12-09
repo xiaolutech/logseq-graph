@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-09 | working tree | Reuse revision-checked page context and parsed facts | **Not measured.** One batch fetches page revisions and fingerprints; matched source files are verified on every read with at most four workers. Unchanged pages reuse their outlines and facts. For an untruncated, page-local block query with default ordering, only pages reprojected since the previous query decode new match rows and build new joins. Other queries use the ordinary bounded execution path. |
 | 2026-12-09 | working tree | Separate inline tags from the interpreted tags property | **Not measured.** Both come from the same link scan and property interpretation as before; result construction no longer appends property tags to the inline list. |
 | 2026-12-09 | working tree | Expose source path recognition and content-only links | **Not measured.** Source path recognition needs no stat. Batch facts reuse the block's content link scanner and check the configuration signature once against the pinned snapshot before joining source facts. |
 | 2026-12-09 | working tree | Batch block and flashcard facts | **Not measured.** One bounded query and one pinned index snapshot; each matched page is read and fingerprinted at most once and parsed only if the fingerprint matches the snapshot. Page outlines are shared by all matches on the page. No schema, projection, or existing read path changes. |

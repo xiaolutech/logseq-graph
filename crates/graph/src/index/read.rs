@@ -7,6 +7,14 @@ use crate::domain::{
 };
 use rusqlite::OptionalExtension;
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct FactPageRevision {
+    pub name: String,
+    pub path: PathBuf,
+    pub revision: u64,
+    pub fingerprint: u64,
+}
+
 impl Index {
     pub(crate) fn snapshot<T, E: From<IndexError>>(
         &self,
@@ -39,6 +47,47 @@ impl Index {
     /// Baseline recorded for `relative_path`, or `None` when the file was never projected.
     pub fn file_baseline(&self, relative_path: &Path) -> Result<Option<FileBaseline>, IndexError> {
         baseline::read(&self.conn, relative_path)
+    }
+
+    pub(crate) fn fact_page_revisions(
+        &self,
+        names: impl Iterator<Item = String>,
+    ) -> Result<Vec<FactPageRevision>, IndexError> {
+        let names = serde_json::Value::Array(names.map(serde_json::Value::String).collect());
+        self.read_fact_page_revisions(
+            "SELECT page.name, page.relative_path, page.revision, baseline.content_hash
+               FROM json_each(?1) AS request
+               JOIN pages AS page ON page.name_key = request.value
+               JOIN file_baseline AS baseline ON baseline.relative_path = page.relative_path",
+            [names.to_string()],
+        )
+    }
+
+    pub(crate) fn all_fact_page_revisions(&self) -> Result<Vec<FactPageRevision>, IndexError> {
+        self.read_fact_page_revisions(
+            "SELECT page.name, page.relative_path, page.revision, baseline.content_hash
+               FROM pages AS page
+               JOIN file_baseline AS baseline ON baseline.relative_path = page.relative_path
+              ORDER BY page.name_key",
+            [],
+        )
+    }
+
+    fn read_fact_page_revisions(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+    ) -> Result<Vec<FactPageRevision>, IndexError> {
+        let mut stmt = self.conn.prepare_cached(sql)?;
+        let rows = stmt.query_map(params, |row| {
+            Ok(FactPageRevision {
+                name: row.get(0)?,
+                path: PathBuf::from(row.get::<_, String>(1)?),
+                revision: row.get(2)?,
+                fingerprint: row.get::<_, i64>(3)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
     }
 
     /// Every recorded baseline path, ordered by path.

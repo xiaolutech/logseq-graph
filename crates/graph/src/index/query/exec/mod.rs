@@ -109,6 +109,15 @@ pub(super) fn execute(
     expr: &QueryExpr,
     ctx: &QueryContext,
 ) -> Result<QueryResult, QueryExecError> {
+    execute_since(conn, expr, ctx, None)
+}
+
+fn execute_since(
+    conn: &Connection,
+    expr: &QueryExpr,
+    ctx: &QueryContext,
+    after_revision: Option<u64>,
+) -> Result<QueryResult, QueryExecError> {
     let (expr, sort) = match expr {
         QueryExpr::Sorted { query, key, order } => (query.as_ref(), Some((key.as_str(), *order))),
         other => (other, None),
@@ -120,7 +129,7 @@ pub(super) fn execute(
     };
     let plan = eval(conn, expr, set, ctx)?;
     match set {
-        Set::Blocks => answer_blocks(conn, &plan, sort, ctx.limit()),
+        Set::Blocks => answer_blocks(conn, &plan, sort, ctx.limit(), after_revision),
         Set::Pages => answer_pages(conn, &plan, sort, ctx.limit()),
     }
 }
@@ -173,6 +182,15 @@ fn combine(
 }
 
 impl Index {
+    pub(crate) fn query_since_page_revision(
+        &self,
+        expr: &QueryExpr,
+        ctx: &QueryContext,
+        revision: u64,
+    ) -> Result<QueryResult, QueryExecError> {
+        execute_since(&self.conn, expr, ctx, Some(revision))
+    }
+
     /// Answer one simple query.
     pub(crate) fn query(
         &self,

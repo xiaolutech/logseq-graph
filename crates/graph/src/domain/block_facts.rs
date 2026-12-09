@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use jiff::{Timestamp, ZonedDateTime};
 
@@ -35,7 +36,7 @@ pub struct FactPage {
     /// The version of the indexed source bytes; suitable for a version-checked edit.
     pub version: PageVersion,
     /// Blocks in preorder. A match's preorder is its position in this vector.
-    pub(crate) blocks: Vec<ContextBlock>,
+    pub(crate) blocks: Arc<[ContextBlock]>,
 }
 
 impl FactPage {

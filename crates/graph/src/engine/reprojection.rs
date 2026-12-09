@@ -165,6 +165,7 @@ impl Graph {
 
     pub(super) fn refresh_index(&mut self) -> Result<(), EngineError> {
         if self.index.reopen_if_published()? {
+            *super::pool::lock(&self.fact_pages) = Default::default();
             self.source = Arc::new(GraphSource::open(self.source.root())?);
             if self.read_coordinator.is_none()
                 && self.index.configuration_matches(self.source.signature())?
@@ -322,6 +323,7 @@ impl Graph {
                 }
             }
             self.index = shadow.publish_prepared()?;
+            *super::pool::lock(&self.fact_pages) = Default::default();
             self.source = prepared.source;
             state.scan_finished(started, None, Some(&self.source));
             return Ok(true);

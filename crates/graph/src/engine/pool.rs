@@ -60,6 +60,7 @@ impl SharedGraph {
                     source: Arc::clone(&graph.source),
                     journal: crate::source::MoveJournal::in_directory(&graph.write_lock_dir)?,
                     index,
+                    fact_pages: Default::default(),
                     read_coordinator: Some(Arc::clone(&writer)),
                     freshness: graph.freshness,
                     scan_state: Arc::clone(&graph.scan_state),

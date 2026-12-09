@@ -1,17 +1,46 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, OnceLock};
 
 use crate::document::{BlockFacts, PageDocument, PageFacts, PropertyRules};
 use crate::domain::{
-    BlockFactsBatch, CardMatchFacts, ClockFact, ClozeFact, ContextBlock, FactPage, FlashcardQuery,
-    MatchFacts, MatchedBlock, PropertyValue, QueryContext, QueryError, QueryExpr, QueryOutcome,
-    Read,
+    page_name_key, BlockFactsBatch, CardMatchFacts, ClockFact, ClozeFact, ContextBlock, FactPage,
+    FlashcardQuery, GraphMetadata, MatchFacts, MatchedBlock, PropertyValue, QueryBlock,
+    QueryContext, QueryError, QueryExpr, QueryOutcome, Read,
 };
-use crate::engine::snapshot::{collapsed, page_version, properties, version_of_fingerprint};
+use crate::engine::pool::lock;
+use crate::engine::snapshot::{collapsed, properties, version_of_fingerprint};
 use crate::engine::{EngineError, Graph, Reads};
-use crate::index::{Index, IndexError};
-use crate::source::{GraphSource, SourceError};
+use crate::index::{FactPageRevision, Index, IndexError, QueryExecError};
+use crate::source::{content_fingerprint, GraphSource, SourceError};
 
 use super::search::execute_query;
+
+#[derive(Debug, Default)]
+pub(in crate::engine) struct FactPages {
+    parsed: HashMap<String, CachedPage>,
+    incremental: Option<CachedQuery>,
+}
+
+#[derive(Debug)]
+struct CachedPage {
+    indexed: FactPageRevision,
+    page: FactPage,
+    parsed: PageFacts,
+    matches: Vec<OnceLock<MatchFacts>>,
+}
+
+#[derive(Debug)]
+struct CachedQuery {
+    expr: QueryExpr,
+    graph: GraphMetadata,
+    pages: HashMap<String, JoinedPage>,
+}
+
+#[derive(Debug, Default)]
+struct JoinedPage {
+    matches: Vec<MatchedBlock<MatchFacts>>,
+    page: Option<FactPage>,
+}
 
 impl Graph {
     /// Run a bounded block query and join its matches to their source facts and page outlines.
@@ -52,9 +81,14 @@ impl Reads<'_> {
             }
             .into());
         }
-        self.project_facts(expr, context, |facts, rules| {
-            Some(match_facts(facts, rules))
-        })
+        if context.limit() == u32::MAX && page_local(expr) {
+            let cache = Arc::clone(&self.graph.fact_pages);
+            self.graph.read_answer(self.freshness, |index, source| {
+                incremental_facts(index, source, expr, context, &mut lock(&cache).incremental)
+            })
+        } else {
+            self.project_facts(expr, context, |_, facts, _| Some(facts.clone()))
+        }
     }
 
     /// Like [`Graph::flashcard_facts`], using this read's freshness policy.
@@ -63,10 +97,10 @@ impl Reads<'_> {
         query: &FlashcardQuery,
         context: &QueryContext,
     ) -> Result<Read<BlockFactsBatch<CardMatchFacts>>, EngineError> {
-        self.project_facts(query.expression(), context, |facts, rules| {
-            let card = facts.flashcard(rules)?;
+        self.project_facts(query.expression(), context, |parsed, facts, rules| {
+            let card = parsed.flashcard(rules)?;
             Some(CardMatchFacts {
-                block: match_facts(facts, rules),
+                block: facts.clone(),
                 state: card.review_state(),
                 last_reviewed: card.last_reviewed(),
                 last_score: card.last_score(),
@@ -86,8 +120,9 @@ impl Reads<'_> {
         &mut self,
         expr: &QueryExpr,
         context: &QueryContext,
-        project: impl Fn(&BlockFacts, &PropertyRules) -> Option<T>,
+        project: impl Fn(&BlockFacts, &MatchFacts, &PropertyRules) -> Option<T>,
     ) -> Result<Read<BlockFactsBatch<T>>, EngineError> {
+        let cache = Arc::clone(&self.graph.fact_pages);
         self.graph.read_answer(self.freshness, |index, source| {
             let answer = execute_query(index, source, expr, context)?;
             let QueryOutcome::Blocks(blocks) = answer.outcome else {
@@ -96,24 +131,47 @@ impl Reads<'_> {
                 }
                 .into());
             };
-            let mut by_page = BTreeMap::<_, Vec<_>>::new();
+            let mut by_page = HashMap::<_, Vec<_>>::new();
             for (position, block) in blocks.iter().enumerate() {
                 by_page.entry(block.page()).or_default().push(position);
             }
             let mut facts: Vec<Option<T>> = (0..blocks.len()).map(|_| None).collect();
             let mut pages = BTreeMap::new();
-            let rules_match = index.configuration_matches(source.signature())?;
-            for (name, positions) in by_page.into_iter().filter(|_| rules_match) {
-                if let Some((page, parsed)) = read_fact_page(index, source, name)? {
-                    for position in positions {
+            let mut cache = lock(&cache);
+            let mut previous = HashMap::with_capacity(by_page.len());
+            std::mem::swap(&mut cache.parsed, &mut previous);
+            if index.configuration_matches(source.signature())? {
+                let rows =
+                    index.fact_page_revisions(by_page.keys().map(|name| page_name_key(name)))?;
+                let reads = read_sources(source, &rows, |row| {
+                    previous
+                        .get(&row.name)
+                        .is_some_and(|entry| entry.indexed == *row)
+                });
+                for (indexed, checked) in rows.into_iter().zip(reads) {
+                    let name = &indexed.name;
+                    let positions = by_page.get(name.as_str()).ok_or_else(|| bad_page(name))?;
+                    let entry = match checked? {
+                        CheckedPage::Stale => continue,
+                        CheckedPage::Unchanged => {
+                            previous.remove(name).ok_or_else(|| bad_page(name))?
+                        }
+                        CheckedPage::New(text) => read_fact_page(index, indexed, &text)?,
+                    };
+                    for &position in positions {
                         let preorder = blocks[position].preorder() as usize;
-                        let block = parsed
+                        let block = entry
+                            .parsed
                             .blocks()
                             .get(preorder)
-                            .ok_or_else(|| bad_page(name))?;
-                        facts[position] = project(block, source.property_rules());
+                            .ok_or_else(|| bad_page(&entry.indexed.name))?;
+                        let rules = source.property_rules();
+                        let matched =
+                            entry.matches[preorder].get_or_init(|| match_facts(block, rules));
+                        facts[position] = project(block, matched, rules);
                     }
-                    pages.insert(name.to_owned(), page);
+                    pages.insert(entry.indexed.name.clone(), entry.page.clone());
+                    cache.parsed.insert(entry.indexed.name.clone(), entry);
                 }
             }
             let matches = blocks
@@ -130,32 +188,244 @@ impl Reads<'_> {
     }
 }
 
-fn read_fact_page(
+// Membership and default ordering must depend only on the page's own projection, not on
+// other pages, the query date, or graph-wide ordering and truncation.
+fn page_local(expr: &QueryExpr) -> bool {
+    match expr {
+        QueryExpr::Task(_) | QueryExpr::Priority(_) | QueryExpr::Page(_) | QueryExpr::Journal => {
+            true
+        }
+        QueryExpr::And(children) | QueryExpr::Or(children) => children.iter().all(page_local),
+        QueryExpr::Not(inner) => page_local(inner),
+        _ => false,
+    }
+}
+
+fn incremental_facts(
     index: &Index,
     source: &GraphSource,
-    name: &str,
-) -> Result<Option<(FactPage, PageFacts)>, EngineError> {
-    let Some(path) = index.page_file(name)? else {
-        return Ok(None);
-    };
-    let Some(file) = source.page_at(&path)? else {
-        return Ok(None);
-    };
-    let text = match file.read_text() {
-        Ok(text) => text,
-        Err(SourceError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(None);
-        }
-        Err(error) => return Err(error.into()),
-    };
-    let version = page_version(&text);
-    let baseline = index.file_baseline(&path)?.ok_or_else(|| bad_page(name))?;
-    if version != version_of_fingerprint(baseline.content_hash()) {
-        return Ok(None);
+    expr: &QueryExpr,
+    context: &QueryContext,
+    cache: &mut Option<CachedQuery>,
+) -> Result<BlockFactsBatch, EngineError> {
+    let graph = index.metadata()?;
+    if !index.configuration_matches(source.signature())? {
+        *cache = None;
+        let answer = execute_query(index, source, expr, context)?;
+        let blocks = query_blocks(answer.outcome)?;
+        return Ok(BlockFactsBatch {
+            matches: blocks.into_iter().map(without_facts).collect(),
+            pages: BTreeMap::new(),
+            truncated: answer.truncated,
+        });
     }
+    let previous = cache.take().filter(|entry| {
+        entry.expr == *expr
+            && entry.graph.instance_id() == graph.instance_id()
+            && entry.graph.revision() <= graph.revision()
+    });
+    let after = previous.as_ref().map(|entry| entry.graph.revision());
+    let mut old = previous.map_or_else(HashMap::new, |entry| entry.pages);
+    let mut changed = HashMap::<String, JoinedPage>::new();
+    let mut truncated = false;
+    if after != Some(graph.revision()) {
+        let answer = match after {
+            Some(revision) => index
+                .query_since_page_revision(expr, context, revision)
+                .map_err(|error| match error {
+                    QueryExecError::Query(error) => EngineError::Query(error),
+                    QueryExecError::Index(error) => EngineError::Index(error),
+                })?,
+            None => execute_query(index, source, expr, context)?,
+        };
+        truncated = answer.truncated;
+        if truncated && after.is_some() {
+            return incremental_facts(index, source, expr, context, cache);
+        }
+        for block in query_blocks(answer.outcome)? {
+            changed
+                .entry(block.page().to_owned())
+                .or_default()
+                .matches
+                .push(without_facts(block));
+        }
+    }
+
+    let rows: Vec<_> = index
+        .all_fact_page_revisions()?
+        .into_iter()
+        .filter(|row| {
+            changed.contains_key(&row.name)
+                || after
+                    .is_some_and(|revision| row.revision <= revision && old.contains_key(&row.name))
+        })
+        .collect();
+    let reads = read_sources(source, &rows, |row| {
+        after.is_some_and(|revision| row.revision <= revision)
+            && old.get(&row.name).is_some_and(|entry| entry.page.is_some())
+    });
+    let batch = join_changed_pages(index, source, rows, reads, &mut old, &mut changed)?;
+    let truncated = truncated || batch.matches.len() > context.limit() as usize;
+    if truncated && after.is_some() {
+        return incremental_facts(index, source, expr, context, cache);
+    }
+    *cache = (!truncated).then(|| CachedQuery {
+        expr: expr.clone(),
+        graph,
+        pages: changed,
+    });
+    Ok(BlockFactsBatch { truncated, ..batch })
+}
+
+fn join_changed_pages(
+    index: &Index,
+    source: &GraphSource,
+    rows: Vec<FactPageRevision>,
+    reads: Vec<Result<CheckedPage, SourceError>>,
+    old: &mut HashMap<String, JoinedPage>,
+    changed: &mut HashMap<String, JoinedPage>,
+) -> Result<BlockFactsBatch, EngineError> {
+    let mut pages = Vec::with_capacity(rows.len());
+    let mut matches = Vec::new();
+    for (row, checked) in rows.into_iter().zip(reads) {
+        let name = row.name.clone();
+        let mut entry = changed
+            .remove(&name)
+            .or_else(|| old.remove(&name))
+            .ok_or_else(|| bad_page(&name))?;
+        match checked? {
+            CheckedPage::Stale => matches.extend(
+                entry
+                    .matches
+                    .iter()
+                    .map(|hit| without_facts(hit.block.clone())),
+            ),
+            checked => {
+                if let CheckedPage::New(text) = checked {
+                    let parsed = read_fact_page(index, row, &text)?;
+                    for hit in &mut entry.matches {
+                        let facts = parsed
+                            .parsed
+                            .blocks()
+                            .get(hit.block.preorder() as usize)
+                            .ok_or_else(|| bad_page(&name))?;
+                        hit.facts = Some(match_facts(facts, source.property_rules()));
+                    }
+                    entry.page = Some(parsed.page);
+                }
+                if let Some(page) = &entry.page {
+                    pages.push((name.clone(), page.clone()));
+                }
+                matches.extend_from_slice(&entry.matches);
+            }
+        }
+        changed.insert(name, entry);
+    }
+    Ok(BlockFactsBatch {
+        matches,
+        pages: pages.into_iter().collect(),
+        truncated: false,
+    })
+}
+
+fn query_blocks(outcome: QueryOutcome) -> Result<Vec<QueryBlock>, QueryError> {
+    match outcome {
+        QueryOutcome::Blocks(blocks) => Ok(blocks),
+        QueryOutcome::Pages(_) => Err(QueryError::Unsupported {
+            form: "page-level query for block facts".to_owned(),
+        }),
+    }
+}
+
+fn without_facts(block: QueryBlock) -> MatchedBlock<MatchFacts> {
+    MatchedBlock { block, facts: None }
+}
+
+enum CheckedPage {
+    Stale,
+    Unchanged,
+    New(String),
+}
+
+fn read_sources(
+    source: &GraphSource,
+    rows: &[FactPageRevision],
+    cached: impl Fn(&FactPageRevision) -> bool + Sync,
+) -> Vec<Result<CheckedPage, SourceError>> {
+    fn read(
+        source: &GraphSource,
+        row: &FactPageRevision,
+        hit: bool,
+    ) -> Result<CheckedPage, SourceError> {
+        let text = if hit {
+            source.read_indexed_page(&row.path)
+        } else {
+            read_page(source, row)
+        }?;
+        Ok(match text {
+            Some(text) if content_fingerprint(&text) == row.fingerprint => {
+                if hit {
+                    CheckedPage::Unchanged
+                } else {
+                    CheckedPage::New(text)
+                }
+            }
+            _ => CheckedPage::Stale,
+        })
+    }
+
+    fn read_page(
+        source: &GraphSource,
+        row: &FactPageRevision,
+    ) -> Result<Option<String>, SourceError> {
+        // Check the actual bytes even on a cache hit: timestamps can be restored.
+        let Some(file) = source.page_at(&row.path)? else {
+            return Ok(None);
+        };
+        match file.read_text() {
+            Ok(text) => Ok(Some(text)),
+            Err(SourceError::Io { source, .. })
+                if source.kind() == std::io::ErrorKind::NotFound =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    let workers = std::thread::available_parallelism().map_or(1, |count| count.get().min(4));
+    let chunk = rows.len().div_ceil(workers).max(512);
+    if rows.len() <= chunk {
+        return rows
+            .iter()
+            .map(|row| read(source, row, cached(row)))
+            .collect();
+    }
+    let mut results = Vec::new();
+    results.resize_with(rows.len(), || Ok(CheckedPage::Stale));
+    std::thread::scope(|scope| {
+        for (rows, output) in rows.chunks(chunk).zip(results.chunks_mut(chunk)) {
+            let cached = &cached;
+            scope.spawn(move || {
+                for (row, slot) in rows.iter().zip(output) {
+                    *slot = read(source, row, cached(row));
+                }
+            });
+        }
+    });
+    results
+}
+
+fn read_fact_page(
+    index: &Index,
+    indexed: FactPageRevision,
+    text: &str,
+) -> Result<CachedPage, EngineError> {
+    let name = &indexed.name;
+    let version = version_of_fingerprint(indexed.fingerprint);
     let metadata = index.page_metadata(name)?.ok_or_else(|| bad_page(name))?;
     let views = index.page_blocks(name)?.ok_or_else(|| bad_page(name))?;
-    let facts = PageFacts::extract(&PageDocument::parse(&text));
+    let facts = PageFacts::extract(&PageDocument::parse(text));
     if views.len() != facts.blocks().len() {
         return Err(bad_page(name).into());
     }
@@ -186,14 +456,16 @@ fn read_fact_page(
             children: Vec::new(),
         });
     }
-    Ok(Some((
-        FactPage {
+    Ok(CachedPage {
+        indexed,
+        matches: (0..blocks.len()).map(|_| OnceLock::new()).collect(),
+        page: FactPage {
             metadata,
             version,
-            blocks,
+            blocks: blocks.into(),
         },
-        facts,
-    )))
+        parsed: facts,
+    })
 }
 
 fn bad_page(name: &str) -> IndexError {

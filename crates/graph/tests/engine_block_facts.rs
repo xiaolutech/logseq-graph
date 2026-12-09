@@ -17,6 +17,46 @@ fn context(limit: u32) -> QueryContext {
 }
 
 #[test]
+fn incremental_block_facts_match_a_fresh_join_after_source_and_index_changes() {
+    let fixture = TempGraph::new("incremental-facts");
+    fixture.write("pages/Zebra.md", "- TODO Zebra\n");
+    fixture.write("pages/alpha.md", "- TODO Alpha\n- TODO Another\n");
+    fixture.write("pages/Beta.md", "- Beta\n");
+    let mut graph = Graph::open(fixture.options()).expect("open graph");
+    let expr = QueryExpr::parse("(task TODO)").expect("query");
+    let incremental = |graph: &mut Graph| {
+        graph
+            .reads(Freshness::LastScan)
+            .query_block_facts(&expr, &context(u32::MAX))
+            .expect("incremental")
+            .into_value()
+    };
+    let fresh = |graph: &mut Graph| {
+        graph
+            .reads(Freshness::LastScan)
+            .query_block_facts(&expr, &context(20))
+            .expect("ordinary join")
+            .into_value()
+    };
+    let before = incremental(&mut graph);
+    assert_eq!(before, fresh(&mut graph));
+    fixture.write("pages/alpha.md", "- DONE Alpha\n- DONE Another\n");
+    let stale = incremental(&mut graph);
+    assert_eq!(stale, fresh(&mut graph));
+    assert!(stale.matches[0].facts.is_none());
+    fixture.write("pages/Beta.md", "- TODO Beta\n");
+    graph
+        .refresh_paths(&["pages/alpha.md".into(), "pages/Beta.md".into()])
+        .expect("refresh");
+    let after = incremental(&mut graph);
+    assert_eq!(after, fresh(&mut graph));
+    assert!(std::ptr::eq(
+        before.pages["Zebra"].blocks(),
+        after.pages["Zebra"].blocks()
+    ));
+}
+
+#[test]
 fn batch_joins_task_clocks_planning_and_shared_outline_at_one_revision() {
     let fixture = TempGraph::new("task-facts");
     fixture.write(
@@ -121,7 +161,18 @@ fn an_unprojected_content_change_never_joins_new_facts_to_an_old_match() {
             .expect("facts")
     };
     let before = read(&mut graph, Freshness::LastScan);
-    fixture.write("pages/Tasks.md", "- TODO Task\n  collapsed:: false\n");
+    let path = fixture.graph_root().join("pages/Tasks.md");
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&path)
+        .expect("fixture file");
+    let modified = file
+        .metadata()
+        .expect("stat fixture")
+        .modified()
+        .expect("mtime");
+    fixture.write("pages/Tasks.md", "- TODO Task\n  collapsed::TRUE \n");
+    file.set_modified(modified).expect("restore mtime");
     let stale = read(&mut graph, Freshness::LastScan);
     assert_eq!(stale.meta().revision(), before.meta().revision());
     assert_eq!(
@@ -133,6 +184,51 @@ fn an_unprojected_content_change_never_joins_new_facts_to_an_old_match() {
     let after = read(&mut graph, Freshness::VerifyContent);
     assert!(after.meta().revision() > stale.meta().revision());
     assert!(!after.value().pages["Tasks"].blocks()[0].collapsed);
+}
+
+#[test]
+fn cached_outlines_are_reused_until_each_page_changes() {
+    let fixture = TempGraph::new("fact-cache");
+    fixture.write("pages/One.md", "- TODO One\n  - Old child\n");
+    fixture.write("pages/Two.md", "- TODO Two\n");
+    let mut graph = Graph::open(fixture.options()).expect("open graph");
+    let query = QueryExpr::parse("(task TODO)").expect("task query");
+    let read = |graph: &mut Graph| {
+        graph
+            .reads(Freshness::LastScan)
+            .query_block_facts(&query, &context(5))
+            .expect("facts")
+            .into_value()
+    };
+    let before = read(&mut graph);
+    let warm = read(&mut graph);
+    let reused =
+        |a: &logseq_graph::domain::BlockFactsBatch,
+         b: &logseq_graph::domain::BlockFactsBatch,
+         name: &str| { std::ptr::eq(a.pages[name].blocks(), b.pages[name].blocks()) };
+    assert!(reused(&before, &warm, "One"));
+    assert!(reused(&before, &warm, "Two"));
+
+    fixture.write("pages/One.md", "- TODO One\n  - New child\n");
+    graph
+        .refresh_paths(&["pages/One.md".into()])
+        .expect("refresh edited page");
+    let refreshed = read(&mut graph);
+    assert!(!reused(&warm, &refreshed, "One"));
+    assert!(reused(&warm, &refreshed, "Two"));
+    assert_eq!(
+        refreshed.pages["One"].blocks()[1].editable_text,
+        "New child"
+    );
+
+    graph.append_block("One", "TODO Later").expect("commit");
+    let committed = read(&mut graph);
+    assert!(!reused(&refreshed, &committed, "One"));
+    assert!(reused(&refreshed, &committed, "Two"));
+    assert_eq!(
+        committed.pages["One"].blocks()[2].editable_text,
+        "TODO Later"
+    );
 }
 
 #[test]

@@ -68,6 +68,7 @@ mod projection;
 mod query;
 use query::exec as query_exec;
 mod read;
+pub(crate) use read::FactPageRevision;
 mod read_transaction;
 use read_transaction::ReadTransaction;
 mod scan;
