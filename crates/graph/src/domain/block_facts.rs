@@ -98,8 +98,10 @@ pub struct MatchFacts {
     pub content_page_refs: Vec<String>,
     /// UUID block links outside property lines.
     pub content_block_refs: Vec<String>,
-    /// Inline tags outside property lines, followed by tags from the last `tags::` line.
-    pub content_and_property_tags: Vec<String>,
+    /// Inline tags outside property lines.
+    pub content_tags: Vec<String>,
+    /// References from the effective `tags::` property, interpreted by the graph's rules.
+    pub property_tags: Vec<String>,
     /// Open and closed LOGBOOK clocks, in source order.
     pub clocks: Vec<ClockFact>,
     /// Written DONE stamps from the LOGBOOK, in source order.

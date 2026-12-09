@@ -205,12 +205,13 @@ fn bad_page(name: &str) -> IndexError {
 
 fn match_facts(facts: &BlockFacts, rules: &PropertyRules) -> MatchFacts {
     let links = facts.content_links();
-    let mut content_and_property_tags = links.tags().to_vec();
-    if let Some(property) = facts.property("tags") {
-        if let PropertyValue::Refs(names) = property.interpret(rules).value {
-            content_and_property_tags.extend(names);
-        }
-    }
+    let property_tags = facts
+        .property("tags")
+        .and_then(|property| match property.interpret(rules).value {
+            PropertyValue::Refs(names) => Some(names),
+            _ => None,
+        })
+        .unwrap_or_default();
     MatchFacts {
         properties: properties(facts.properties()),
         page_refs: facts.page_refs().to_vec(),
@@ -218,7 +219,8 @@ fn match_facts(facts: &BlockFacts, rules: &PropertyRules) -> MatchFacts {
         tags: facts.tags().to_vec(),
         content_page_refs: links.page_refs().to_vec(),
         content_block_refs: links.block_refs().to_vec(),
-        content_and_property_tags,
+        content_tags: links.tags().to_vec(),
+        property_tags,
         clocks: facts
             .structured_clock_entries()
             .into_iter()

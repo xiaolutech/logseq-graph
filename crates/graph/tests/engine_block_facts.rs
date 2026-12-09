@@ -66,7 +66,8 @@ fn batch_joins_task_clocks_planning_and_shared_outline_at_one_revision() {
     assert_eq!(facts.page_refs, ["Roadmap", "Alex", "Rae"]);
     assert_eq!(facts.tags, ["release"]);
     assert_eq!(facts.content_page_refs, ["Roadmap"]);
-    assert_eq!(facts.content_and_property_tags, ["release"]);
+    assert_eq!(facts.content_tags, ["release"]);
+    assert!(facts.property_tags.is_empty());
     let owners: Vec<_> = facts
         .properties
         .iter()
