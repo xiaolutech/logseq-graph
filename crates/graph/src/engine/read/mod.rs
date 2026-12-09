@@ -1,6 +1,7 @@
 use crate::engine::{Freshness, Graph};
 
 mod block;
+mod facts;
 mod pages;
 mod search;
 

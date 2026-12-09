@@ -583,7 +583,7 @@ fn extend(prefix: &[u32], last: u32) -> Vec<u32> {
 ///
 /// Both layers keep one element per written line, in source order, with the key as written and the
 /// normalized key beside it, so this is a copy rather than a rule.
-fn properties(parsed: &[Property]) -> Vec<PageProperty> {
+pub(super) fn properties(parsed: &[Property]) -> Vec<PageProperty> {
     parsed
         .iter()
         .map(|property| {
@@ -611,7 +611,7 @@ fn properties(parsed: &[Property]) -> Vec<PageProperty> {
 ///
 /// The lookup takes the last line under the key, and matches the key in its normalized form, which
 /// is the same resolution the projection applies to `id::` below.
-fn collapsed(facts: &BlockFacts) -> bool {
+pub(super) fn collapsed(facts: &BlockFacts) -> bool {
     facts
         .property(COLLAPSED_PROPERTY)
         .is_some_and(|property| property.value() == COLLAPSED_TRUE)

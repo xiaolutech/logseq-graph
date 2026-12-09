@@ -13,6 +13,7 @@
 
 mod batch;
 mod block;
+mod block_facts;
 mod block_view;
 mod facts;
 mod favorite;
@@ -38,6 +39,10 @@ pub use batch::{BatchMoveTarget, PageCommit, PageCommitResult, PageOperation};
 pub use block::{
     BlockId, BlockIdError, BlockIdentityKind, BlockMarker, BlockSelector, EphemeralId,
     EphemeralIdError,
+};
+pub use block_facts::{
+    BlockFactsBatch, CardMatchFacts, ClockFact, ClozeFact, ContextBlock, FactPage, MatchFacts,
+    MatchedBlock,
 };
 pub use block_view::BlockView;
 pub use facts::{

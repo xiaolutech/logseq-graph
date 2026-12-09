@@ -169,7 +169,7 @@ impl Graph {
     }
 }
 
-fn execute_query(
+pub(super) fn execute_query(
     index: &Index,
     source: &GraphSource,
     expr: &QueryExpr,
