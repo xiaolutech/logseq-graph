@@ -446,10 +446,7 @@ pub(crate) fn page_at(
     let Some((directory, kind)) = page_location(relative_path) else {
         return Ok(None);
     };
-    let Some(file_name) = relative_path.file_name() else {
-        return Ok(None);
-    };
-    if file_name.as_encoded_bytes().first() == Some(&b'.') || !has_markdown_extension(file_name) {
+    if !is_page_path(relative_path) {
         return Ok(None);
     }
 
@@ -461,6 +458,13 @@ pub(crate) fn page_at(
     };
 
     page_from_stat(&path, directory, kind, config, &stat)
+}
+
+pub(super) fn is_page_path(path: &Path) -> bool {
+    page_location(path).is_some()
+        && path.file_name().is_some_and(|name| {
+            name.as_encoded_bytes().first() != Some(&b'.') && has_markdown_extension(name)
+        })
 }
 
 /// The Logseq directory a graph-relative path is in, with the kind of page that directory holds.

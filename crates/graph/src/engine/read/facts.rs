@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use crate::document::{BlockFacts, PageDocument, PageFacts, PropertyRules};
 use crate::domain::{
     BlockFactsBatch, CardMatchFacts, ClockFact, ClozeFact, ContextBlock, FactPage, FlashcardQuery,
-    MatchFacts, MatchedBlock, QueryContext, QueryError, QueryExpr, QueryOutcome, Read,
+    MatchFacts, MatchedBlock, PropertyValue, QueryContext, QueryError, QueryExpr, QueryOutcome,
+    Read,
 };
 use crate::engine::snapshot::{collapsed, page_version, properties, version_of_fingerprint};
 use crate::engine::{EngineError, Graph, Reads};
@@ -51,7 +52,9 @@ impl Reads<'_> {
             }
             .into());
         }
-        self.project_facts(expr, context, |facts, _| Some(match_facts(facts)))
+        self.project_facts(expr, context, |facts, rules| {
+            Some(match_facts(facts, rules))
+        })
     }
 
     /// Like [`Graph::flashcard_facts`], using this read's freshness policy.
@@ -63,7 +66,7 @@ impl Reads<'_> {
         self.project_facts(query.expression(), context, |facts, rules| {
             let card = facts.flashcard(rules)?;
             Some(CardMatchFacts {
-                block: match_facts(facts),
+                block: match_facts(facts, rules),
                 state: card.review_state(),
                 last_reviewed: card.last_reviewed(),
                 last_score: card.last_score(),
@@ -99,7 +102,8 @@ impl Reads<'_> {
             }
             let mut facts: Vec<Option<T>> = (0..blocks.len()).map(|_| None).collect();
             let mut pages = BTreeMap::new();
-            for (name, positions) in by_page {
+            let rules_match = index.configuration_matches(source.signature())?;
+            for (name, positions) in by_page.into_iter().filter(|_| rules_match) {
                 if let Some((page, parsed)) = read_fact_page(index, source, name)? {
                     for position in positions {
                         let preorder = blocks[position].preorder() as usize;
@@ -199,12 +203,22 @@ fn bad_page(name: &str) -> IndexError {
     }
 }
 
-fn match_facts(facts: &BlockFacts) -> MatchFacts {
+fn match_facts(facts: &BlockFacts, rules: &PropertyRules) -> MatchFacts {
+    let links = facts.content_links();
+    let mut content_and_property_tags = links.tags().to_vec();
+    if let Some(property) = facts.property("tags") {
+        if let PropertyValue::Refs(names) = property.interpret(rules).value {
+            content_and_property_tags.extend(names);
+        }
+    }
     MatchFacts {
         properties: properties(facts.properties()),
         page_refs: facts.page_refs().to_vec(),
         block_refs: facts.block_refs().to_vec(),
         tags: facts.tags().to_vec(),
+        content_page_refs: links.page_refs().to_vec(),
+        content_block_refs: links.block_refs().to_vec(),
+        content_and_property_tags,
         clocks: facts
             .structured_clock_entries()
             .into_iter()

@@ -161,7 +161,7 @@ impl Links {
 }
 
 /// Extract every link kind from `text` in one pass over its visible lines.
-pub(super) fn extract_links(text: &str) -> Links {
+pub fn extract_links(text: &str) -> Links {
     extract_line_links(text.split('\n'))
 }
 

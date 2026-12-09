@@ -5,6 +5,8 @@ use logseq_graph::domain::{
     FlashcardQuery, JournalDate, PlanningKind, QueryContext, QueryExpr, SrsConfig,
 };
 use logseq_graph::engine::{Freshness, Graph};
+use logseq_graph::source::GraphSource;
+use std::path::Path;
 
 mod support;
 
@@ -63,6 +65,8 @@ fn batch_joins_task_clocks_planning_and_shared_outline_at_one_revision() {
     let facts = task.facts.as_ref().expect("matched source");
     assert_eq!(facts.page_refs, ["Roadmap", "Alex", "Rae"]);
     assert_eq!(facts.tags, ["release"]);
+    assert_eq!(facts.content_page_refs, ["Roadmap"]);
+    assert_eq!(facts.content_and_property_tags, ["release"]);
     let owners: Vec<_> = facts
         .properties
         .iter()
@@ -87,6 +91,20 @@ fn batch_joins_task_clocks_planning_and_shared_outline_at_one_revision() {
             .value()
             .truncated
     );
+}
+
+#[test]
+fn page_change_paths_are_recognised_without_a_file() {
+    for path in ["pages/Removed.md", "journals/Created.MD"] {
+        assert!(GraphSource::is_page_path(Path::new(path)));
+    }
+    for path in [
+        "pages/.backup.md",
+        "pages/deep/Note.md",
+        "logseq/config.edn",
+    ] {
+        assert!(!GraphSource::is_page_path(Path::new(path)));
+    }
 }
 
 #[test]

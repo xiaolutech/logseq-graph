@@ -30,7 +30,7 @@ pub use crate::domain::PropertyValue;
 pub use block::BlockFacts;
 pub use flashcard::{CardsMacro, Cloze, FlashcardFacts};
 use links::property_list_targets;
-pub use links::{extract_block_refs, extract_page_refs, extract_tags, Embed, Links};
+pub use links::{extract_block_refs, extract_links, extract_page_refs, extract_tags, Embed, Links};
 pub(super) use logbook::{parse_logbook_entry, LogbookEntry};
 pub use logbook::{ClockEntry, StructuredClockEntry};
 pub(crate) use properties::normalized_property_key;

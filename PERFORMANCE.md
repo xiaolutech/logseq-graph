@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-09 | working tree | Expose source path recognition and content-only links to Todo | **Not measured.** Source path recognition needs no stat. Batch facts reuse the block's content link scanner and check the configuration signature once against the pinned snapshot before joining source facts. |
 | 2026-12-09 | working tree | Batch block and flashcard facts | **Not measured.** One bounded query and one pinned index snapshot; each matched page is read and fingerprinted at most once and parsed only if the fingerprint matches the snapshot. Page outlines are shared by all matches on the page. No schema, projection, or existing read path changes. |
 | 2026-12-08 | working tree | Match Logseq's review property serialization | **Not measured.** An explicit review formats two UTC timestamps and two numbers before the existing page replacement. No additional parsing, scans, index work or filesystem operations. |
 | 2026-12-08 | working tree | Persist a flashcard review and its OF matrix | **Not measured.** One explicit review parses a single Markdown page for the six property edits, replaces and reprojects that page once, and reads and replaces the graph's OF matrix once under the graph lock. Startup checks for a pending review; recovery scans only when a page replacement was interrupted. |

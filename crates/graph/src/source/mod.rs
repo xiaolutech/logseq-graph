@@ -62,6 +62,11 @@ pub struct GraphSource {
 }
 
 impl GraphSource {
+    /// Whether a graph-relative path could hold a Markdown page, even if it no longer exists.
+    pub fn is_page_path(relative_path: &Path) -> bool {
+        discovery::is_page_path(relative_path)
+    }
+
     /// Open the graph rooted at `root`.
     ///
     /// The root is canonicalized and must be an existing directory. A graph without
