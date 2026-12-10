@@ -90,6 +90,15 @@ pub enum SourceError {
         /// Failure to make the new names durable, if directory sync failed.
         sync_error: Option<Box<SourceError>>,
     },
+    /// The old page moved to a backup, but the replacement could not be installed.
+    ReplacementInterrupted {
+        /// Intended path of the replacement.
+        path: PathBuf,
+        /// Path retaining the displaced page for recovery.
+        recovery: PathBuf,
+        /// Underlying replacement error.
+        source: io::Error,
+    },
     /// Two discovered files share a comparison name.
     ///
     /// The key is `PageFile::comparison_name`, the displayed page name lowercased. For a page that
@@ -171,6 +180,16 @@ impl std::fmt::Display for SourceError {
                 }
                 Ok(())
             }
+            Self::ReplacementInterrupted {
+                path,
+                recovery,
+                source,
+            } => write!(
+                formatter,
+                "could not finish replacing {}; the previous version is available at {}: {source}",
+                path.display(),
+                recovery.display()
+            ),
             Self::DuplicateName {
                 name,
                 first,
@@ -188,8 +207,9 @@ impl std::fmt::Display for SourceError {
 impl std::error::Error for SourceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            Self::Io { source, .. } => Some(source),
-            Self::Committed { source, .. } => Some(source),
+            Self::Io { source, .. }
+            | Self::Committed { source, .. }
+            | Self::ReplacementInterrupted { source, .. } => Some(source),
             _ => None,
         }
     }

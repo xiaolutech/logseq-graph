@@ -41,7 +41,7 @@ grep -n -A20 'cfg_attr(' crates/graph/src/lib.rs crates/server/src/main.rs
 
 ### P0 — `[workspace.lints]` in `Cargo.toml`
 
-These apply to every target of both packages, including `tests/`, `examples/` and `#[cfg(test)]`
+These apply to every target of the graph library and server, including `tests/`, `examples/` and `#[cfg(test)]`
 code: Cargo passes the `[lints]` table to each compilation. §4a verifies that claim with an
 experiment instead of assuming it.
 
@@ -53,6 +53,10 @@ experiment instead of assuming it.
 | `clippy::dbg_macro` | `warn` | A `dbg!` that ships. `dbg!` writes to stderr and evaluates to its argument, so a stray one in the index scan lands in the middle of a machine-readable answer. |
 | `clippy::todo` | `warn` | `todo!()` panics. The CLI's exit-code contract (`0` answer, `1` unreadable, `2` bad invocation, `3` written-but-index-behind) is what scripts branch on; a panic gives 101 and a backtrace instead. |
 | `clippy::unimplemented` | `warn` | Same panic, same contract break: an unfinished branch must be an error variant so the exit code stays truthful. |
+
+The separate Windows-only `logseq-graph-windows-replace` adapter does not inherit the workspace
+lint table. Its own manifest denies unsafe code and allows exactly one function, the
+`ReplaceFileW` binding with a backup name. The graph library and server still forbid unsafe code.
 
 ### P1/P2 — crate roots, production builds only
 

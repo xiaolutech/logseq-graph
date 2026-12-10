@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/graph", "crates/server"]
+members = ["crates/graph", "crates/server", "crates/windows-replace"]
 resolver = "2"
 
 [workspace.lints.rust]

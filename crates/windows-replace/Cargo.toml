@@ -1,0 +1,15 @@
+[package]
+name = "logseq-graph-windows-replace"
+version = "0.0.1"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "deny"
+missing_debug_implementations = "deny"

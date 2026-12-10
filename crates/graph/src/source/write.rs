@@ -388,7 +388,38 @@ fn commit(
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(expected) = fingerprint {
         if exchange(temp_path, target)? {
-            return finish_exchange(temp_path, target, expected, original_link.as_deref(), sync);
+            return finish_checked_replacement(
+                temp_path,
+                target,
+                expected,
+                original_link.as_deref(),
+                sync,
+            );
+        }
+    }
+
+    #[cfg(windows)]
+    if let Some(expected) = fingerprint {
+        use logseq_graph_windows_replace::{replace_with_backup, Outcome};
+
+        let recovery = temp_path.with_extension("saved.recovery");
+        match replace_with_backup(target, temp_path, &recovery).map_err(|source| {
+            SourceError::Io {
+                path: target.to_owned(),
+                source,
+            }
+        })? {
+            Outcome::Replaced => {
+                return finish_checked_replacement(&recovery, target, expected, None, sync);
+            }
+            Outcome::Unsupported => {}
+            Outcome::BackupOnly(source) => {
+                return Err(SourceError::ReplacementInterrupted {
+                    path: target.to_owned(),
+                    recovery,
+                    source,
+                });
+            }
         }
     }
 
@@ -418,8 +449,8 @@ fn exchange(temp_path: &Path, target: &Path) -> Result<bool, SourceError> {
     }
 }
 
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-fn finish_exchange(
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
+fn finish_checked_replacement(
     recovery: &Path,
     target: &Path,
     expected: u64,
@@ -542,7 +573,7 @@ fn temp_path(parent: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn checked_replacement_retains_an_external_atomic_save_after_the_final_check() {
         use crate::engine::{WriteError, WriteState};

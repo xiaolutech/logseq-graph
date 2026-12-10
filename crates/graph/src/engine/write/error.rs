@@ -254,7 +254,9 @@ impl WriteError {
             | Self::ReReadAfterWrite { .. }
             | Self::IndexAfterWrite { .. } => WriteState::FileChanged,
             Self::Source(
-                SourceError::Committed { .. } | SourceError::ReplacementConflict { .. },
+                SourceError::Committed { .. }
+                | SourceError::ReplacementConflict { .. }
+                | SourceError::ReplacementInterrupted { .. },
             ) => WriteState::FileChanged,
             Self::RenameRefused { .. }
             | Self::Review(_)
