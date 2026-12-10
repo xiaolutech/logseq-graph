@@ -12,7 +12,7 @@ prek = "0.6.1"
 typos = "1.53.0"
 # The scripts under scripts/ are plain stdlib Python. Pinned so the hooks and `just check`
 # do not depend on whichever python3 the machine happens to resolve first.
-python = "3.15.2"
+python = "3.15.3"
 # Runs the gate recipes in justfile.
 just = "1.59.0"
 # Supply-chain gate (`just deny`, and the `cargo-deny` pre-commit hook on a dependency change). It
