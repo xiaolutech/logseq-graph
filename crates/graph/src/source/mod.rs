@@ -212,6 +212,16 @@ impl GraphSource {
         write::write_text(&target, text)
     }
 
+    pub(crate) fn write_text_checked(
+        &self,
+        path: &Path,
+        text: &str,
+        fingerprint: u64,
+    ) -> Result<(), SourceError> {
+        let target = self.resolve_target(path)?;
+        write::write_text_checked(&target, text, fingerprint)
+    }
+
     /// How a page name is encoded in a file name.
     pub(crate) fn name_format(&self) -> NameFormat {
         self.config.name_format()

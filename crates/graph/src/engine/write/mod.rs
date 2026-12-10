@@ -71,10 +71,12 @@ pub use error::{WriteError, WriteState};
 pub use identity::EnsuredBlockId;
 pub use moves::MoveTarget;
 
-/// A one-shot post-commit failure the engine tests can arm without touching production code.
+/// A one-shot fault the engine tests can arm without touching production code.
 #[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum TestFault {
+    /// Replace the page without taking the graph lock, after the edit reads it.
+    ExternalEditBeforeReplace,
     /// Fail the re-observation that follows the replacement.
     ReReadAfterWrite,
     /// Fail the index replacement with a real trigger, not a synthesized error value.

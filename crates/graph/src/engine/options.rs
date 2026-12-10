@@ -65,6 +65,7 @@ pub struct OpenOptions {
     pub(super) write_lock_wait: Duration,
     pub(super) publication_budget: Duration,
     pub(super) startup_scan: bool,
+    pub(super) skip_unreadable_pages: bool,
     pub(super) scan_state: SharedScanState,
 }
 
@@ -79,6 +80,7 @@ impl OpenOptions {
             write_lock_wait: DEFAULT_WRITE_LOCK_WAIT,
             publication_budget: DEFAULT_PUBLICATION_BUDGET,
             startup_scan: true,
+            skip_unreadable_pages: false,
             scan_state: Arc::new(ScanState::new()),
         }
     }
@@ -115,6 +117,17 @@ impl OpenOptions {
     /// Whether opening scans the files.
     pub fn startup_scan(&self) -> bool {
         self.startup_scan
+    }
+
+    /// Omit Markdown files whose contents cannot be read or decoded during projection.
+    ///
+    /// Off by default. Callers opting in should disclose the incomplete result using
+    /// [`crate::engine::Graph::skipped_pages`]. Discovery and index errors still fail the scan.
+    /// This reads the file before reusing its projection: changes in readability need not change
+    /// the file's size or modification time.
+    pub fn with_skip_unreadable_pages(mut self, skip: bool) -> Self {
+        self.skip_unreadable_pages = skip;
+        self
     }
 
     /// Use `freshness` for every read that does not name its own policy.

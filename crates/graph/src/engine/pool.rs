@@ -64,6 +64,8 @@ impl SharedGraph {
                     read_coordinator: Some(Arc::clone(&writer)),
                     freshness: graph.freshness,
                     scan_state: Arc::clone(&graph.scan_state),
+                    skip_unreadable_pages: graph.skip_unreadable_pages,
+                    skipped_pages: Default::default(),
                     write_lock_dir: graph.write_lock_dir.clone(),
                     write_lock_wait: graph.write_lock_wait,
                     publication_budget: graph.publication_budget,

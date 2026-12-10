@@ -41,6 +41,7 @@ impl Graph {
             write_lock_wait,
             publication_budget,
             startup_scan,
+            skip_unreadable_pages,
             scan_state,
         } = options;
         let source = Arc::new(GraphSource::open(root)?);
@@ -67,6 +68,8 @@ impl Graph {
             freshness,
             scan_state,
             write_lock_dir,
+            skip_unreadable_pages,
+            skipped_pages: Default::default(),
             write_lock_wait,
             publication_budget,
             progress,

@@ -379,6 +379,42 @@ fn an_unreadable_file_fails_the_startup_instead_of_projecting_an_empty_page() {
 }
 
 #[test]
+fn opening_can_omit_bad_pages_without_hiding_healthy_ones() {
+    let graph = TempGraph::new("skip-unreadable");
+    graph.write("pages/alpha.md", b"\xff");
+    graph.write("pages/beta.md", "- healthy\n");
+    let options =
+        OpenOptions::new(graph.graph_root(), graph.index_path()).with_skip_unreadable_pages(true);
+    let mut opened = Graph::open(options).expect("open healthy pages");
+    assert_eq!(
+        opened.skipped_pages().collect::<Vec<_>>(),
+        [Path::new("pages/alpha.md")]
+    );
+    assert!(opened.page_blocks("alpha").unwrap().into_value().is_none());
+    assert!(opened.page_blocks("beta").unwrap().into_value().is_some());
+
+    let beta = graph.graph_root().join("pages/beta.md");
+    let modified = fs::metadata(&beta).unwrap().modified().unwrap();
+    fs::write(&beta, [0xff; b"- healthy\n".len()]).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(beta)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(modified))
+        .unwrap();
+    drop(opened);
+    let mut reopened = Graph::open(
+        OpenOptions::new(graph.graph_root(), graph.index_path()).with_skip_unreadable_pages(true),
+    )
+    .expect("open the cached graph");
+    assert_eq!(
+        reopened.skipped_pages().collect::<Vec<_>>(),
+        [Path::new("pages/alpha.md"), Path::new("pages/beta.md")]
+    );
+    assert!(reopened.page_blocks("beta").unwrap().into_value().is_none());
+}
+
+#[test]
 fn a_scan_counts_its_files_from_zero_to_the_discovered_total() {
     // The projection has to last long enough for another thread to observe it, so this graph is large
     // enough that the scan is measurable work rather than an instant: a cold projection costs about

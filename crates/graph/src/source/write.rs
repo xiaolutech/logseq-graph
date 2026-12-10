@@ -49,6 +49,14 @@ pub(crate) fn write_text(path: &Path, text: &str) -> Result<(), SourceError> {
     write_text_with_sync(path, text, sync_directory)
 }
 
+pub(super) fn write_text_checked(
+    path: &Path,
+    text: &str,
+    fingerprint: u64,
+) -> Result<(), SourceError> {
+    write_text_inner(path, text, Some(fingerprint), sync_directory)
+}
+
 /// [`write_text`] with the directory-sync step supplied by the caller.
 ///
 /// The engine's tests use this to fail only the step after the rename; production always passes
@@ -57,6 +65,15 @@ pub(crate) fn write_text(path: &Path, text: &str) -> Result<(), SourceError> {
 fn write_text_with_sync(
     path: &Path,
     text: &str,
+    sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
+) -> Result<(), SourceError> {
+    write_text_inner(path, text, None, sync)
+}
+
+fn write_text_inner(
+    path: &Path,
+    text: &str,
+    fingerprint: Option<u64>,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
 ) -> Result<(), SourceError> {
     let Some(parent) = path.parent() else {
@@ -70,7 +87,7 @@ fn write_text_with_sync(
     };
 
     let temp_path = temp_path(parent);
-    let outcome = commit(&temp_path, path, text, sync);
+    let outcome = commit(&temp_path, path, text, fingerprint, sync);
     if outcome.is_err() {
         // Every step that can fail does so with the temporary file still on disk. After the rename
         // succeeds the temporary name no longer exists, so this removal never erases a committed
@@ -330,6 +347,7 @@ fn commit(
     temp_path: &Path,
     target: &Path,
     text: &str,
+    fingerprint: Option<u64>,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
 ) -> Result<(), SourceError> {
     let mut file = fs::OpenOptions::new()
@@ -354,6 +372,16 @@ fn commit(
 
     preserve_mode(target, temp_path)?;
 
+    // This checks after preparing the replacement, but rename is not a filesystem compare-and-swap.
+    if let Some(expected) = fingerprint {
+        if !file::read_text_if_exists(target)?
+            .is_some_and(|text| file::content_fingerprint(&text) == expected)
+        {
+            return Err(SourceError::ChangedDuringWrite {
+                path: target.to_owned(),
+            });
+        }
+    }
     if let Err(source) = fs::rename(temp_path, target) {
         return Err(SourceError::Io {
             path: target.to_owned(),

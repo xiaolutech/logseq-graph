@@ -1,12 +1,13 @@
 //! Shadow preparation and catch-up run unlocked; publication requires a zero-delta verification.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
 use crate::document::PageDocument;
 use crate::index::{FileBaseline, PreparedPage, ScanPage, Shadow};
-use crate::source::{ChangeCheck, GraphSource, PageFile, WriteLock};
+use crate::source::{ChangeCheck, FileMetadata, GraphSource, PageFile, WriteLock};
 
 use super::{baseline_for, EngineError, Graph, ScanMode};
 
@@ -31,8 +32,20 @@ struct ShadowDelta {
 #[derive(Debug)]
 struct PreparedFile {
     file: PageFile,
-    baseline: FileBaseline,
+    baseline: Option<FileBaseline>,
     projection: Option<PreparedPage>,
+}
+
+impl PreparedFile {
+    fn take_page(&mut self) -> Option<ScanPage> {
+        Some(ScanPage {
+            path: self.file.relative_path().to_owned(),
+            name: self.file.name().to_owned(),
+            date: self.file.journal_date(),
+            baseline: self.baseline?,
+            projection: self.projection.take(),
+        })
+    }
 }
 
 #[derive(Debug)]
@@ -136,16 +149,25 @@ impl Graph {
         full: bool,
     ) -> Result<PreparedFile, EngineError> {
         let stored = self.index.file_baseline(file.relative_path())?;
-        if let Some(baseline) = stored
-            .filter(|b| !full && mode == ScanMode::TrustStat && b.metadata() == file.metadata())
-        {
+        if let Some(baseline) = stored.filter(|b| {
+            !self.skip_unreadable_pages
+                && !full
+                && mode == ScanMode::TrustStat
+                && b.metadata() == file.metadata()
+        }) {
             return Ok(PreparedFile {
                 file,
-                baseline,
+                baseline: Some(baseline),
                 projection: None,
             });
         }
-        let text = file.read_text()?;
+        let Some(text) = self.read_page_for_projection(&file)? else {
+            return Ok(PreparedFile {
+                file,
+                baseline: None,
+                projection: None,
+            });
+        };
         let baseline = baseline_for(file.metadata(), &text);
         let projection =
             if full || stored.is_none_or(|b| b.content_hash() != baseline.content_hash()) {
@@ -158,7 +180,7 @@ impl Graph {
             };
         Ok(PreparedFile {
             file,
-            baseline,
+            baseline: Some(baseline),
             projection,
         })
     }
@@ -187,6 +209,7 @@ impl Graph {
         let present: HashSet<_> = prepared
             .files
             .iter()
+            .filter(|p| p.baseline.is_some())
             .map(|p| p.file.relative_path().to_owned())
             .collect();
         let removed: Vec<_> = shadow
@@ -198,13 +221,7 @@ impl Graph {
         let pages: Vec<_> = prepared
             .files
             .iter_mut()
-            .map(|p| ScanPage {
-                path: p.file.relative_path().to_owned(),
-                name: p.file.name().to_owned(),
-                date: p.file.journal_date(),
-                baseline: p.baseline,
-                projection: p.projection.take(),
-            })
+            .filter_map(PreparedFile::take_page)
             .collect();
         #[cfg(test)]
         if let Some((ready, resume)) = self.test_shadow_build.take() {
@@ -231,11 +248,17 @@ impl Graph {
         let mut observed: HashMap<_, _> = prepared
             .files
             .iter()
-            .map(|p| (p.file.relative_path().to_owned(), p.baseline))
+            .map(|p| (p.file.relative_path().to_owned(), p.file.metadata()))
+            .collect();
+        let mut skipped: BTreeSet<_> = prepared
+            .files
+            .iter()
+            .filter(|p| p.baseline.is_none())
+            .map(|p| p.file.relative_path().to_owned())
             .collect();
         let mut observed_entries: Vec<_> = observed
             .iter()
-            .map(|(path, baseline)| (path.clone(), baseline.metadata()))
+            .map(|(path, metadata)| (path.clone(), *metadata))
             .collect();
         let mut touched = HashSet::new();
         while *remaining > 0 {
@@ -252,31 +275,32 @@ impl Graph {
             #[cfg(test)]
             self.pause_shadow_catchup(*remaining, CatchupStage::Applying);
             let mut updates = Vec::with_capacity(delta.changed.len());
-            for file in delta.changed {
-                let file =
-                    self.prepare_scan_file(&prepared.source, file, ScanMode::ReadEveryFile, true)?;
-                updates.push(ScanPage {
-                    path: file.file.relative_path().to_owned(),
-                    name: file.file.name().to_owned(),
-                    date: file.file.journal_date(),
-                    baseline: file.baseline,
-                    projection: file.projection,
-                });
+            let mut removed = delta.removed;
+            for path in &removed {
+                observed.remove(path);
+                skipped.remove(path);
             }
-            if !delta.removed.is_empty() || !updates.is_empty() {
+            for file in delta.changed {
+                let mut file =
+                    self.prepare_scan_file(&prepared.source, file, ScanMode::ReadEveryFile, true)?;
+                let path = file.file.relative_path().to_owned();
+                observed.insert(path.clone(), file.file.metadata());
+                if let Some(page) = file.take_page() {
+                    skipped.remove(&path);
+                    touched.insert(path);
+                    updates.push(page);
+                } else {
+                    skipped.insert(path.clone());
+                    removed.push(path);
+                }
+            }
+            if !removed.is_empty() || !updates.is_empty() {
                 shadow
                     .database()?
-                    .commit_scan("", false, &delta.removed, &updates)?;
-                for path in delta.removed {
-                    observed.remove(&path);
-                }
-                for update in updates {
-                    touched.insert(update.path.clone());
-                    observed.insert(update.path, update.baseline);
-                }
+                    .commit_scan("", false, &removed, &updates)?;
                 observed_entries = observed
                     .iter()
-                    .map(|(path, baseline)| (path.clone(), baseline.metadata()))
+                    .map(|(path, metadata)| (path.clone(), *metadata))
                     .collect();
             }
             for path in &touched {
@@ -325,6 +349,7 @@ impl Graph {
             self.index = shadow.publish_prepared()?;
             *super::pool::lock(&self.fact_pages) = Default::default();
             self.source = prepared.source;
+            self.skipped_pages = skipped;
             state.scan_finished(started, None, Some(&self.source));
             return Ok(true);
         }
@@ -348,7 +373,7 @@ impl Graph {
 
     fn has_shadow_delta(
         source: &GraphSource,
-        observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed: &HashMap<PathBuf, FileMetadata>,
         observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
     ) -> Result<bool, EngineError> {
         Ok(matches!(
@@ -359,20 +384,20 @@ impl Graph {
 
     fn has_shadow_delta_with_budget(
         source: &GraphSource,
-        observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed: &HashMap<PathBuf, FileMetadata>,
         observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
         deadline: Option<Instant>,
     ) -> Result<ChangeCheck, EngineError> {
         Ok(source.has_changes_with_budget(
             observed_entries,
-            |relative| observed.get(relative).map(FileBaseline::metadata),
+            |relative| observed.get(relative).copied(),
             deadline,
         )?)
     }
 
     fn shadow_delta(
         source: &GraphSource,
-        observed: &HashMap<std::path::PathBuf, FileBaseline>,
+        observed: &HashMap<PathBuf, FileMetadata>,
         observed_entries: &[(std::path::PathBuf, crate::source::FileMetadata)],
     ) -> Result<ShadowDelta, EngineError> {
         if !Self::has_shadow_delta(source, observed, observed_entries)? {
@@ -393,7 +418,7 @@ impl Graph {
             .filter(|file| {
                 observed
                     .get(file.relative_path())
-                    .is_none_or(|b| b.metadata() != file.metadata())
+                    .is_none_or(|metadata| *metadata != file.metadata())
             })
             .collect();
         Ok(ShadowDelta { changed, removed })
@@ -430,6 +455,7 @@ impl Graph {
             }
         }
         let mut updates = Vec::new();
+        let mut skipped = BTreeSet::new();
         for mut file in prepared.files {
             let Some(fresh) = prepared.source.page_at(file.file.relative_path())? else {
                 removed.push(file.file.relative_path().to_owned());
@@ -438,15 +464,24 @@ impl Graph {
             if fresh.metadata() != file.file.metadata() {
                 file = self.prepare_scan_file(&prepared.source, fresh, mode, changed)?;
             }
+            let Some(baseline) = file.baseline else {
+                let path = file.file.relative_path().to_owned();
+                skipped.insert(path.clone());
+                removed.push(path);
+                continue;
+            };
             let stored = self.index.file_baseline(file.file.relative_path())?;
             if !changed
                 && mode == ScanMode::TrustStat
-                && stored.is_some_and(|b| b.metadata() == file.file.metadata())
+                && stored.is_some_and(|b| {
+                    b.metadata() == file.file.metadata()
+                        && (!self.skip_unreadable_pages
+                            || b.content_hash() == baseline.content_hash())
+                })
             {
                 continue;
             }
-            if !changed && stored.is_some_and(|b| b.content_hash() == file.baseline.content_hash())
-            {
+            if !changed && stored.is_some_and(|b| b.content_hash() == baseline.content_hash()) {
                 file.projection = None;
             } else if file.projection.is_none() {
                 return Ok(false);
@@ -455,13 +490,14 @@ impl Graph {
                 path: file.file.relative_path().to_owned(),
                 name: file.file.name().to_owned(),
                 date: file.file.journal_date(),
-                baseline: file.baseline,
+                baseline,
                 projection: file.projection,
             });
         }
         self.index
             .commit_scan(prepared.source.signature(), changed, &removed, &updates)?;
         self.source = prepared.source;
+        self.skipped_pages = skipped;
         Ok(true)
     }
 }

@@ -32,9 +32,31 @@ pub(super) enum Projection {
     BaselineRefreshed,
     /// The page rows were replaced, which advanced the revision once.
     Replaced,
+    /// The file could not be read and any previous projection was removed.
+    Skipped { removed: bool },
 }
 
 impl Graph {
+    /// Graph-relative paths omitted from this handle's last scan and subsequent path refreshes.
+    pub fn skipped_pages(&self) -> impl Iterator<Item = &Path> {
+        self.skipped_pages.iter().map(std::path::PathBuf::as_path)
+    }
+
+    pub(super) fn read_page_for_projection(
+        &self,
+        file: &PageFile,
+    ) -> Result<Option<String>, EngineError> {
+        match file.read_text() {
+            Ok(text) => Ok(Some(text)),
+            Err(source::SourceError::Io { .. } | source::SourceError::NotUtf8 { .. })
+                if self.skip_unreadable_pages =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     /// Scan every graph file now, trusting a matching size and modification time.
     ///
     /// Unlike a read under [`crate::engine::Freshness::CheckNow`], this performs no query. A polling loop uses it to
@@ -97,7 +119,8 @@ impl Graph {
         // was read. That order is what makes the baseline safe: see [`baseline_for`].
         let observed = file.metadata();
         let baseline = self.index.file_baseline(file.relative_path())?;
-        if mode == ScanMode::TrustStat
+        if !self.skip_unreadable_pages
+            && mode == ScanMode::TrustStat
             && baseline.is_some_and(|stored| stored.metadata() == observed)
         {
             // Same size and modification time as the observation that produced the stored rows.
@@ -108,11 +131,21 @@ impl Graph {
             return Ok(Projection::Unchanged);
         }
 
-        let text = file.read_text()?;
+        let Some(text) = self.read_page_for_projection(file)? else {
+            let name = self.index.page_name_for_path(file.relative_path())?;
+            let removed = name.is_some();
+            self.remove_file_rows(name.as_deref(), file.relative_path())?;
+            self.skipped_pages.insert(file.relative_path().to_owned());
+            return Ok(Projection::Skipped { removed });
+        };
+        self.skipped_pages.remove(file.relative_path());
         let recorded = baseline_for(observed, &text);
 
         if let Some(baseline) = baseline {
             if baseline.content_hash() == recorded.content_hash() {
+                if baseline.metadata() == observed {
+                    return Ok(Projection::Unchanged);
+                }
                 // The file was touched but its text is unchanged, so no derived fact changed.
                 // Refreshing the baseline alone keeps the revision meaningful. The page row keeps
                 // the kind the file's path already decided, so there is nothing else to compare:

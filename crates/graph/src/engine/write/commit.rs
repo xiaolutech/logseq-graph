@@ -63,7 +63,13 @@ impl Graph {
         outcome: EditOutcome,
     ) -> Result<(GraphMetadata, String), WriteError> {
         let EditOutcome { source, lineage } = outcome;
-        self.source.write_text(file.path(), &source)?;
+        #[cfg(test)]
+        if self.test_fault == Some(TestFault::ExternalEditBeforeReplace) {
+            self.test_fault = None;
+            std::fs::write(file.path(), "- external writer\n").expect("external edit");
+        }
+        self.source
+            .write_text_checked(file.path(), &source, base_fingerprint)?;
 
         #[cfg(test)]
         if self.test_fault == Some(TestFault::ReReadAfterWrite) {
@@ -290,6 +296,25 @@ mod tests {
     use super::super::TestFault;
     use super::*;
     use crate::engine::write::WriteState;
+
+    #[test]
+    fn a_nonlocking_writer_between_read_and_replacement_keeps_its_bytes() {
+        let fixture = Fixture::new("external-write");
+        let page = "pages/alpha.md";
+        fixture.write(page, "- original\n");
+        let mut graph = fixture.open(Some(TestFault::ExternalEditBeforeReplace));
+
+        let error = graph
+            .append_block("alpha", "local edit")
+            .expect_err("refuse the stale replacement");
+        assert!(
+            matches!(&error, WriteError::Source(crate::source::SourceError::ChangedDuringWrite { path })
+                if path == &fixture.graph_root.join(page)),
+            "{error:?}"
+        );
+        assert_eq!(error.write_state(), WriteState::Unwritten);
+        assert_eq!(fixture.read(page), "- external writer\n");
+    }
 
     #[test]
     fn a_re_read_failure_keeps_the_new_bytes_and_the_old_projection() {

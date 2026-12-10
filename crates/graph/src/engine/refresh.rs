@@ -6,7 +6,7 @@ use std::sync::Arc;
 /// What one [`Graph::refresh_paths`] call did, path by path.
 ///
 /// The counts partition the paths the call was given: `projected + removed + unchanged + absent`
-/// equals [`RefreshReport::paths`]. `baseline_refreshed` is a subset of `projected`, not a fourth
+/// plus `skipped` equals [`RefreshReport::paths`]. `baseline_refreshed` is a subset of `projected`, not a separate
 /// outcome: a file whose bytes did not change still counts as projected, because the call did read
 /// and re-baseline it.
 ///
@@ -20,6 +20,7 @@ pub struct RefreshReport {
     removed: usize,
     unchanged: usize,
     absent: usize,
+    skipped: usize,
 }
 
 impl RefreshReport {
@@ -51,6 +52,11 @@ impl RefreshReport {
     /// Paths that never backed a page and hold no file now, so nothing was done for them.
     pub fn absent(&self) -> usize {
         self.absent
+    }
+
+    /// Unreadable files that already had no projected page rows to remove.
+    pub fn skipped(&self) -> usize {
+        self.skipped
     }
 }
 
@@ -134,8 +140,11 @@ impl Graph {
                         report.baseline_refreshed += 1;
                     }
                     Projection::Replaced => report.projected += 1,
+                    Projection::Skipped { removed: true } => report.removed += 1,
+                    Projection::Skipped { removed: false } => report.skipped += 1,
                 },
                 None => {
+                    self.skipped_pages.remove(path);
                     let name = self.index.page_name_for_path(path)?;
                     if name.is_none() && self.index.file_baseline(path)?.is_none() {
                         // Nothing was ever projected from this path and nothing is there now.

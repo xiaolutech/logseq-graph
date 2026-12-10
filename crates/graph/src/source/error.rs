@@ -76,6 +76,11 @@ pub enum SourceError {
         /// Path that already holds a file.
         path: PathBuf,
     },
+    /// The file no longer holds the bytes the edit was based on.
+    ChangedDuringWrite {
+        /// File left untouched by the attempted replacement.
+        path: PathBuf,
+    },
     /// Two discovered files share a comparison name.
     ///
     /// The key is `PageFile::comparison_name`, the displayed page name lowercased. For a page that
@@ -134,6 +139,11 @@ impl std::fmt::Display for SourceError {
             Self::AlreadyExists { path } => write!(
                 formatter,
                 "{} already exists, and a create never replaces a file",
+                path.display()
+            ),
+            Self::ChangedDuringWrite { path } => write!(
+                formatter,
+                "{} changed while it was being edited; nothing was written",
                 path.display()
             ),
             Self::DuplicateName {

@@ -108,6 +108,8 @@ pub struct Graph {
     freshness: Freshness,
     /// Freshness observation and exclusion, optionally shared with another handle of this graph.
     scan_state: SharedScanState,
+    skip_unreadable_pages: bool,
+    skipped_pages: std::collections::BTreeSet<std::path::PathBuf>,
     /// Directory the cross-process write lock is taken in, from [`source::lock::lock_directory`].
     ///
     /// The lock serialises writers of one graph, so its location follows the graph, not the index:
