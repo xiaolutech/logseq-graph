@@ -90,11 +90,11 @@ pub enum SourceError {
         /// Failure to make the new names durable, if directory sync failed.
         sync_error: Option<Box<SourceError>>,
     },
-    /// The old page moved to a backup, but the replacement could not be installed.
+    /// A replacement or its rollback could not finish; a displaced entry is retained.
     ReplacementInterrupted {
         /// Intended path of the replacement.
         path: PathBuf,
-        /// Path retaining the displaced page for recovery.
+        /// Path retaining the displaced entry for recovery.
         recovery: PathBuf,
         /// Underlying replacement error.
         source: io::Error,

@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-10 | working tree | Refuse to replace a directory displaced during a checked write | **Not measured.** Linux/macOS checked writes record the candidate inode before exchange; an unexpected directory or special entry triggers a second exchange when the candidate is still live. |
 | 2026-12-10 | working tree | Restore the original name after a partial Windows replacement | **Not measured.** Only the partial-failure path attempts a no-clobber hard link from the backup. Successful replacements are unchanged. |
 | 2026-12-10 | working tree | Retain the page displaced by a checked Windows replacement | **Not measured.** Windows uses a replacement with a backup, then reads and fingerprints the backup before deleting a verified base. The old rename remains available where the backup operation is unsupported. |
 | 2026-12-10 | working tree | Retain the page displaced by a checked replacement | **Not measured.** Supported Linux/macOS filesystems exchange the files, then read and fingerprint the displaced page before deleting the verified base. Unverified pages are retained for recovery. Unsupported platforms and filesystems still use the pre-checked rename. |

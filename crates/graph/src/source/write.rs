@@ -14,6 +14,8 @@
 
 use std::fs;
 use std::io::{self, Write};
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -107,7 +109,13 @@ fn write_text_inner(
     drop(file);
     let outcome =
         outcome.and_then(|()| commit(&temp_path, path, fingerprint, sync, before_replace));
-    if outcome.is_err() && !matches!(outcome, Err(SourceError::ReplacementConflict { .. })) {
+    if outcome.is_err()
+        && !matches!(
+            outcome,
+            Err(SourceError::ReplacementConflict { .. }
+                | SourceError::ReplacementInterrupted { .. })
+        )
+    {
         drop(fs::remove_file(&temp_path));
     }
     outcome
@@ -387,12 +395,25 @@ fn commit(
 
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     if let Some(expected) = fingerprint {
+        let candidate = fs::symlink_metadata(temp_path).map_err(|source| SourceError::Io {
+            path: temp_path.to_owned(),
+            source,
+        })?;
         if exchange(temp_path, target)? {
+            let metadata = fs::symlink_metadata(temp_path);
+            if let Ok(metadata) = &metadata {
+                if !metadata.is_file() && !metadata.is_symlink() {
+                    return Err(restore_displaced_entry(
+                        temp_path, target, &candidate, metadata,
+                    ));
+                }
+            }
             return finish_checked_replacement(
                 temp_path,
                 target,
                 expected,
                 original_link.as_deref(),
+                &metadata,
                 sync,
             );
         }
@@ -410,7 +431,10 @@ fn commit(
             }
         })? {
             Outcome::Replaced => {
-                return finish_checked_replacement(&recovery, target, expected, None, sync);
+                let metadata = fs::symlink_metadata(&recovery);
+                return finish_checked_replacement(
+                    &recovery, target, expected, None, &metadata, sync,
+                );
             }
             Outcome::Unsupported => {}
             Outcome::BackupOnly(source) => {
@@ -471,15 +495,60 @@ fn exchange(temp_path: &Path, target: &Path) -> Result<bool, SourceError> {
     }
 }
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn restore_displaced_entry(
+    recovery: &Path,
+    target: &Path,
+    candidate: &fs::Metadata,
+    displaced: &fs::Metadata,
+) -> SourceError {
+    let interrupted = |source| SourceError::ReplacementInterrupted {
+        path: target.to_owned(),
+        recovery: recovery.to_owned(),
+        source,
+    };
+    let still_candidate = |path: &Path| {
+        fs::symlink_metadata(path).is_ok_and(|metadata| {
+            metadata.dev() == candidate.dev() && metadata.ino() == candidate.ino()
+        })
+    };
+    let changed = || io::Error::other("the page changed again during replacement");
+    if !still_candidate(target) {
+        return interrupted(changed());
+    }
+    match exchange(recovery, target) {
+        Ok(true) if still_candidate(recovery) => {
+            if displaced.is_dir() {
+                SourceError::Io {
+                    path: target.to_owned(),
+                    source: rustix::io::Errno::ISDIR.into(),
+                }
+            } else {
+                SourceError::ChangedDuringWrite {
+                    path: target.to_owned(),
+                }
+            }
+        }
+        Ok(true) => interrupted(changed()),
+        Ok(false) => interrupted(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "restoring the displaced entry requires an exchange",
+        )),
+        Err(SourceError::Io { source, .. }) => interrupted(source),
+        Err(error) => interrupted(io::Error::other(error)),
+    }
+}
+
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 fn finish_checked_replacement(
     recovery: &Path,
     target: &Path,
     expected: u64,
     original_link: Option<&Path>,
+    metadata: &io::Result<fs::Metadata>,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
 ) -> Result<(), SourceError> {
-    let matches_base = fs::symlink_metadata(recovery).is_ok_and(|metadata| {
+    let matches_base = metadata.as_ref().is_ok_and(|metadata| {
         if metadata.is_file() {
             file::read_text(recovery).is_ok_and(|text| file::content_fingerprint(&text) == expected)
         } else if metadata.is_symlink() {
@@ -678,6 +747,37 @@ mod tests {
         );
         fs::remove_dir_all(&root).expect("remove test graph");
     }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn checked_replacement_restores_a_directory_displaced_after_the_final_check() {
+        let root = graph_root("checked-exchange-directory");
+        fs::create_dir_all(&root).unwrap();
+        let target = root.join("Page.md");
+        fs::write(&target, "- base\n").unwrap();
+
+        let error = write_text_inner(
+            &target,
+            "- local\n",
+            Some(file::content_fingerprint("- base\n")),
+            sync_directory,
+            || {
+                fs::remove_file(&target)?;
+                fs::create_dir(&target)?;
+                fs::write(target.join("kept.txt"), b"external")
+            },
+        )
+        .expect_err("refuse to replace a directory");
+        assert!(matches!(
+            error,
+            SourceError::Io { path, source }
+                if path == target && source.kind() == io::ErrorKind::IsADirectory
+        ));
+        assert_eq!(fs::read(target.join("kept.txt")).unwrap(), b"external");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     use super::*;
 
     /// A graph root that exists for the duration of one test.
