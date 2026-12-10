@@ -307,9 +307,10 @@ mod tests {
         let error = graph
             .append_block("alpha", "local edit")
             .expect_err("refuse the stale replacement");
+        let expected_path = fixture.graph_root.canonicalize().unwrap().join(page);
         assert!(
             matches!(&error, WriteError::Source(crate::source::SourceError::ChangedDuringWrite { path })
-                if path == &fixture.graph_root.join(page)),
+                if path == &expected_path),
             "{error:?}"
         );
         assert_eq!(error.write_state(), WriteState::Unwritten);
