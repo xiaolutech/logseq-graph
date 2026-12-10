@@ -28,6 +28,8 @@ pub enum Outcome {
 ///
 /// The caller must choose a fresh backup path. Some Win32 failures leave the old file at
 /// `backup` and the replacement at `candidate`; callers must not retry those as a plain rename.
+/// In contrast, `ERROR_UNABLE_TO_MOVE_REPLACEMENT` leaves both original names in place when
+/// a backup path is supplied.
 #[allow(unsafe_code)]
 pub fn replace_with_backup(target: &Path, candidate: &Path, backup: &Path) -> io::Result<Outcome> {
     fn wide(path: &Path) -> io::Result<Vec<u16>> {

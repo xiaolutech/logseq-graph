@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-10 | working tree | Restore the original name after a partial Windows replacement | **Not measured.** Only the partial-failure path attempts a no-clobber hard link from the backup. Successful replacements are unchanged. |
 | 2026-12-10 | working tree | Retain the page displaced by a checked Windows replacement | **Not measured.** Windows uses a replacement with a backup, then reads and fingerprints the backup before deleting a verified base. The old rename remains available where the backup operation is unsupported. |
 | 2026-12-10 | working tree | Retain the page displaced by a checked replacement | **Not measured.** Supported Linux/macOS filesystems exchange the files, then read and fingerprint the displaced page before deleting the verified base. Unverified pages are retained for recovery. Unsupported platforms and filesystems still use the pre-checked rename. |
 | 2026-12-10 | working tree | Opt-in unreadable-page isolation and checked single-page replacement | **Not measured.** Opt-in scans read files before trusting cached projections, because permissions can change without size or modification time changing. Skipped files have no persisted baseline. Single-page edits read and fingerprint the target once more after preparing the replacement. |

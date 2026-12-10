@@ -414,11 +414,7 @@ fn commit(
             }
             Outcome::Unsupported => {}
             Outcome::BackupOnly(source) => {
-                return Err(SourceError::ReplacementInterrupted {
-                    path: target.to_owned(),
-                    recovery,
-                    source,
-                });
+                return Err(restore_interrupted_replacement(target, &recovery, source));
             }
         }
     }
@@ -428,6 +424,32 @@ fn commit(
         source,
     })?;
     sync_replacement(target, sync)
+}
+
+#[cfg(any(windows, test))]
+fn restore_interrupted_replacement(
+    target: &Path,
+    recovery: &Path,
+    source: io::Error,
+) -> SourceError {
+    // Creating the link cannot overwrite a file another writer has already installed.
+    match fs::hard_link(recovery, target) {
+        Ok(()) => {
+            drop(fs::remove_file(recovery));
+            SourceError::Io {
+                path: target.to_owned(),
+                source,
+            }
+        }
+        Err(restore_error) => SourceError::ReplacementInterrupted {
+            path: target.to_owned(),
+            recovery: recovery.to_owned(),
+            source: io::Error::new(
+                source.kind(),
+                format!("{source}; restoring the page without overwriting failed: {restore_error}"),
+            ),
+        },
+    }
 }
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -573,6 +595,41 @@ fn temp_path(parent: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn interrupted_replacement_restores_only_a_missing_page() {
+        use crate::engine::{WriteError, WriteState};
+
+        let root = graph_root("restore-backup");
+        let pages = root.join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        let target = pages.join("Page.md");
+        let recovery = pages.join(".page.recovery");
+        let interrupted = || io::Error::other("replacement interrupted");
+        fs::write(&recovery, b"- original\r\n").unwrap();
+        let restored = restore_interrupted_replacement(&target, &recovery, interrupted());
+        assert_eq!(
+            WriteError::Source(restored).write_state(),
+            WriteState::Unwritten
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"- original\r\n");
+        assert!(!recovery.exists());
+
+        fs::write(&recovery, b"- backed up\r\n").unwrap();
+        fs::write(&target, b"- external\n").unwrap();
+        let conflict = restore_interrupted_replacement(&target, &recovery, interrupted());
+        assert!(matches!(
+            &conflict,
+            SourceError::ReplacementInterrupted { recovery: path, .. } if path == &recovery
+        ));
+        assert_eq!(
+            WriteError::Source(conflict).write_state(),
+            WriteState::FileChanged
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"- external\n");
+        assert_eq!(fs::read(&recovery).unwrap(), b"- backed up\r\n");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     #[test]
     fn checked_replacement_retains_an_external_atomic_save_after_the_final_check() {
