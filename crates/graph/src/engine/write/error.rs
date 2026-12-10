@@ -253,7 +253,9 @@ impl WriteError {
             | Self::PartialMove { .. }
             | Self::ReReadAfterWrite { .. }
             | Self::IndexAfterWrite { .. } => WriteState::FileChanged,
-            Self::Source(SourceError::Committed { .. }) => WriteState::FileChanged,
+            Self::Source(
+                SourceError::Committed { .. } | SourceError::ReplacementConflict { .. },
+            ) => WriteState::FileChanged,
             Self::RenameRefused { .. }
             | Self::Review(_)
             | Self::IdentityGeneration { .. }

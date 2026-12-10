@@ -81,6 +81,15 @@ pub enum SourceError {
         /// File left untouched by the attempted replacement.
         path: PathBuf,
     },
+    /// A replacement succeeded, but the displaced page could not be verified as the edit's base.
+    ReplacementConflict {
+        /// Page where the replacement was installed.
+        path: PathBuf,
+        /// Path retaining the displaced page for recovery.
+        recovery: PathBuf,
+        /// Failure to make the new names durable, if directory sync failed.
+        sync_error: Option<Box<SourceError>>,
+    },
     /// Two discovered files share a comparison name.
     ///
     /// The key is `PageFile::comparison_name`, the displayed page name lowercased. For a page that
@@ -146,6 +155,22 @@ impl std::fmt::Display for SourceError {
                 "{} changed while it was being edited; nothing was written",
                 path.display()
             ),
+            Self::ReplacementConflict {
+                path,
+                recovery,
+                sync_error,
+            } => {
+                write!(
+                    formatter,
+                    "{} was replaced, but the displaced version did not match the edit's base or could not be verified; it is available at {}",
+                    path.display(),
+                    recovery.display()
+                )?;
+                if let Some(error) = sync_error {
+                    write!(formatter, "; directory sync failed: {error}")?;
+                }
+                Ok(())
+            }
             Self::DuplicateName {
                 name,
                 first,

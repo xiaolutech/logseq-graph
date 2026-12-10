@@ -6,10 +6,8 @@
 //! over the target, then fsync the parent directory.
 //!
 //! A reader therefore sees either the old bytes or the new bytes, never a mixture, and a crash
-//! before the rename leaves the old file intact. When any step fails, the target keeps its previous
-//! bytes and the temporary file is removed. The one failure after the point of no return is the
-//! parent-directory fsync: the new bytes are already visible, only their survival across a crash is
-//! unconfirmed, and that is reported as an error rather than hidden.
+//! before the rename leaves the old file intact. Checked edits can exchange files instead of
+//! overwriting them, retaining the displaced file if it cannot be verified as the edit's base.
 //!
 //! This layer provides no locking, no write intents, and no index update after the write; those are
 //! separate decisions in ADR-0004.
@@ -54,7 +52,7 @@ pub(super) fn write_text_checked(
     text: &str,
     fingerprint: u64,
 ) -> Result<(), SourceError> {
-    write_text_inner(path, text, Some(fingerprint), sync_directory)
+    write_text_inner(path, text, Some(fingerprint), sync_directory, || Ok(()))
 }
 
 /// [`write_text`] with the directory-sync step supplied by the caller.
@@ -67,7 +65,7 @@ fn write_text_with_sync(
     text: &str,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
 ) -> Result<(), SourceError> {
-    write_text_inner(path, text, None, sync)
+    write_text_inner(path, text, None, sync, || Ok(()))
 }
 
 fn write_text_inner(
@@ -75,6 +73,7 @@ fn write_text_inner(
     text: &str,
     fingerprint: Option<u64>,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
+    before_replace: impl FnOnce() -> io::Result<()>,
 ) -> Result<(), SourceError> {
     let Some(parent) = path.parent() else {
         return Err(SourceError::Io {
@@ -86,12 +85,29 @@ fn write_text_inner(
         });
     };
 
-    let temp_path = temp_path(parent);
-    let outcome = commit(&temp_path, path, text, fingerprint, sync);
-    if outcome.is_err() {
-        // Every step that can fail does so with the temporary file still on disk. After the rename
-        // succeeds the temporary name no longer exists, so this removal never erases a committed
-        // write.
+    let mut temp_path = temp_path(parent);
+    if fingerprint.is_some() {
+        temp_path.set_extension("recovery");
+    }
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp_path)
+        .map_err(|source| SourceError::Io {
+            path: temp_path.clone(),
+            source,
+        })?;
+    let outcome = file
+        .write_all(text.as_bytes())
+        .and_then(|()| file.sync_all())
+        .map_err(|source| SourceError::Io {
+            path: temp_path.clone(),
+            source,
+        });
+    drop(file);
+    let outcome =
+        outcome.and_then(|()| commit(&temp_path, path, fingerprint, sync, before_replace));
+    if outcome.is_err() && !matches!(outcome, Err(SourceError::ReplacementConflict { .. })) {
         drop(fs::remove_file(&temp_path));
     }
     outcome
@@ -342,37 +358,19 @@ pub(crate) fn remove_text(path: &Path) -> Result<(), SourceError> {
     })
 }
 
-/// Write, sync, and rename, leaving cleanup to the caller on failure.
+/// Install a prepared replacement, leaving cleanup to the caller on failure.
 fn commit(
     temp_path: &Path,
     target: &Path,
-    text: &str,
     fingerprint: Option<u64>,
     sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
+    before_replace: impl FnOnce() -> io::Result<()>,
 ) -> Result<(), SourceError> {
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(temp_path)
-        .map_err(|source| SourceError::Io {
-            path: temp_path.to_owned(),
-            source,
-        })?;
-
-    let result = (|| -> io::Result<()> {
-        file.write_all(text.as_bytes())?;
-        file.sync_all()
-    })();
-    if let Err(source) = result {
-        return Err(SourceError::Io {
-            path: temp_path.to_owned(),
-            source,
-        });
-    }
-
     preserve_mode(target, temp_path)?;
 
-    // This checks after preparing the replacement, but rename is not a filesystem compare-and-swap.
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let original_link = fingerprint.and_then(|_| fs::read_link(target).ok());
+
     if let Some(expected) = fingerprint {
         if !file::read_text_if_exists(target)?
             .is_some_and(|text| file::content_fingerprint(&text) == expected)
@@ -382,13 +380,81 @@ fn commit(
             });
         }
     }
-    if let Err(source) = fs::rename(temp_path, target) {
-        return Err(SourceError::Io {
-            path: target.to_owned(),
-            source,
-        });
+    before_replace().map_err(|source| SourceError::Io {
+        path: target.to_owned(),
+        source,
+    })?;
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    if let Some(expected) = fingerprint {
+        if exchange(temp_path, target)? {
+            return finish_exchange(temp_path, target, expected, original_link.as_deref(), sync);
+        }
     }
 
+    fs::rename(temp_path, target).map_err(|source| SourceError::Io {
+        path: target.to_owned(),
+        source,
+    })?;
+    sync_replacement(target, sync)
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn exchange(temp_path: &Path, target: &Path) -> Result<bool, SourceError> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    use rustix::io::Errno;
+
+    match renameat_with(CWD, temp_path, CWD, target, RenameFlags::EXCHANGE) {
+        Ok(()) => Ok(true),
+        Err(error)
+            if [Errno::INVAL, Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS].contains(&error) =>
+        {
+            Ok(false)
+        }
+        Err(error) => Err(SourceError::Io {
+            path: target.to_owned(),
+            source: error.into(),
+        }),
+    }
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn finish_exchange(
+    recovery: &Path,
+    target: &Path,
+    expected: u64,
+    original_link: Option<&Path>,
+    sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
+) -> Result<(), SourceError> {
+    let matches_base = fs::symlink_metadata(recovery).is_ok_and(|metadata| {
+        if metadata.is_file() {
+            file::read_text(recovery).is_ok_and(|text| file::content_fingerprint(&text) == expected)
+        } else if metadata.is_symlink() {
+            // The link's destination was not replaced and still holds its own bytes.
+            fs::read_link(recovery).is_ok_and(|link| Some(link.as_path()) == original_link)
+        } else {
+            false
+        }
+    });
+    if !matches_base {
+        return Err(SourceError::ReplacementConflict {
+            path: target.to_owned(),
+            recovery: recovery.to_owned(),
+            sync_error: sync(target.parent()).err().map(Box::new),
+        });
+    }
+    fs::remove_file(recovery).map_err(|source| SourceError::Committed {
+        path: target.to_owned(),
+        step: recovery.to_owned(),
+        source,
+    })?;
+    sync_replacement(target, sync)
+}
+
+fn sync_replacement(
+    target: &Path,
+    sync: impl FnOnce(Option<&Path>) -> Result<(), SourceError>,
+) -> Result<(), SourceError> {
     sync(target.parent()).map_err(|error| match error {
         SourceError::Io { path, source } => SourceError::Committed {
             path: target.to_owned(),
@@ -476,6 +542,54 @@ fn temp_path(parent: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[test]
+    fn checked_replacement_retains_an_external_atomic_save_after_the_final_check() {
+        use crate::engine::{WriteError, WriteState};
+
+        let root = graph_root("checked-exchange");
+        let pages = root.join("pages");
+        fs::create_dir_all(&pages).expect("create pages");
+        let target = pages.join("Page.md");
+        let external = pages.join("external-save");
+        fs::write(&target, b"- original\n").expect("write page");
+        fs::write(&external, b"- external\r\n").expect("prepare external replacement");
+        write_text_checked(
+            &target,
+            "- current\n",
+            file::content_fingerprint("- original\n"),
+        )
+        .expect("replace an unchanged page");
+        assert_eq!(fs::read_dir(&pages).unwrap().count(), 2);
+
+        let error = write_text_inner(
+            &target,
+            "- local\n",
+            Some(file::content_fingerprint("- current\n")),
+            sync_directory,
+            || fs::rename(&external, &target),
+        )
+        .expect_err("report the displaced external save");
+        let SourceError::ReplacementConflict {
+            path,
+            recovery,
+            sync_error: None,
+        } = &error
+        else {
+            panic!("expected a recoverable replacement conflict, got {error:?}");
+        };
+        assert_eq!(path, &target);
+        assert_eq!(recovery.parent(), Some(pages.as_path()));
+        assert_eq!(recovery.extension(), Some(std::ffi::OsStr::new("recovery")));
+        assert!(error.to_string().contains(&recovery.display().to_string()));
+        assert_eq!(fs::read(recovery).unwrap(), b"- external\r\n");
+        assert_eq!(fs::read(&target).unwrap(), b"- local\n");
+        assert_eq!(
+            WriteError::Source(error).write_state(),
+            WriteState::FileChanged
+        );
+        fs::remove_dir_all(&root).expect("remove test graph");
+    }
     use super::*;
 
     /// A graph root that exists for the duration of one test.
