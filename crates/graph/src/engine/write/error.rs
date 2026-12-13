@@ -468,7 +468,7 @@ pub(super) fn is_unique_violation(error: &IndexError) -> bool {
         error,
         IndexError::Sqlite(rusqlite::Error::SqliteFailure(failure, _))
             if failure.code == rusqlite::ErrorCode::ConstraintViolation
-                && failure.extended_code == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                && failure.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
     )
 }
 
@@ -480,10 +480,7 @@ mod tests {
     /// The failure SQLite reports for one constraint, as a write would receive it.
     fn constraint_failure(extended_code: i32) -> IndexError {
         IndexError::Sqlite(rusqlite::Error::SqliteFailure(
-            ffi::Error {
-                code: rusqlite::ErrorCode::ConstraintViolation,
-                extended_code,
-            },
+            ffi::Error::new(extended_code),
             None,
         ))
     }
@@ -501,13 +498,7 @@ mod tests {
             ffi::SQLITE_CONSTRAINT_CHECK
         )));
         assert!(!is_unique_violation(&IndexError::Sqlite(
-            rusqlite::Error::SqliteFailure(
-                ffi::Error {
-                    code: rusqlite::ErrorCode::DatabaseBusy,
-                    extended_code: 0,
-                },
-                None,
-            )
+            rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_BUSY), None,)
         )));
     }
 }

@@ -2,8 +2,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rusqlite::functions::{Context as SqlContext, FunctionFlags};
-use rusqlite::types::{ToSqlOutput, Value as SqlValue, ValueRef};
+use rusqlite::functions::{Context as SqlContext, FunctionFlags, SqlFnArg};
+use rusqlite::types::{Assign, ToSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension};
 
 use super::{schema, storage, Index, IndexError, MoveAnchorKind, MoveIntent};
@@ -256,20 +256,36 @@ fn register_search_key(conn: &Connection) -> Result<(), IndexError> {
         "search_key",
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-        |ctx: &mut SqlContext<'_>| -> rusqlite::Result<ToSqlOutput<'static>> {
+        |ctx: &mut SqlContext<'_>| -> rusqlite::Result<SearchKey> {
             let raw = ctx.get_raw(0);
             if raw == ValueRef::Null {
-                return Ok(ToSqlOutput::Owned(SqlValue::Null));
+                return Ok(SearchKey::Argument(ctx.get_arg(0)));
             }
             let text = raw.as_str()?;
             if text.chars().all(|c| search_key_char(c) == c) {
                 // Unchanged under the fold: hand back the argument itself.
-                return Ok(ToSqlOutput::Arg(0));
+                return Ok(SearchKey::Argument(ctx.get_arg(0)));
             }
-            Ok(ToSqlOutput::Owned(SqlValue::Text(search_key(text))))
+            Ok(SearchKey::Folded(search_key(text)))
         },
     )?;
     Ok(())
+}
+
+/// What `search_key` returns: its own argument when folding would not change it, so the common
+/// case copies nothing, or the folded text.
+enum SearchKey {
+    Argument(SqlFnArg),
+    Folded(String),
+}
+
+impl ToSql for SearchKey {
+    fn to_sql(&self, assign: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Self::Argument(argument) => argument.to_sql(assign),
+            Self::Folded(text) => text.to_sql(assign),
+        }
+    }
 }
 
 /// Mark this database file as this project's index, or refuse a file that belongs to another one.

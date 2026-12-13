@@ -22,7 +22,7 @@
 # UEFI targets), and every `MIT/Apache-2.0` crate. `vcpkg` still ships that pre-SPDX slash form;
 # cargo-deny 0.20 splits it into the two licences, so it needs no `[[licenses.clarify]]` block here.
 # notify is CC0-1.0; its Linux inotify backend and inotify-sys are ISC.
-allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "CC0-1.0", "ISC"]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "Zlib", "CC0-1.0", "ISC", "BSL-1.0"]
 # The default. Stated so a de-licensed crate cannot pass on a fuzzy text match.
 confidence-threshold = 0.8
 
