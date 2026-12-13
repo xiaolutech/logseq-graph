@@ -436,9 +436,10 @@ fn commit(
                     &recovery, target, expected, None, &metadata, sync,
                 );
             }
-            Outcome::Unsupported => {}
             Outcome::BackupOnly(source) => {
-                return Err(restore_interrupted_replacement(target, &recovery, source));
+                return Err(restore_interrupted_replacement(
+                    target, &recovery, expected, source,
+                ));
             }
         }
     }
@@ -454,6 +455,7 @@ fn commit(
 fn restore_interrupted_replacement(
     target: &Path,
     recovery: &Path,
+    expected: u64,
     source: io::Error,
 ) -> SourceError {
     // Creating the link cannot overwrite a file another writer has already installed.
@@ -463,6 +465,17 @@ fn restore_interrupted_replacement(
             SourceError::Io {
                 path: target.to_owned(),
                 source,
+            }
+        }
+        Err(restore_error)
+            if restore_error.kind() == io::ErrorKind::AlreadyExists
+                && file::read_text(recovery)
+                    .is_ok_and(|text| file::content_fingerprint(&text) == expected)
+                && fs::remove_file(recovery).is_ok() =>
+        {
+            // Another writer's page is live and the displaced copy was only the edit's base.
+            SourceError::ChangedDuringWrite {
+                path: target.to_owned(),
             }
         }
         Err(restore_error) => SourceError::ReplacementInterrupted {
@@ -674,8 +687,9 @@ mod tests {
         let target = pages.join("Page.md");
         let recovery = pages.join(".page.recovery");
         let interrupted = || io::Error::other("replacement interrupted");
+        let base = file::content_fingerprint("- original\r\n");
         fs::write(&recovery, b"- original\r\n").unwrap();
-        let restored = restore_interrupted_replacement(&target, &recovery, interrupted());
+        let restored = restore_interrupted_replacement(&target, &recovery, base, interrupted());
         assert_eq!(
             WriteError::Source(restored).write_state(),
             WriteState::Unwritten
@@ -685,7 +699,7 @@ mod tests {
 
         fs::write(&recovery, b"- backed up\r\n").unwrap();
         fs::write(&target, b"- external\n").unwrap();
-        let conflict = restore_interrupted_replacement(&target, &recovery, interrupted());
+        let conflict = restore_interrupted_replacement(&target, &recovery, base, interrupted());
         assert!(matches!(
             &conflict,
             SourceError::ReplacementInterrupted { recovery: path, .. } if path == &recovery
@@ -696,6 +710,16 @@ mod tests {
         );
         assert_eq!(fs::read(&target).unwrap(), b"- external\n");
         assert_eq!(fs::read(&recovery).unwrap(), b"- backed up\r\n");
+
+        fs::write(&recovery, b"- original\r\n").unwrap();
+        let changed = restore_interrupted_replacement(&target, &recovery, base, interrupted());
+        assert!(matches!(&changed, SourceError::ChangedDuringWrite { .. }));
+        assert_eq!(
+            WriteError::Source(changed).write_state(),
+            WriteState::Unwritten
+        );
+        assert_eq!(fs::read(&target).unwrap(), b"- external\n");
+        assert!(!recovery.exists());
         fs::remove_dir_all(root).unwrap();
     }
 
