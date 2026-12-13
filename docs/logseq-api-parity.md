@@ -307,7 +307,7 @@ the current page snapshot so the caller can recompute its paths.
 
 All failures retain structured `code`, `message` and `data`. `data.write_state` is `unwritten`
 for a refusal before the file commit and `file_changed` for a partial move, re-read-after-write,
-index-after-write or source durability failure after the file was made visible. The library's
+overwritten-after-write, index-after-write or source durability failure after the file was made visible. The library's
 `WriteError::write_state()` is the only classifier; the adapter only renders it. The actionable
 library facts identify the error class and, where supplied, its page, operation `index` and variant,
 ids, paths or current snapshot. A stale error

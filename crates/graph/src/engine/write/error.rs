@@ -207,6 +207,16 @@ pub enum WriteError {
         /// The file that holds the new text.
         path: PathBuf,
     },
+    /// The file was replaced, but another writer rewrote it before it was re-read.
+    ///
+    /// The index now projects the other writer's text, and this write's answer cannot be read from
+    /// it: the block it addressed may have moved, changed, or gone. The caller re-reads the page.
+    OverwrittenAfterWrite {
+        /// The page whose file was replaced.
+        page: String,
+        /// The file that now holds the other writer's text.
+        path: PathBuf,
+    },
     /// The file was replaced and is on disk, but the index replacement failed.
     ///
     /// This is the one state a write can leave behind, and it is reported rather than repaired. The
@@ -252,6 +262,7 @@ impl WriteError {
             | Self::ReviewPending { .. }
             | Self::PartialMove { .. }
             | Self::ReReadAfterWrite { .. }
+            | Self::OverwrittenAfterWrite { .. }
             | Self::IndexAfterWrite { .. } => WriteState::FileChanged,
             Self::Source(
                 SourceError::Committed { .. }
@@ -364,6 +375,12 @@ impl fmt::Display for WriteError {
                  observed, so the index was not updated; the next scan reconciles it",
                 path.display()
             ),
+            Self::OverwrittenAfterWrite { page, path } => write!(
+                formatter,
+                "the file {} of the page {page:?} was replaced, then rewritten by another writer \
+                 before it was re-read; the index holds that writer's text, so re-read the page",
+                path.display()
+            ),
             Self::IndexAfterWrite { page, path, cause } => write!(
                 formatter,
                 "the file {} of the page {page:?} was replaced but the index replacement failed, \
@@ -397,7 +414,8 @@ impl std::error::Error for WriteError {
             | Self::RangeAcrossPages
             | Self::StaleVersion { .. }
             | Self::PartialMove { .. }
-            | Self::ReReadAfterWrite { .. } => None,
+            | Self::ReReadAfterWrite { .. }
+            | Self::OverwrittenAfterWrite { .. } => None,
             Self::IndexAfterWrite { cause, .. } => Some(cause),
             Self::Operation { cause, .. } => Some(cause),
         }

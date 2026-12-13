@@ -156,7 +156,7 @@ impl Graph {
             source: candidate,
             lineage,
         };
-        let (committed, fresh_text) =
+        let (committed, fresh_text, _) =
             self.commit_page_edit_observed(&file, base_fingerprint, outcome)?;
 
         Ok(Read::new(

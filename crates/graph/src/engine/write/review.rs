@@ -66,7 +66,7 @@ impl Graph {
             SourceError::Committed { .. } => review_pending(error),
             _ => error.into(),
         })?;
-        let (metadata, observed) = self
+        let (metadata, observed, _) = self
             .commit_page_edit_observed(&file, intent.page_before, edit)
             .map_err(review_pending)?;
         if content_fingerprint(&observed) != intent.page_after {

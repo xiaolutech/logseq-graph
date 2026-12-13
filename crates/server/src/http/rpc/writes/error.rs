@@ -26,6 +26,7 @@ pub(crate) fn error_code(error: &WriteError) -> i32 {
         | WriteError::RenamePending { .. }
         | WriteError::ReviewPending { .. }
         | WriteError::ReReadAfterWrite { .. }
+        | WriteError::OverwrittenAfterWrite { .. }
         | WriteError::IndexAfterWrite { .. } => -32603,
     }
 }
@@ -106,6 +107,7 @@ pub(crate) fn error_data(error: &WriteError) -> Value {
         WriteError::StaleVersion { .. } => "stale-version",
         WriteError::Operation { .. } => "operation",
         WriteError::ReReadAfterWrite { .. } => "re-read-after-write",
+        WriteError::OverwrittenAfterWrite { .. } => "overwritten-after-write",
         WriteError::IndexAfterWrite { .. } => "index-after-write",
     };
     let mut data = Map::new();
@@ -183,7 +185,8 @@ pub(crate) fn error_data(error: &WriteError) -> Value {
             }
             Value::Object(detail)
         }
-        WriteError::ReReadAfterWrite { page, path } => {
+        WriteError::ReReadAfterWrite { page, path }
+        | WriteError::OverwrittenAfterWrite { page, path } => {
             json!({"page": page, "path": path.display().to_string()})
         }
         WriteError::IndexAfterWrite { page, path, cause } => json!({

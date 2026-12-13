@@ -566,7 +566,7 @@ paths. The result contains the committed snapshot, `applied` count and ordinary 
 
 Errors remain structured (the official Fastify body plus this surface's `code` and `data`). In
 particular, a refusal before the file commit is distinct
-from `IndexAfterWrite`, `ReReadAfterWrite`, `PartialMove` and a source `Committed` durability
+from `IndexAfterWrite`, `ReReadAfterWrite`, `OverwrittenAfterWrite`, `PartialMove` and a source `Committed` durability
 failure, which are reported as `file_changed` because source bytes may already have landed: the
 adapter neither rolls bytes back nor reports such a failure as success. Cross-page
 moves accept either identity at both ends; the intent records durable ids or child-index paths

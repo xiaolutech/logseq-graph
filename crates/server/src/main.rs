@@ -863,6 +863,10 @@ mod tests {
                 page: "alpha".to_owned(),
                 path: path(),
             },
+            WriteError::OverwrittenAfterWrite {
+                page: "alpha".to_owned(),
+                path: path(),
+            },
             WriteError::IndexAfterWrite {
                 page: "alpha".to_owned(),
                 path: path(),

@@ -273,6 +273,8 @@ impl Graph {
     /// resolution below for why not by the selector's id. The lookup cannot miss: the edit ran
     /// against bytes that pass the fingerprint gate, and a property line added, replaced, or removed
     /// around a block does not move it, so the row the replacement commits still holds that position.
+    /// Another writer that rewrites the page before the re-read is reported as
+    /// [`WriteError::OverwrittenAfterWrite`] instead of an answer.
     pub(super) fn write_block_property(
         &mut self,
         selector: &BlockSelector,

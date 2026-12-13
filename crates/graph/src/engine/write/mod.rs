@@ -77,6 +77,9 @@ pub use moves::MoveTarget;
 pub(crate) enum TestFault {
     /// Replace the page without taking the graph lock, after the edit reads it.
     ExternalEditBeforeReplace,
+    /// Rewrite the page without taking the graph lock, after the replacement and before its
+    /// re-read.
+    ExternalEditAfterReplace,
     /// Fail the re-observation that follows the replacement.
     ReReadAfterWrite,
     /// Fail the index replacement with a real trigger, not a synthesized error value.

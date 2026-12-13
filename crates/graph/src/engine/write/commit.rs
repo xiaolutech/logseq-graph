@@ -42,12 +42,21 @@ impl Graph {
         outcome: EditOutcome,
     ) -> Result<GraphMetadata, WriteError> {
         let base_fingerprint = content_fingerprint(original);
-        let (committed, _text) = self.commit_page_edit_observed(file, base_fingerprint, outcome)?;
+        let (committed, _text, as_written) =
+            self.commit_page_edit_observed(file, base_fingerprint, outcome)?;
+        // The callers answer by a position in the bytes they wrote; in another writer's bytes that
+        // position names some other block, or none.
+        if !as_written {
+            return Err(WriteError::OverwrittenAfterWrite {
+                page: file.name().to_owned(),
+                path: file.path().to_owned(),
+            });
+        }
         Ok(committed)
     }
 
     /// Steps 5 to 7 of the single-page pipeline, also answering the text the file holds after the
-    /// replacement.
+    /// replacement and whether that text is still the one this write put there.
     ///
     /// [`Self::commit_page_edit`] is this pipeline without the text, for the writes that answer
     /// through the index alone. [`Self::commit_page`] needs the re-read bytes themselves, because it
@@ -61,7 +70,7 @@ impl Graph {
         file: &PageFile,
         base_fingerprint: u64,
         outcome: EditOutcome,
-    ) -> Result<(GraphMetadata, String), WriteError> {
+    ) -> Result<(GraphMetadata, String, bool), WriteError> {
         let EditOutcome { source, lineage } = outcome;
         #[cfg(test)]
         if self.test_fault == Some(TestFault::ExternalEditBeforeReplace) {
@@ -71,6 +80,11 @@ impl Graph {
         self.source
             .write_text_checked(file.path(), &source, base_fingerprint)?;
 
+        #[cfg(test)]
+        if self.test_fault == Some(TestFault::ExternalEditAfterReplace) {
+            self.test_fault = None;
+            std::fs::write(file.path(), "- prepended\n- one\n- two\n").expect("external edit");
+        }
         #[cfg(test)]
         if self.test_fault == Some(TestFault::ReReadAfterWrite) {
             self.test_fault = None;
@@ -101,7 +115,8 @@ impl Graph {
         // and the re-read must describe its candidate. An unindexed external edit breaks the first;
         // another writer between replacement and re-read breaks the second. Either leaves only the
         // conservative two-reading alignment as valid identity evidence.
-        let lineage = if fresh_text == source {
+        let as_written = fresh_text == source;
+        let lineage = if as_written {
             let indexed_base =
                 self.index
                     .file_baseline(fresh.relative_path())
@@ -169,7 +184,7 @@ impl Graph {
             path: fresh.path().to_owned(),
             cause,
         })?;
-        Ok((committed, fresh_text))
+        Ok((committed, fresh_text, as_written))
     }
 
     /// Make the next replacement fail inside SQLite itself, for the index-after-write test.
@@ -315,6 +330,48 @@ mod tests {
         );
         assert_eq!(error.write_state(), WriteState::Unwritten);
         assert_eq!(fixture.read(page), "- external writer\n");
+    }
+
+    #[test]
+    fn a_page_rewritten_before_the_re_read_answers_no_block() {
+        let fixture = Fixture::new("rewritten-after-replace");
+        let page = "pages/alpha.md";
+        fixture.write(page, "- one\n- two\n");
+        let mut graph = fixture.open(Some(TestFault::ExternalEditAfterReplace));
+        let two = graph
+            .page_blocks("alpha")
+            .expect("read before")
+            .into_value()
+            .expect("page")
+            .into_iter()
+            .find(|block| block.text() == "two")
+            .expect("block two")
+            .selector()
+            .clone();
+
+        let error = graph
+            .upsert_block_property(&two, "id", "01234567-89ab-cdef-0123-456789abcdef")
+            .expect_err("the answer's block was rewritten by another writer");
+
+        assert!(
+            matches!(&error, WriteError::OverwrittenAfterWrite { page, .. } if page == "alpha"),
+            "{error:?}"
+        );
+        assert_eq!(error.write_state(), WriteState::FileChanged);
+        assert_eq!(fixture.read(page), "- prepended\n- one\n- two\n");
+        let texts: Vec<_> = graph
+            .page_blocks("alpha")
+            .expect("read after")
+            .into_value()
+            .expect("page")
+            .iter()
+            .map(|block| block.text().to_owned())
+            .collect();
+        assert_eq!(
+            texts,
+            ["prepended", "one", "two"],
+            "the index holds the other writer's text"
+        );
     }
 
     #[test]
