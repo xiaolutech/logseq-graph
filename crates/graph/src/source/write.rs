@@ -91,7 +91,7 @@ fn write_text_inner(
     if fingerprint.is_some() {
         temp_path.set_extension("recovery");
     }
-    let mut file = fs::OpenOptions::new()
+    let file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&temp_path)
@@ -99,6 +99,25 @@ fn write_text_inner(
             path: temp_path.clone(),
             source,
         })?;
+    // EFS needs the file closed, and encrypting before the write keeps the text off the disk in
+    // plaintext.
+    #[cfg(windows)]
+    let file = {
+        drop(file);
+        match logseq_graph_windows_replace::encrypt_like(path, &temp_path)
+            .and_then(|()| fs::OpenOptions::new().write(true).open(&temp_path))
+        {
+            Ok(file) => file,
+            Err(source) => {
+                drop(fs::remove_file(&temp_path));
+                return Err(SourceError::Io {
+                    path: temp_path,
+                    source,
+                });
+            }
+        }
+    };
+    let mut file = file;
     let outcome = file
         .write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
@@ -677,6 +696,42 @@ fn temp_path(parent: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    #[test]
+    fn a_checked_write_of_an_encrypted_page_stays_encrypted() {
+        use std::os::windows::fs::MetadataExt as _;
+
+        const FILE_ATTRIBUTE_ENCRYPTED: u32 = 0x4000;
+        let encrypted = |path: &Path| {
+            fs::metadata(path).unwrap().file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0
+        };
+        let root = graph_root("encrypted");
+        fs::create_dir_all(&root).unwrap();
+        let target = root.join("Page.md");
+        fs::write(&target, "- original\n").unwrap();
+        let output = std::process::Command::new("cipher")
+            .args(["/e", "/a"])
+            // `cipher` rejects the verbatim `\\?\` prefix of a canonical path.
+            .arg(target.to_str().unwrap().trim_start_matches(r"\\?\"))
+            .output()
+            .unwrap();
+        assert!(
+            encrypted(&target),
+            "cipher could not encrypt the page: {}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        write_text_checked(
+            &target,
+            "- edited\n",
+            file::content_fingerprint("- original\n"),
+        )
+        .unwrap();
+        assert!(encrypted(&target));
+        assert_eq!(fs::read_to_string(&target).unwrap(), "- edited\n");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn interrupted_replacement_restores_only_a_missing_page() {
         use crate::engine::{WriteError, WriteState};

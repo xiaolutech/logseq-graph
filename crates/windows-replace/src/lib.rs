@@ -37,10 +37,26 @@ pub enum Outcome {
     BackupOnly(io::Error),
 }
 
+/// Encrypt the empty, closed `candidate` with EFS if `page` exists and is encrypted, so the
+/// replacement's content is never written to disk in plaintext.
+pub fn encrypt_like(page: &Path, candidate: &Path) -> io::Result<()> {
+    match fs::metadata(page) {
+        Ok(metadata) if is_encrypted(&metadata) => encrypt(candidate),
+        Ok(_) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
+fn is_encrypted(metadata: &fs::Metadata) -> bool {
+    metadata.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0
+}
+
 /// Replace `target` with `candidate` and keep the displaced file at `backup`, on the same volume.
 ///
-/// The candidate first takes the target's EFS encryption, DACL, attributes, named streams and
-/// creation time, as `ReplaceFileW` would give it. Neither step after that overwrites an existing
+/// The candidate first takes the target's DACL, attributes, named streams and creation time, as
+/// `ReplaceFileW` would give it. An encrypted target needs a candidate already encrypted by
+/// [`encrypt_like`]; a plaintext one is refused. Neither step after that overwrites an existing
 /// name: the target moves to the fresh `backup` path, then the candidate moves to the target only
 /// if nothing has been created there since. `ReplaceFileW` is not used because, when the second
 /// step fails, it moves the backup back over the target, which destroys a file another writer
@@ -87,14 +103,17 @@ const KEPT_ATTRIBUTES: u32 = FILE_ATTRIBUTE_READONLY
     | FILE_ATTRIBUTE_ARCHIVE
     | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
 
-/// Give `to` the encryption, DACL, attributes, named streams and creation time of `from`.
+/// Give `to` the DACL, attributes, named streams and creation time of `from`.
 fn copy_metadata(from: &Path, to: &Path) -> io::Result<()> {
     let metadata = fs::metadata(from)?;
-    // A read-only file refuses encryption and new streams, so its attributes are set last.
-    set_attributes(to, FILE_ATTRIBUTE_NORMAL)?;
-    if metadata.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0 {
-        encrypt(to)?;
+    if is_encrypted(&metadata) && !is_encrypted(&fs::metadata(to)?) {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "the page is encrypted but its replacement was written in plaintext",
+        ));
     }
+    // A read-only file refuses new streams, so its attributes are set last.
+    set_attributes(to, FILE_ATTRIBUTE_NORMAL)?;
     for name in streams(from)? {
         fs::write(with_stream(to, &name), fs::read(with_stream(from, &name))?)?;
     }
