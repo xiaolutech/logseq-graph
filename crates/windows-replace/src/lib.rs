@@ -19,10 +19,10 @@ use windows_sys::Win32::Security::{
     SE_DACL_PROTECTED, UNPROTECTED_DACL_SECURITY_INFORMATION,
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard, MoveFileExW,
-    SetFileAttributesW, FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
-    FILE_WRITE_ATTRIBUTES, WIN32_FIND_STREAM_DATA,
+    EncryptFileW, FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard,
+    MoveFileExW, SetFileAttributesW, FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_ENCRYPTED,
+    FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_NOT_CONTENT_INDEXED,
+    FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM, FILE_WRITE_ATTRIBUTES, WIN32_FIND_STREAM_DATA,
 };
 
 /// Whether the operation installed the replacement and captured the old file.
@@ -39,12 +39,12 @@ pub enum Outcome {
 
 /// Replace `target` with `candidate` and keep the displaced file at `backup`, on the same volume.
 ///
-/// The candidate first takes the target's DACL, attributes, named streams and creation time, as
-/// `ReplaceFileW` would give it. Neither step after that overwrites an existing name: the target
-/// moves to the fresh `backup` path, then the candidate moves to the target only if nothing has
-/// been created there since. `ReplaceFileW` is not used because, when the second step fails, it
-/// moves the backup back over the target, which destroys a file another writer created in between
-/// (`ERROR_UNABLE_TO_MOVE_REPLACEMENT`).
+/// The candidate first takes the target's EFS encryption, DACL, attributes, named streams and
+/// creation time, as `ReplaceFileW` would give it. Neither step after that overwrites an existing
+/// name: the target moves to the fresh `backup` path, then the candidate moves to the target only
+/// if nothing has been created there since. `ReplaceFileW` is not used because, when the second
+/// step fails, it moves the backup back over the target, which destroys a file another writer
+/// created in between (`ERROR_UNABLE_TO_MOVE_REPLACEMENT`).
 ///
 /// An error leaves every name as it was.
 pub fn replace_with_backup(target: &Path, candidate: &Path, backup: &Path) -> io::Result<Outcome> {
@@ -87,11 +87,14 @@ const KEPT_ATTRIBUTES: u32 = FILE_ATTRIBUTE_READONLY
     | FILE_ATTRIBUTE_ARCHIVE
     | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
 
-/// Give `to` the DACL, attributes, named streams and creation time of `from`.
+/// Give `to` the encryption, DACL, attributes, named streams and creation time of `from`.
 fn copy_metadata(from: &Path, to: &Path) -> io::Result<()> {
     let metadata = fs::metadata(from)?;
-    // A read-only file refuses new streams, so its attributes are set last.
+    // A read-only file refuses encryption and new streams, so its attributes are set last.
     set_attributes(to, FILE_ATTRIBUTE_NORMAL)?;
+    if metadata.file_attributes() & FILE_ATTRIBUTE_ENCRYPTED != 0 {
+        encrypt(to)?;
+    }
     for name in streams(from)? {
         fs::write(with_stream(to, &name), fs::read(with_stream(from, &name))?)?;
     }
@@ -218,6 +221,18 @@ fn copy_dacl(from: &Path, to: &Path) -> io::Result<()> {
     // SAFETY: `descriptor` was allocated by `GetNamedSecurityInfoW` and is freed once.
     unsafe { LocalFree(descriptor) };
     result
+}
+
+/// Encrypt `path` with EFS; it must not be open.
+#[allow(unsafe_code)]
+fn encrypt(path: &Path) -> io::Result<()> {
+    let path = wide(path)?;
+    // SAFETY: `path` is a live, NUL-terminated UTF-16 buffer.
+    if unsafe { EncryptFileW(path.as_ptr()) } != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
 }
 
 #[allow(unsafe_code)]
