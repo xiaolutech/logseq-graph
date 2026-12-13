@@ -2,11 +2,28 @@
 
 #![cfg(windows)]
 
+use std::ffi::OsString;
+use std::fs::{self, FileTimes};
 use std::io;
-use std::os::windows::ffi::OsStrExt;
-use std::path::Path;
+use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::fs::{FileTimesExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::ptr::null_mut;
 
-use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+use windows_sys::Win32::Foundation::{LocalFree, ERROR_HANDLE_EOF, INVALID_HANDLE_VALUE};
+use windows_sys::Win32::Security::Authorization::{
+    GetNamedSecurityInfoW, SetNamedSecurityInfoW, SE_FILE_OBJECT,
+};
+use windows_sys::Win32::Security::{
+    GetSecurityDescriptorControl, DACL_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION,
+    SE_DACL_PROTECTED, UNPROTECTED_DACL_SECURITY_INFORMATION,
+};
+use windows_sys::Win32::Storage::FileSystem::{
+    FindClose, FindFirstStreamW, FindNextStreamW, FindStreamInfoStandard, MoveFileExW,
+    SetFileAttributesW, FILE_ATTRIBUTE_ARCHIVE, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_NORMAL,
+    FILE_ATTRIBUTE_NOT_CONTENT_INDEXED, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
+    FILE_WRITE_ATTRIBUTES, WIN32_FIND_STREAM_DATA,
+};
 
 /// Whether the operation installed the replacement and captured the old file.
 #[derive(Debug)]
@@ -22,10 +39,12 @@ pub enum Outcome {
 
 /// Replace `target` with `candidate` and keep the displaced file at `backup`, on the same volume.
 ///
-/// Neither step overwrites an existing name: the target moves to the fresh `backup` path, then the
-/// candidate moves to the target only if nothing has been created there since. `ReplaceFileW` is
-/// not used because, when the second step fails, it moves the backup back over the target, which
-/// destroys a file another writer created in between (`ERROR_UNABLE_TO_MOVE_REPLACEMENT`).
+/// The candidate first takes the target's DACL, attributes, named streams and creation time, as
+/// `ReplaceFileW` would give it. Neither step after that overwrites an existing name: the target
+/// moves to the fresh `backup` path, then the candidate moves to the target only if nothing has
+/// been created there since. `ReplaceFileW` is not used because, when the second step fails, it
+/// moves the backup back over the target, which destroys a file another writer created in between
+/// (`ERROR_UNABLE_TO_MOVE_REPLACEMENT`).
 ///
 /// An error leaves every name as it was.
 pub fn replace_with_backup(target: &Path, candidate: &Path, backup: &Path) -> io::Result<Outcome> {
@@ -38,6 +57,7 @@ fn replace_with_backup_then(
     backup: &Path,
     after_backup: impl FnOnce(),
 ) -> io::Result<Outcome> {
+    copy_metadata(target, candidate)?;
     move_new(target, backup)?;
     after_backup();
     Ok(match move_new(candidate, target) {
@@ -49,15 +69,6 @@ fn replace_with_backup_then(
 /// Rename `from` to `to`, failing instead of replacing an existing `to`.
 #[allow(unsafe_code)]
 fn move_new(from: &Path, to: &Path) -> io::Result<()> {
-    fn wide(path: &Path) -> io::Result<Vec<u16>> {
-        let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
-        if wide.contains(&0) {
-            return Err(io::Error::new(io::ErrorKind::InvalidInput, "NUL in path"));
-        }
-        wide.push(0);
-        Ok(wide)
-    }
-
     let from = wide(from)?;
     let to = wide(to)?;
     // SAFETY: Both pointers refer to live, NUL-terminated UTF-16 buffers for the duration of the
@@ -67,6 +78,166 @@ fn move_new(from: &Path, to: &Path) -> io::Result<()> {
     } else {
         Err(io::Error::last_os_error())
     }
+}
+
+/// Attributes `ReplaceFileW` carries from the replaced file to its replacement.
+const KEPT_ATTRIBUTES: u32 = FILE_ATTRIBUTE_READONLY
+    | FILE_ATTRIBUTE_HIDDEN
+    | FILE_ATTRIBUTE_SYSTEM
+    | FILE_ATTRIBUTE_ARCHIVE
+    | FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+
+/// Give `to` the DACL, attributes, named streams and creation time of `from`.
+fn copy_metadata(from: &Path, to: &Path) -> io::Result<()> {
+    let metadata = fs::metadata(from)?;
+    // A read-only file refuses new streams, so its attributes are set last.
+    set_attributes(to, FILE_ATTRIBUTE_NORMAL)?;
+    for name in streams(from)? {
+        fs::write(with_stream(to, &name), fs::read(with_stream(from, &name))?)?;
+    }
+    fs::OpenOptions::new()
+        .access_mode(FILE_WRITE_ATTRIBUTES)
+        .open(to)?
+        .set_times(FileTimes::new().set_created(metadata.created()?))?;
+    copy_dacl(from, to)?;
+    let attributes = metadata.file_attributes() & KEPT_ATTRIBUTES;
+    set_attributes(
+        to,
+        if attributes == 0 {
+            FILE_ATTRIBUTE_NORMAL
+        } else {
+            attributes
+        },
+    )
+}
+
+fn with_stream(path: &Path, name: &OsString) -> PathBuf {
+    let mut path = path.as_os_str().to_owned();
+    path.push(name);
+    path.into()
+}
+
+/// Names (`:name:$DATA`) of the named data streams of `path`.
+#[allow(unsafe_code)]
+fn streams(path: &Path) -> io::Result<Vec<OsString>> {
+    let path = wide(path)?;
+    let mut data = WIN32_FIND_STREAM_DATA::default();
+    // SAFETY: `path` is NUL-terminated and `data` is the struct the standard info level fills.
+    let find = unsafe {
+        FindFirstStreamW(
+            path.as_ptr(),
+            FindStreamInfoStandard,
+            (&raw mut data).cast(),
+            0,
+        )
+    };
+    if find == INVALID_HANDLE_VALUE {
+        let error = io::Error::last_os_error();
+        return if error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32) {
+            Ok(Vec::new())
+        } else {
+            Err(error)
+        };
+    }
+    let mut names = Vec::new();
+    let result = loop {
+        let length = data
+            .cStreamName
+            .iter()
+            .position(|&unit| unit == 0)
+            .unwrap_or(0);
+        let name = &data.cStreamName[..length];
+        if name != "::$DATA".encode_utf16().collect::<Vec<_>>() {
+            names.push(OsString::from_wide(name));
+        }
+        // SAFETY: `find` is the live handle `FindFirstStreamW` returned.
+        if unsafe { FindNextStreamW(find, (&raw mut data).cast()) } == 0 {
+            let error = io::Error::last_os_error();
+            break if error.raw_os_error() == Some(ERROR_HANDLE_EOF as i32) {
+                Ok(names)
+            } else {
+                Err(error)
+            };
+        }
+    };
+    // SAFETY: `find` is live and closed exactly once.
+    unsafe { FindClose(find) };
+    result
+}
+
+/// Copy the DACL of `from`, and whether it inherits from the parent, onto `to`.
+#[allow(unsafe_code)]
+fn copy_dacl(from: &Path, to: &Path) -> io::Result<()> {
+    let from = wide(from)?;
+    let to = wide(to)?;
+    let mut dacl = null_mut();
+    let mut descriptor = null_mut();
+    // SAFETY: `from` is NUL-terminated; the out pointers are valid, and only the DACL is asked for.
+    let error = unsafe {
+        GetNamedSecurityInfoW(
+            from.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            null_mut(),
+            null_mut(),
+            &raw mut dacl,
+            null_mut(),
+            &raw mut descriptor,
+        )
+    };
+    if error != 0 {
+        return Err(io::Error::from_raw_os_error(error as i32));
+    }
+    let mut control = 0;
+    let mut revision = 0;
+    // SAFETY: `descriptor` came from `GetNamedSecurityInfoW` and `dacl` points into it; both stay
+    // valid until the `LocalFree` below.
+    let result = unsafe {
+        if GetSecurityDescriptorControl(descriptor, &raw mut control, &raw mut revision) == 0 {
+            Err(io::Error::last_os_error())
+        } else {
+            let inheritance = if control & SE_DACL_PROTECTED != 0 {
+                PROTECTED_DACL_SECURITY_INFORMATION
+            } else {
+                UNPROTECTED_DACL_SECURITY_INFORMATION
+            };
+            match SetNamedSecurityInfoW(
+                to.as_ptr(),
+                SE_FILE_OBJECT,
+                DACL_SECURITY_INFORMATION | inheritance,
+                null_mut(),
+                null_mut(),
+                dacl,
+                null_mut(),
+            ) {
+                0 => Ok(()),
+                error => Err(io::Error::from_raw_os_error(error as i32)),
+            }
+        }
+    };
+    // SAFETY: `descriptor` was allocated by `GetNamedSecurityInfoW` and is freed once.
+    unsafe { LocalFree(descriptor) };
+    result
+}
+
+#[allow(unsafe_code)]
+fn set_attributes(path: &Path, attributes: u32) -> io::Result<()> {
+    let path = wide(path)?;
+    // SAFETY: `path` is a live, NUL-terminated UTF-16 buffer.
+    if unsafe { SetFileAttributesW(path.as_ptr(), attributes) } != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+fn wide(path: &Path) -> io::Result<Vec<u16>> {
+    let mut wide: Vec<_> = path.as_os_str().encode_wide().collect();
+    if wide.contains(&0) {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "NUL in path"));
+    }
+    wide.push(0);
+    Ok(wide)
 }
 
 #[cfg(test)]
