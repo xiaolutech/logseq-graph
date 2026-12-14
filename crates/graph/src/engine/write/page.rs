@@ -358,18 +358,26 @@ impl Graph {
                 other => Err(WriteError::Engine(other)),
             };
         }
-        if let Some(ScanPage {
-            path,
-            name,
-            date,
-            baseline,
-            projection: Some(page),
-        }) = replacement
+        if let Some((
+            previous,
+            ScanPage {
+                path,
+                name,
+                date,
+                baseline,
+                projection: Some(page),
+            },
+        )) = replacement
         {
             self.index
                 .replace_prepared_page(&path, &name, date, &page, baseline)
                 .map_err(|cause| answer_after_write(file.name(), file.path(), cause))?;
-            self.skipped_pages.remove(&path);
+            if previous != path {
+                self.index
+                    .remove_file_baseline(&previous)
+                    .map_err(|cause| answer_after_write(file.name(), file.path(), cause))?;
+            }
+            self.skipped_pages.remove(&previous);
         }
         let committed = self
             .index

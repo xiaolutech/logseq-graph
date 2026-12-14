@@ -29,6 +29,27 @@ fn deleting_the_owner_promotes_the_remaining_file() {
     assert!(fixture.graph_root().join("pages/title.md").is_file());
 }
 
+#[test]
+fn deleting_the_owner_ranks_renamed_duplicates_by_their_current_paths() {
+    let fixture = TempGraph::new("delete-renamed-duplicate-title");
+    fixture.write("pages/0.md", "title:: Title\n\n- deleted\n");
+    fixture.write("pages/Z.md", "title:: Title\n\n- lower priority\n");
+    fixture.write(
+        "pages/a.md",
+        "title:: Title\n\n- higher priority\n- after rename\n",
+    );
+    let mut graph = fixture.open();
+    fixture.rename("pages/a.md", "pages/swap.md");
+    fixture.rename("pages/swap.md", "pages/A.md");
+
+    graph.delete_page("title").expect("delete the winning file");
+    assert_eq!(support::block_count(&mut graph, "title"), 2);
+    assert_eq!(
+        graph.skipped_pages().collect::<Vec<_>>(),
+        [std::path::Path::new("pages/Z.md")]
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn deletion_refuses_recycle_and_source_parents_outside_the_graph() {

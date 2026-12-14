@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-14 | working tree | Use current filenames to choose a duplicate title replacement | **Not measured.** Page deletion lists the graph only if it has known unprojected files. It sorts the actual paths and reads only known duplicate candidates, including those with a new case spelling. |
 | 2026-12-14 | working tree | Keep concurrent page creation on the bounded rescan path | **Not measured.** If a live indexed path was missing during preparation but still resolves, repeat discovery once to distinguish a newly created file from the old spelling of a case-only rename. Ordinary bounded scans do not repeat discovery. |
 | 2026-12-14 | working tree | Preserve block selectors across page title swaps | **Not measured.** Before vacating an old title, a batch saves reusable selectors for any removed path it will reproject, using the same alignment as ordinary edits. |
 | 2026-12-14 | working tree | Keep unrelated edits incremental when duplicate titles exist | **Not measured.** When there are skipped duplicates, look up the old titles of removed or reprojected paths before deciding whether to rebuild. A same-title edit no longer rebuilds the index. |

@@ -60,13 +60,34 @@ impl Graph {
     pub(super) fn duplicate_replacement(
         &self,
         title: &str,
-    ) -> Result<Option<ScanPage>, EngineError> {
+    ) -> Result<Option<(PathBuf, ScanPage)>, EngineError> {
+        let paths: HashSet<_> = self.index.unprojected_files()?.into_iter().collect();
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let mut files = self.source.discover_files()?;
+        let actual: HashSet<_> = files.iter().map(PageFile::relative_path).collect();
+        let renamed: HashMap<_, _> = paths
+            .iter()
+            .filter(|path| !actual.contains(path.as_path()))
+            .map(|path| (path.to_string_lossy().to_lowercase(), path))
+            .collect();
+        files.sort_unstable_by(|a, b| scan_path_order(a.relative_path(), b.relative_path()));
         let target = page_name_key(title);
-        let mut paths = self.index.unprojected_files()?;
-        paths.sort_unstable_by(|a, b| scan_path_order(a, b));
-        for path in paths {
-            let Some(file) = self.source.page_at(&path)? else {
-                continue;
+        for file in files {
+            let path = file.relative_path();
+            let previous = match paths.get(path) {
+                Some(previous) => previous,
+                None => {
+                    let Some(&previous) = renamed.get(&path.to_string_lossy().to_lowercase())
+                    else {
+                        continue;
+                    };
+                    if self.index.page_name_for_path(path)?.is_some() {
+                        continue;
+                    }
+                    previous
+                }
             };
             let mut file =
                 self.prepare_scan_file(&self.source, file, ScanMode::ReadEveryFile, true)?;
@@ -75,7 +96,7 @@ impl Graph {
                 .as_ref()
                 .is_some_and(|page| page_name_key(page.name(file.file.name())) == target)
             {
-                return Ok(file.take_page());
+                return Ok(file.take_page().map(|page| (previous.clone(), page)));
             }
         }
         Ok(None)
