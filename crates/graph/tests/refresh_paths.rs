@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 use logseq_graph::engine::{EngineError, Freshness, Graph};
+use logseq_graph::index::Index;
 
 mod support;
 
@@ -54,6 +55,134 @@ fn page_revision(graph: &mut Graph, page: &str) -> u64 {
         .present()
         .expect("the page is projected")
         .revision()
+}
+
+fn page_path(graph: &mut Graph, page: &str) -> PathBuf {
+    let index = graph
+        .index_storage_path()
+        .expect("index path")
+        .expect("file index");
+    Index::open_at(index)
+        .expect("open index")
+        .page_file(page)
+        .expect("find page file")
+        .expect("file-backed page")
+}
+
+#[test]
+fn case_only_rename_transfers_ownership_on_watcher_refresh_and_rescan() {
+    for watcher in [true, false] {
+        let fixture = TempGraph::new("refresh-case-only-rename");
+        fixture.write("pages/lowercase.md", "- a\n");
+        let mut graph = fixture.open();
+        fixture.rename("pages/lowercase.md", "pages/swap.md");
+        fixture.rename("pages/swap.md", "pages/LowerCase.md");
+
+        if watcher {
+            graph
+                .refresh_paths(&[path("pages/LowerCase.md"), path("pages/lowercase.md")])
+                .expect("refresh rename, even when the new path arrives first");
+        } else {
+            graph.rescan().expect("rescan the case-only rename");
+        }
+        assert_eq!(
+            page_path(&mut graph, "lowercase"),
+            path("pages/LowerCase.md")
+        );
+        assert_eq!(block_count_without_scan(&mut graph, "lowercase"), 1);
+    }
+}
+
+#[test]
+fn duplicate_page_titles_keep_logseqs_first_file_and_promote_the_other_on_removal() {
+    let fixture = TempGraph::new("refresh-duplicate-title");
+    fixture.write("pages/z.md", "- one\n- two\n");
+    let mut graph = fixture.open();
+    fixture.write("pages/a.md", "title:: Z\n\n- winner\n");
+    graph
+        .refresh_paths(&[path("pages/a.md")])
+        .expect("refresh the duplicate title");
+    assert_eq!(page_path(&mut graph, "z"), path("pages/a.md"));
+    assert_eq!(block_count_without_scan(&mut graph, "z"), 1);
+
+    graph
+        .reads(Freshness::VerifyContent)
+        .pages()
+        .expect("rebuild with both files");
+    assert_eq!(page_path(&mut graph, "z"), path("pages/a.md"));
+
+    fixture.remove("pages/a.md");
+    graph
+        .refresh_paths(&[path("pages/a.md")])
+        .expect("refresh after the winning file was deleted");
+    assert_eq!(page_path(&mut graph, "z"), path("pages/z.md"));
+    assert_eq!(block_count_without_scan(&mut graph, "z"), 2);
+}
+
+#[test]
+fn encoded_names_and_journal_titles_collide_without_breaking_projection() {
+    let fixture = TempGraph::new("refresh-filename-collisions");
+    fixture.write("pages/a___b.md", "- other\n- blocks\n");
+    fixture.write("pages/a%2Fb.md", "- winner\n");
+    fixture.write("pages/Aug 13th, 2026.md", "- regular page\n");
+    fixture.write("journals/2026_08_13.md", "- journal\n");
+    let mut graph = fixture.open();
+    assert_eq!(page_path(&mut graph, "a/b"), path("pages/a%2Fb.md"));
+    assert_eq!(
+        page_path(&mut graph, "Aug 13th, 2026"),
+        path("journals/2026_08_13.md")
+    );
+}
+
+#[test]
+fn pages_can_exchange_titles_in_one_rescan() {
+    let fixture = TempGraph::new("refresh-title-swap");
+    fixture.write("pages/a.md", "title:: One\n\n- one\n");
+    fixture.write("pages/b.md", "title:: Two\n\n- two\n");
+    let mut graph = fixture.open();
+    fixture.write("pages/a.md", "title:: Two\n\n- one changed\n");
+    fixture.write("pages/b.md", "title:: One\n\n- two changed\n");
+    graph.rescan().expect("rescan both title changes");
+    assert_eq!(page_path(&mut graph, "One"), path("pages/b.md"));
+    assert_eq!(page_path(&mut graph, "Two"), path("pages/a.md"));
+}
+
+#[test]
+fn a_case_only_title_edit_and_a_reference_only_page_do_not_need_reconciliation() {
+    let fixture = TempGraph::new("refresh-title-case-and-reference");
+    fixture.write("pages/a.md", "title:: lowercase\n\n- [[ref only]]\n");
+    let mut graph = fixture.open();
+    let revision = revision_without_scan(&mut graph);
+    fixture.write(
+        "pages/a.md",
+        "title:: LowerCase\n\n- changed [[ref only]]\n",
+    );
+    fixture.write("pages/ref only.md", "- materialized\n");
+    let report = graph
+        .refresh_paths(&[path("pages/a.md"), path("pages/ref only.md")])
+        .expect("refresh independent page rows");
+    assert_eq!(report.projected(), 2);
+    assert_eq!(revision_without_scan(&mut graph), revision + 2);
+    assert_eq!(page_path(&mut graph, "lowercase"), path("pages/a.md"));
+    assert_eq!(page_path(&mut graph, "ref only"), path("pages/ref only.md"));
+}
+
+#[test]
+fn distinct_case_variants_keep_the_first_file_on_case_sensitive_filesystems() {
+    let fixture = TempGraph::new("refresh-distinct-case");
+    fixture.write("pages/example.md", "- lowercase\n");
+    if fixture.graph_root().join("pages/Example.md").exists() {
+        return;
+    }
+
+    let mut graph = fixture.open();
+    fixture.write("pages/Example.md", "- uppercase\n");
+    graph.rescan().expect("rescan distinct case variants");
+    assert_eq!(page_path(&mut graph, "example"), path("pages/Example.md"));
+    assert_eq!(
+        graph.skipped_pages().collect::<Vec<_>>(),
+        [path("pages/example.md")]
+    );
 }
 
 #[test]

@@ -482,20 +482,19 @@ fn a_configuration_change_that_breaks_discovery_keeps_the_old_rows() {
         2
     );
 
-    // Rendering the title from the year alone makes both journals the same page, which discovery
-    // rejects. The configuration is therefore changed and the graph unreadable at the same time.
-    graph.write_config("{:journal/page-title-format \"yyyy\"}");
+    // A filename format that cannot parse a full date is rejected before replacing the index.
+    graph.write_config("{:journal/file-name-format \"yy_MM_dd\"}");
 
     let failure = opened
         .reads(Freshness::CheckNow)
         .page_tree("Aug 13th, 2026")
-        .expect_err("discovery must fail when two journals share a title");
+        .expect_err("discovery must fail with an unsupported journal file name format");
     assert!(
         matches!(
             failure,
-            EngineError::Source(SourceError::DuplicateName { .. })
+            EngineError::Source(SourceError::UnsupportedConfig { .. })
         ),
-        "expected a duplicate-name failure, got {failure:?}"
+        "expected an unsupported configuration failure, got {failure:?}"
     );
 
     // Nothing was deleted on the way to that failure: the rows of the previous configuration are

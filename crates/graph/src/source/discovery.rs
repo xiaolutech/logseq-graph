@@ -420,10 +420,18 @@ where
 /// directory contributes no files, because a graph may have no journals or no pages. Two files that
 /// share a comparison name are an error rather than two entries.
 pub(crate) fn discover(root: &Path, config: &GraphConfig) -> Result<Vec<PageFile>, SourceError> {
+    let files = discover_files(root, config)?;
+    reject_duplicate_names(&files)?;
+    Ok(files)
+}
+
+pub(super) fn discover_files(
+    root: &Path,
+    config: &GraphConfig,
+) -> Result<Vec<PageFile>, SourceError> {
     let mut files = Vec::new();
     discover_directory(root, PAGES_DIR, PageKind::Page, config, &mut files)?;
     discover_directory(root, JOURNALS_DIR, PageKind::Journal, config, &mut files)?;
-    reject_duplicate_names(&files)?;
     Ok(files)
 }
 

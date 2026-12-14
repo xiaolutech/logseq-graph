@@ -1,10 +1,11 @@
 //! Batch scan commits, retaining one revision advance per replaced or removed page.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use rusqlite::TransactionBehavior;
 
-use crate::domain::JournalDate;
+use crate::domain::{page_name_key, JournalDate};
 
 use super::projection::{write_prepared_page, PageWrite, ProjectedPage};
 use super::{advance_revision, baseline, FileBaseline, Index, IndexError};
@@ -18,7 +19,103 @@ pub(crate) struct ScanPage {
     pub(crate) projection: Option<ProjectedPage>,
 }
 
+impl ScanPage {
+    fn page_name(&self) -> Option<&str> {
+        self.projection.as_ref().map(|page| page.name(&self.name))
+    }
+}
+
 impl Index {
+    pub(crate) fn has_unprojected_files(&self) -> Result<bool, IndexError> {
+        Ok(self.conn.query_row(
+            "SELECT (SELECT count(*) FROM file_baseline) > (SELECT count(*) FROM pages)",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    pub(crate) fn scan_has_name_conflict(
+        &self,
+        removed: &[PathBuf],
+        pages: &[ScanPage],
+    ) -> Result<bool, IndexError> {
+        let removed: HashSet<_> = removed.iter().collect();
+        let mut names = HashSet::new();
+        for page in pages {
+            if let Some(name) = page.page_name() {
+                if !names.insert(page_name_key(name))
+                    || self
+                        .page_file(name)?
+                        .is_some_and(|owner| owner != page.path && !removed.contains(&owner))
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    pub(crate) fn commit_full_scan(
+        &mut self,
+        clear: bool,
+        mut removed: Vec<PathBuf>,
+        pages: &mut [ScanPage],
+    ) -> Result<(), IndexError> {
+        // Logseq parses journals in reverse path order, then contents pages, then other pages
+        // in path order. The first file with an effective title owns it.
+        fn priority(path: &std::path::Path) -> u8 {
+            if path.starts_with("journals") {
+                0
+            } else if path.to_string_lossy().contains("contents.") {
+                1
+            } else {
+                2
+            }
+        }
+
+        pages.sort_unstable_by(|a, b| {
+            let order = priority(&a.path);
+            order.cmp(&priority(&b.path)).then_with(|| {
+                if order == 0 {
+                    b.path.cmp(&a.path)
+                } else {
+                    a.path.cmp(&b.path)
+                }
+            })
+        });
+        let mut names = HashSet::with_capacity(pages.len());
+        for page in pages.iter_mut() {
+            let Some(name) = page.page_name() else {
+                continue;
+            };
+            if !names.insert(page_name_key(name)) {
+                if !clear {
+                    removed.push(page.path.clone());
+                }
+                page.projection = None;
+            } else if !clear {
+                // Vacate old owners before any replacement so swaps and chains cannot collide
+                // with the old title of a file that is also changing in this batch.
+                if let Some(owner) = self.page_file(name)?.filter(|owner| *owner != page.path) {
+                    removed.push(owner);
+                }
+            }
+        }
+        self.commit_scan("", clear, &removed, pages)
+    }
+
+    pub(crate) fn unprojected_files(&self) -> Result<Vec<PathBuf>, IndexError> {
+        if !self.has_unprojected_files()? {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT relative_path FROM file_baseline
+              WHERE NOT EXISTS (SELECT 1 FROM pages WHERE pages.relative_path = file_baseline.relative_path)",
+        )?;
+        let paths = stmt.query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?;
+        Ok(paths.collect::<Result<_, _>>()?)
+    }
+
     pub(crate) fn snapshot_shadow_identities(&self) -> Result<(), IndexError> {
         self.conn.execute_batch("CREATE TEMP TABLE shadow_identity AS SELECT p.relative_path, b.preorder, b.ephemeral_id, f.content_hash FROM blocks b JOIN pages p ON p.id = b.page_id JOIN file_baseline f ON f.relative_path = p.relative_path WHERE b.ephemeral_id IS NOT NULL")?;
         Ok(())

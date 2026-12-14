@@ -1,6 +1,7 @@
 use crate::document::PageDocument;
+use crate::domain::page_name_key;
 use crate::engine::{EngineError, Graph};
-use crate::index::FileBaseline;
+use crate::index::{FileBaseline, PreparedPage};
 use crate::source::{self, FileMetadata, PageFile};
 use std::path::Path;
 use std::time::SystemTime;
@@ -34,10 +35,13 @@ pub(super) enum Projection {
     Replaced,
     /// The file could not be read and any previous projection was removed.
     Skipped { removed: bool },
+    /// Resolve ownership using the complete directory listing and effective page titles.
+    ReconcileTitle,
 }
 
 impl Graph {
-    /// Graph-relative paths omitted from this handle's last scan and subsequent path refreshes.
+    /// Graph-relative paths omitted from this handle's last scan and subsequent path refreshes
+    /// because they were unreadable or shared a title with an earlier file.
     pub fn skipped_pages(&self) -> impl Iterator<Item = &Path> {
         self.skipped_pages.iter().map(std::path::PathBuf::as_path)
     }
@@ -133,12 +137,14 @@ impl Graph {
 
         let Some(text) = self.read_page_for_projection(file)? else {
             let name = self.index.page_name_for_path(file.relative_path())?;
+            if name.is_some() && self.index.has_unprojected_files()? {
+                return Ok(Projection::ReconcileTitle);
+            }
             let removed = name.is_some();
             self.remove_file_rows(name.as_deref(), file.relative_path())?;
             self.skipped_pages.insert(file.relative_path().to_owned());
             return Ok(Projection::Skipped { removed });
         };
-        self.skipped_pages.remove(file.relative_path());
         let recorded = baseline_for(observed, &text);
 
         if let Some(baseline) = baseline {
@@ -156,16 +162,29 @@ impl Graph {
             }
         }
 
-        // Exactly one parse per file: the fingerprint comes from the text, never from the document,
-        // so the projection is the only consumer of the parsed page.
-        let document = PageDocument::parse(&text);
-        self.index.replace_page_with_rules(
+        let page =
+            PreparedPage::project(&PageDocument::parse(&text), self.source.property_rules())?;
+        let name = page.name(file.name());
+        let old_name = self.index.page_name_for_path(file.relative_path())?;
+        if old_name.as_deref() != Some(name) {
+            let key = page_name_key(name);
+            if self
+                .index
+                .page_file(name)?
+                .is_some_and(|owner| owner != file.relative_path())
+                || (old_name.is_some_and(|old| page_name_key(&old) != key)
+                    && self.index.has_unprojected_files()?)
+            {
+                return Ok(Projection::ReconcileTitle);
+            }
+        }
+        self.skipped_pages.remove(file.relative_path());
+        self.index.replace_prepared_page(
             file.relative_path(),
             file.name(),
             file.journal_date(),
-            &document,
+            &page,
             recorded,
-            self.source.property_rules(),
         )?;
         Ok(Projection::Replaced)
     }

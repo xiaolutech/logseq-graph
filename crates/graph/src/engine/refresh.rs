@@ -97,7 +97,9 @@ impl Graph {
     /// matches the files; the next [`crate::engine::Freshness::LastScan`] read then refuses until a scan succeeds.
     ///
     /// Duplicate paths are processed as given: the second occurrence of a path the call already
-    /// refreshed reports `unchanged`, because its baseline now matches.
+    /// refreshed reports `unchanged`, because its baseline now matches. If page title ownership
+    /// must be reconciled, a full scan completes the refresh. The path that triggered that
+    /// reconciliation is counted as projected and any remaining paths as unchanged.
     pub fn refresh_paths(&mut self, paths: &[PathBuf]) -> Result<RefreshReport, EngineError> {
         match self.refresh_paths_inner(paths) {
             Ok(report) => Ok(report),
@@ -142,6 +144,7 @@ impl Graph {
                     Projection::Replaced => report.projected += 1,
                     Projection::Skipped { removed: true } => report.removed += 1,
                     Projection::Skipped { removed: false } => report.skipped += 1,
+                    Projection::ReconcileTitle => break,
                 },
                 None => {
                     self.skipped_pages.remove(path);
@@ -150,11 +153,23 @@ impl Graph {
                         // Nothing was ever projected from this path and nothing is there now.
                         report.absent += 1;
                     } else {
+                        if name.is_some() && self.index.has_unprojected_files()? {
+                            break;
+                        }
                         self.remove_file_rows(name.as_deref(), path)?;
                         report.removed += 1;
                     }
                 }
             }
+        }
+        let handled =
+            report.projected + report.removed + report.unchanged + report.absent + report.skipped;
+        if handled < paths.len() {
+            drop(_operation);
+            drop(_lock);
+            self.scan(ScanMode::ReadEveryFile)?;
+            report.projected += 1;
+            report.unchanged += paths.len() - handled - 1;
         }
         Ok(report)
     }

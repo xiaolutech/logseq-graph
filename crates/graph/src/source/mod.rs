@@ -122,6 +122,10 @@ impl GraphSource {
         discovery::discover(&self.root, &self.config)
     }
 
+    pub(crate) fn discover_files(&self) -> Result<Vec<PageFile>, SourceError> {
+        discovery::discover_files(&self.root, &self.config)
+    }
+
     /// Budgeted form used by publication: `Indeterminate` means a caller holding a lock must retry,
     /// not publish a generation it has not fully verified against the current source files.
     pub(crate) fn has_changes_with_budget<F>(

@@ -68,9 +68,8 @@ impl super::Index {
     /// caller already did: projection never re-parses, so the rows can never describe text the
     /// caller did not read.
     ///
-    /// `name` is stored as written and also as `page_name_key`, which is the page's identity: a
-    /// replacement or removal addressed to another spelling of the same page acts on the same row,
-    /// so the read model can never hold two pages that Logseq considers one.
+    /// Replacement is addressed by file path. `name` is stored as written and also as
+    /// `page_name_key`, which prevents distinct file paths from owning the same page.
     ///
     /// `journal_date` is the calendar day a journal is, and `None` for a regular page. It is the one
     /// input the caller has to bring: the day comes from parsing the journal's file name under the
@@ -217,18 +216,29 @@ impl super::Index {
         baseline: FileBaseline,
         rules: &PropertyRules,
     ) -> Result<GraphMetadata, IndexError> {
+        let page = ProjectedPage::project(document, rules)?;
+        self.replace_prepared_page(relative_path, name, journal_date, &page, baseline)
+    }
+
+    pub(crate) fn replace_prepared_page(
+        &mut self,
+        relative_path: &Path,
+        name: &str,
+        journal_date: Option<JournalDate>,
+        page: &ProjectedPage,
+        baseline: FileBaseline,
+    ) -> Result<GraphMetadata, IndexError> {
         // A write transaction takes the write lock up front instead of upgrading a read snapshot
         // later, which keeps the revision read and the following writes on one snapshot.
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
-        let page = ProjectedPage::project(document, rules)?;
         let write = PageWrite {
             path: relative_path,
             fallback: name,
             date: journal_date,
-            page: &page,
+            page,
             baseline,
             revision: metadata.revision(),
             lineage: None,

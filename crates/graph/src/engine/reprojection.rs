@@ -107,7 +107,7 @@ impl Graph {
     fn prepare_scan(&mut self, mode: ScanMode, force: bool) -> Result<PreparedScan, EngineError> {
         self.refresh_index()?;
         let source = Arc::new(GraphSource::open(self.source.root())?);
-        let files = source.discover()?;
+        let files = source.discover_files()?;
         let stored = self.index.file_baseline_paths()?;
         let present: HashSet<_> = files.iter().map(PageFile::relative_path).collect();
         let mut changes = stored
@@ -218,7 +218,7 @@ impl Graph {
             .into_iter()
             .filter(|p| !present.contains(p))
             .collect();
-        let pages: Vec<_> = prepared
+        let mut pages: Vec<_> = prepared
             .files
             .iter_mut()
             .filter_map(PreparedFile::take_page)
@@ -230,7 +230,7 @@ impl Graph {
         }
         shadow
             .database()?
-            .commit_scan("", changed, &removed, &pages)?;
+            .commit_full_scan(changed, removed, &mut pages)?;
         if changed {
             shadow.database()?.restore_shadow_identities()?;
         }
@@ -256,6 +256,9 @@ impl Graph {
             .filter(|p| p.baseline.is_none())
             .map(|p| p.file.relative_path().to_owned())
             .collect();
+        let unprojected = shadow.database()?.unprojected_files()?;
+        let has_duplicates = !unprojected.is_empty();
+        skipped.extend(unprojected);
         let mut observed_entries: Vec<_> = observed
             .iter()
             .map(|(path, metadata)| (path.clone(), *metadata))
@@ -295,9 +298,11 @@ impl Graph {
                 }
             }
             if !removed.is_empty() || !updates.is_empty() {
-                shadow
-                    .database()?
-                    .commit_scan("", false, &removed, &updates)?;
+                let index = shadow.database()?;
+                if has_duplicates || index.scan_has_name_conflict(&removed, &updates)? {
+                    return Ok(false);
+                }
+                index.commit_scan("", false, &removed, &updates)?;
                 observed_entries = observed
                     .iter()
                     .map(|(path, metadata)| (path.clone(), *metadata))
@@ -406,7 +411,7 @@ impl Graph {
                 removed: Vec::new(),
             });
         }
-        let files = source.discover()?;
+        let files = source.discover_files()?;
         let present: HashSet<_> = files.iter().map(|p| p.relative_path().to_owned()).collect();
         let removed: Vec<_> = observed
             .keys()
@@ -426,7 +431,7 @@ impl Graph {
 
     fn commit_prepared(
         &mut self,
-        mut prepared: PreparedScan,
+        prepared: PreparedScan,
         mode: ScanMode,
     ) -> Result<bool, EngineError> {
         let changed = !self
@@ -443,15 +448,12 @@ impl Graph {
         let mut removed = Vec::new();
         for path in self.index.file_baseline_paths()? {
             if !present.contains(&path) {
-                match prepared.source.page_at(&path)? {
-                    Some(file) => prepared.files.push(self.prepare_scan_file(
-                        &prepared.source,
-                        file,
-                        mode,
-                        changed,
-                    )?),
-                    None => removed.push(path),
+                if prepared.source.page_at(&path)?.is_some() {
+                    // A stat can resolve the old spelling of a case-only rename. Only a
+                    // fresh directory observation can establish which spelling still exists.
+                    return Ok(false);
                 }
+                removed.push(path);
             }
         }
         let mut updates = Vec::new();
@@ -494,6 +496,14 @@ impl Graph {
                 projection: file.projection,
             });
         }
+        let unprojected = self.index.unprojected_files()?;
+        if ((!removed.is_empty() || updates.iter().any(|page| page.projection.is_some()))
+            && !unprojected.is_empty())
+            || self.index.scan_has_name_conflict(&removed, &updates)?
+        {
+            return Ok(false);
+        }
+        skipped.extend(unprojected);
         self.index
             .commit_scan(prepared.source.signature(), changed, &removed, &updates)?;
         self.source = prepared.source;

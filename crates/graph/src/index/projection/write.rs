@@ -260,9 +260,8 @@ pub(crate) fn write_prepared_page(
     // of a block, while `pages` cascades to the page properties. Foreign key enforcement is a
     // tested invariant of `prepare`, which every open goes through.
     //
-    // The row is found by name key, not by spelling: `Ä` and `ä` are one page to Logseq, so
-    // replacing one spelling has to replace the row the other spelling produced instead of
-    // leaving the read model holding both.
+    // The row being replaced belongs to this file, even if its title changed. The unique name
+    // key keeps a different file from inadvertently taking ownership.
     //
     // Before the deletion, and only when the page already had rows, the ephemeral ids that survive a
     // re-projection are read out: a block whose own text is unchanged is the same block, so the id
