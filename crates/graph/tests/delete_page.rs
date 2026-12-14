@@ -17,6 +17,18 @@ mod support;
 
 use support::TempGraph;
 
+#[test]
+fn deleting_the_owner_promotes_the_remaining_file() {
+    let fixture = TempGraph::new("delete-duplicate-title");
+    fixture.write("pages/title.md", "- other\n- file\n");
+    fixture.write("pages/a.md", "title:: Title\n\n- deleted\n");
+    let mut graph = fixture.open();
+    graph.delete_page("title").expect("delete the winning file");
+    graph.rescan().expect("stat-based rescan");
+    assert_eq!(support::block_count(&mut graph, "title"), 2);
+    assert!(fixture.graph_root().join("pages/title.md").is_file());
+}
+
 #[cfg(unix)]
 #[test]
 fn deletion_refuses_recycle_and_source_parents_outside_the_graph() {

@@ -86,7 +86,7 @@ pub(crate) use located::{DurableLookup, LocatedBlock, LocatedEphemeralBlock, Loc
 pub(crate) use projection::{PageUpdate, ProjectedPage as PreparedPage};
 pub use query::BlockReferenceFacts;
 pub(crate) use query_exec::QueryExecError;
-pub(crate) use scan::ScanPage;
+pub(crate) use scan::{scan_path_order, ScanPage};
 pub(crate) use storage::Shadow;
 pub use storage::StorageUsage;
 pub(super) use write::advance_revision;

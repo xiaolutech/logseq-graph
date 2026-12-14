@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use crate::document::PageDocument;
-use crate::index::{FileBaseline, PreparedPage, ScanPage, Shadow};
+use crate::domain::page_name_key;
+use crate::index::{scan_path_order, FileBaseline, PreparedPage, ScanPage, Shadow};
 use crate::source::{ChangeCheck, FileMetadata, GraphSource, PageFile, WriteLock};
 
 use super::{baseline_for, EngineError, Graph, ScanMode};
@@ -56,6 +57,30 @@ struct PreparedScan {
 }
 
 impl Graph {
+    pub(super) fn duplicate_replacement(
+        &self,
+        title: &str,
+    ) -> Result<Option<ScanPage>, EngineError> {
+        let target = page_name_key(title);
+        let mut paths = self.index.unprojected_files()?;
+        paths.sort_unstable_by(|a, b| scan_path_order(a, b));
+        for path in paths {
+            let Some(file) = self.source.page_at(&path)? else {
+                continue;
+            };
+            let mut file =
+                self.prepare_scan_file(&self.source, file, ScanMode::ReadEveryFile, true)?;
+            if file
+                .projection
+                .as_ref()
+                .is_some_and(|page| page_name_key(page.name(file.file.name())) == target)
+            {
+                return Ok(file.take_page());
+            }
+        }
+        Ok(None)
+    }
+
     pub(super) fn scan_prepared(
         &mut self,
         mode: ScanMode,

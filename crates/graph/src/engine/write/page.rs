@@ -4,7 +4,7 @@ use crate::document::PageDocument;
 use crate::domain::page_name_key;
 use crate::domain::{JournalDate, PageMetadata, Read};
 use crate::engine::{baseline_for, EngineError, Graph};
-use crate::index::IndexError;
+use crate::index::{IndexError, ScanPage};
 use crate::source::{self, SourceError, PAGES_DIR};
 use std::path::Path;
 
@@ -294,8 +294,7 @@ impl Graph {
     /// # Links are not rewritten
     ///
     /// A `[[Some Note]]` in another page keeps pointing at the name it always named. After this
-    /// call that name resolves to no page, so the link points at nothing — not a bug, but the same
-    /// behaviour Logseq has, and the reason this write touches one file: following the links would
+    /// call that name resolves to no file unless another file shares its title. Following the links would
     /// mean rewriting every page that mentions the name, which is a graph-wide write this operation
     /// is not. The caller that wants that does it as its own sequence of block writes.
     ///
@@ -303,8 +302,8 @@ impl Graph {
     ///
     /// The page's derived rows and the baseline of its file are deleted, in the order the foreign
     /// key forces and with the same helper a scan uses when a file has disappeared. A
-    /// [`Graph::page_metadata`] or [`Graph::pages`] read after this call therefore answers `None`
-    /// and lists no such page.
+    /// [`Graph::page_metadata`] or [`Graph::pages`] read after this call can still find a
+    /// reference-only page or another file with the same title.
     ///
     /// # Order and failure
     ///
@@ -325,8 +324,7 @@ impl Graph {
     /// file in the recycle bin with the old rows still indexed, reported as
     /// [`WriteError::IndexAfterWrite`]; the next scan sees the file gone and removes them.
     ///
-    /// This write does not scan the graph, for the reason [`Graph::append_block`] gives, and it
-    /// observes only the one file it removes.
+    /// This write does not scan the graph. It checks already known duplicate files for a replacement.
     pub fn delete_page(&mut self, name: &str) -> Result<Read<PageMetadata>, WriteError> {
         // Step 1: serialise with every other writer of this graph before anything is observed.
         let _lock = self.begin_write()?;
@@ -343,6 +341,7 @@ impl Graph {
                 value: name.to_owned(),
             })
         })?;
+        let replacement = self.duplicate_replacement(name)?;
 
         // Step 4: the file goes to the recycle bin, still byte-for-byte the page it was.
         source::move_to_recycle(self.source.root(), file.relative_path())?;
@@ -358,6 +357,19 @@ impl Graph {
                 }),
                 other => Err(WriteError::Engine(other)),
             };
+        }
+        if let Some(ScanPage {
+            path,
+            name,
+            date,
+            baseline,
+            projection: Some(page),
+        }) = replacement
+        {
+            self.index
+                .replace_prepared_page(&path, &name, date, &page, baseline)
+                .map_err(|cause| answer_after_write(file.name(), file.path(), cause))?;
+            self.skipped_pages.remove(&path);
         }
         let committed = self
             .index

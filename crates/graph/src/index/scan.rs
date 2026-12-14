@@ -1,7 +1,7 @@
 //! Batch scan commits, retaining one revision advance per replaced or removed page.
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rusqlite::TransactionBehavior;
 
@@ -23,6 +23,22 @@ impl ScanPage {
     fn page_name(&self) -> Option<&str> {
         self.projection.as_ref().map(|page| page.name(&self.name))
     }
+}
+
+pub(crate) fn scan_path_order(a: &Path, b: &Path) -> std::cmp::Ordering {
+    fn priority(path: &Path) -> u8 {
+        if path.starts_with("journals") {
+            0
+        } else if path.to_string_lossy().contains("contents.") {
+            1
+        } else {
+            2
+        }
+    }
+    let order = priority(a);
+    order
+        .cmp(&priority(b))
+        .then_with(|| if order == 0 { b.cmp(a) } else { a.cmp(b) })
 }
 
 impl Index {
@@ -63,26 +79,7 @@ impl Index {
     ) -> Result<(), IndexError> {
         // Logseq parses journals in reverse path order, then contents pages, then other pages
         // in path order. The first file with an effective title owns it.
-        fn priority(path: &std::path::Path) -> u8 {
-            if path.starts_with("journals") {
-                0
-            } else if path.to_string_lossy().contains("contents.") {
-                1
-            } else {
-                2
-            }
-        }
-
-        pages.sort_unstable_by(|a, b| {
-            let order = priority(&a.path);
-            order.cmp(&priority(&b.path)).then_with(|| {
-                if order == 0 {
-                    b.path.cmp(&a.path)
-                } else {
-                    a.path.cmp(&b.path)
-                }
-            })
-        });
+        pages.sort_unstable_by(|a, b| scan_path_order(&a.path, &b.path));
         let mut names = HashSet::with_capacity(pages.len());
         for page in pages.iter_mut() {
             let Some(name) = page.page_name() else {
