@@ -458,7 +458,7 @@ impl Graph {
 
     fn commit_prepared(
         &mut self,
-        prepared: PreparedScan,
+        mut prepared: PreparedScan,
         mode: ScanMode,
     ) -> Result<bool, EngineError> {
         let changed = !self
@@ -467,20 +467,42 @@ impl Graph {
         if changed && !prepared.full {
             return Ok(false);
         }
-        let present: HashSet<_> = prepared
+        let mut present: HashSet<_> = prepared
             .files
             .iter()
             .map(|p| p.file.relative_path().to_owned())
             .collect();
         let mut removed = Vec::new();
+        let mut current_paths = None;
         for path in self.index.file_baseline_paths()? {
             if !present.contains(&path) {
-                if prepared.source.page_at(&path)?.is_some() {
-                    // A stat can resolve the old spelling of a case-only rename. Only a
-                    // fresh directory observation can establish which spelling still exists.
-                    return Ok(false);
+                match prepared.source.page_at(&path)? {
+                    Some(file) => {
+                        // Distinguish a concurrent creation from a stat of an old case spelling.
+                        let paths = match &mut current_paths {
+                            Some(paths) => paths,
+                            None => current_paths.insert(
+                                prepared
+                                    .source
+                                    .discover_files()?
+                                    .into_iter()
+                                    .map(|file| file.relative_path().to_owned())
+                                    .collect::<HashSet<_>>(),
+                            ),
+                        };
+                        if !paths.contains(&path) {
+                            return Ok(false);
+                        }
+                        present.insert(path);
+                        prepared.files.push(self.prepare_scan_file(
+                            &prepared.source,
+                            file,
+                            mode,
+                            changed,
+                        )?);
+                    }
+                    None => removed.push(path),
                 }
-                removed.push(path);
             }
         }
         let mut updates = Vec::new();
@@ -873,6 +895,7 @@ mod tests {
             fs::write(fixture.0.join("pages/beta.md"), "- removed later\n").expect("beta");
             let mut scanner = fixture.open();
             let mut writer = fixture.open();
+            let generation = scanner.index.storage_path().expect("generation").to_owned();
             fs::write(fixture.0.join("pages/alpha.md"), "- edited before scan\n")
                 .expect("outside edit");
             if config {
@@ -913,6 +936,9 @@ mod tests {
             }
             resume.send(()).expect("resume");
             let mut scanner = scan.join().expect("scanner thread");
+            if !config {
+                assert_eq!(scanner.index.storage_path(), Some(generation.as_path()));
+            }
             assert_eq!(
                 scanner
                     .page_metadata("alpha")
