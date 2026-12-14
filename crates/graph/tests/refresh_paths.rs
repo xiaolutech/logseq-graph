@@ -75,6 +75,11 @@ fn case_only_rename_transfers_ownership_on_watcher_refresh_and_rescan() {
         let fixture = TempGraph::new("refresh-case-only-rename");
         fixture.write("pages/lowercase.md", "- a\n");
         let mut graph = fixture.open();
+        let generation = graph
+            .index_storage_path()
+            .expect("index path")
+            .expect("file index")
+            .to_owned();
         fixture.rename("pages/lowercase.md", "pages/swap.md");
         fixture.rename("pages/swap.md", "pages/LowerCase.md");
 
@@ -84,6 +89,10 @@ fn case_only_rename_transfers_ownership_on_watcher_refresh_and_rescan() {
                 .expect("refresh rename, even when the new path arrives first");
         } else {
             graph.rescan().expect("rescan the case-only rename");
+            assert_eq!(
+                graph.index_storage_path().expect("index path"),
+                Some(generation.as_path())
+            );
         }
         assert_eq!(
             page_path(&mut graph, "lowercase"),

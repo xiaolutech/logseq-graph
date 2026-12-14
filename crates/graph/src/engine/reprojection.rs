@@ -500,19 +500,25 @@ impl Graph {
                 match prepared.source.page_at(&path)? {
                     Some(file) => {
                         // Distinguish a concurrent creation from a stat of an old case spelling.
-                        let paths = match &mut current_paths {
-                            Some(paths) => paths,
-                            None => current_paths.insert(
-                                prepared
+                        let (paths, matches_preparation) = match &mut current_paths {
+                            Some(current) => current,
+                            None => {
+                                let paths = prepared
                                     .source
                                     .discover_files()?
                                     .into_iter()
                                     .map(|file| file.relative_path().to_owned())
-                                    .collect::<HashSet<_>>(),
-                            ),
+                                    .collect::<HashSet<_>>();
+                                let matches_preparation = paths == present;
+                                current_paths.insert((paths, matches_preparation))
+                            }
                         };
                         if !paths.contains(&path) {
-                            return Ok(false);
+                            if !*matches_preparation {
+                                return Ok(false);
+                            }
+                            removed.push(path);
+                            continue;
                         }
                         present.insert(path);
                         prepared.files.push(self.prepare_scan_file(

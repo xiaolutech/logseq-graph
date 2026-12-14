@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-14 | working tree | Keep a stable case-only rename on the bounded scan path | **Warm open after one modeled case-only rename: about 15 s → 0.21 s.** Release builds on Linux/ext4 with 5,730 Markdown files; a lookup shim let the old spelling resolve while enumeration returned the new spelling. The scan kept the existing generation when rediscovery agreed with preparation. Not measured on APFS. |
 | 2026-12-14 | working tree | Use current filenames to choose a duplicate title replacement | **Not measured.** Page deletion lists the graph only if it has known unprojected files. It sorts the actual paths and reads only known duplicate candidates, including those with a new case spelling. |
 | 2026-12-14 | working tree | Keep concurrent page creation on the bounded rescan path | **Not measured.** If a live indexed path was missing during preparation but still resolves, repeat discovery once to distinguish a newly created file from the old spelling of a case-only rename. Ordinary bounded scans do not repeat discovery. |
 | 2026-12-14 | working tree | Preserve block selectors across page title swaps | **Not measured.** Before vacating an old title, a batch saves reusable selectors for any removed path it will reproject, using the same alignment as ordinary edits. |
