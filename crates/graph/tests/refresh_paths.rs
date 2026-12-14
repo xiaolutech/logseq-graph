@@ -140,11 +140,25 @@ fn pages_can_exchange_titles_in_one_rescan() {
     fixture.write("pages/a.md", "title:: One\n\n- one\n");
     fixture.write("pages/b.md", "title:: Two\n\n- two\n");
     let mut graph = fixture.open();
-    fixture.write("pages/a.md", "title:: Two\n\n- one changed\n");
-    fixture.write("pages/b.md", "title:: One\n\n- two changed\n");
+    let one = graph.page_blocks("One").unwrap().into_value().unwrap()[0]
+        .selector()
+        .clone();
+    let two = graph.page_blocks("Two").unwrap().into_value().unwrap()[0]
+        .selector()
+        .clone();
+    fixture.write("pages/a.md", "title:: Two\n\n- one\n");
+    fixture.write("pages/b.md", "title:: One\n\n- two\n");
     graph.rescan().expect("rescan both title changes");
     assert_eq!(page_path(&mut graph, "One"), path("pages/b.md"));
     assert_eq!(page_path(&mut graph, "Two"), path("pages/a.md"));
+    assert_eq!(
+        graph.page_blocks("Two").unwrap().into_value().unwrap()[0].selector(),
+        &one
+    );
+    assert_eq!(
+        graph.page_blocks("One").unwrap().into_value().unwrap()[0].selector(),
+        &two
+    );
 }
 
 #[test]

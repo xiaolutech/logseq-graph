@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-14 | working tree | Preserve block selectors across page title swaps | **Not measured.** Before vacating an old title, a batch saves reusable selectors for any removed path it will reproject, using the same alignment as ordinary edits. |
 | 2026-12-14 | working tree | Keep unrelated edits incremental when duplicate titles exist | **Not measured.** When there are skipped duplicates, look up the old titles of removed or reprojected paths before deciding whether to rebuild. A same-title edit no longer rebuilds the index. |
 | 2026-12-14 | working tree | Promote a known duplicate when its title owner is deleted | **Not measured.** Page deletion checks whether there are more baselines than page rows. Only when there are unprojected files does it read candidates for that title. |
 | 2026-12-14 | working tree | Reconcile duplicate page titles across scans and path refreshes | **Not measured.** A changed title adds an indexed owner lookup. A full rebuild orders files and checks each title for an old owner before projection; collisions in bounded refreshes fall back to a full rebuild. Duplicate files keep their baselines without owning page or block rows. |

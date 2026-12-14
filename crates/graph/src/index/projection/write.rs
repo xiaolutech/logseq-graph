@@ -246,6 +246,14 @@ pub(crate) fn write_prepared_page(
     tx: &Transaction<'_>,
     write: &PageWrite<'_>,
 ) -> Result<(), IndexError> {
+    write_prepared_page_with_ids(tx, write, None)
+}
+
+pub(crate) fn write_prepared_page_with_ids(
+    tx: &Transaction<'_>,
+    write: &PageWrite<'_>,
+    previous: Option<HashMap<u32, EphemeralId>>,
+) -> Result<(), IndexError> {
     let PageWrite {
         path: relative_path,
         fallback: name,
@@ -287,7 +295,7 @@ pub(crate) fn write_prepared_page(
             tx.execute("DELETE FROM pages WHERE id = ?1", [existing])?;
             reusable
         }
-        None => HashMap::new(),
+        None => previous.unwrap_or_default(),
     };
 
     let path = Path::new(relative_path.as_ref());
@@ -465,7 +473,7 @@ pub(crate) fn marker_kind(marker: BlockMarker) -> (&'static str, Option<u8>) {
 ///
 /// A different fingerprint does not mean every block is new: explicit lineage identifies survivors
 /// of an internal edit, while [`reuse_by_content`] conservatively aligns two external readings.
-fn reusable_ephemeral_ids(
+pub(crate) fn reusable_ephemeral_ids(
     tx: &Transaction<'_>,
     page_id: i64,
     content_hash: u64,

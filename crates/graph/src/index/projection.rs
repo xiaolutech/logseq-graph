@@ -37,8 +37,9 @@ pub(crate) use alignment::{reuse_by_content, StoredIdentity};
 pub(crate) use page::{ProjectedBlock, ProjectedPage};
 pub(crate) use write::{
     insert_block, is_unique_violation, marker_kind, mint_ephemeral_id, parse_ephemeral,
-    reuse_by_lineage, write_block_facts, write_prepared_page, write_properties, write_timestamps,
-    PageWrite, PAGE_PROPERTY_INSERTS,
+    reusable_ephemeral_ids, reuse_by_lineage, write_block_facts, write_prepared_page,
+    write_prepared_page_with_ids, write_properties, write_timestamps, PageWrite,
+    PAGE_PROPERTY_INSERTS,
 };
 
 use super::baseline::FileBaseline;

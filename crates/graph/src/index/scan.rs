@@ -1,13 +1,15 @@
 //! Batch scan commits, retaining one revision advance per replaced or removed page.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use rusqlite::TransactionBehavior;
+use rusqlite::{OptionalExtension, TransactionBehavior};
 
 use crate::domain::{page_name_key, JournalDate};
 
-use super::projection::{write_prepared_page, PageWrite, ProjectedPage};
+use super::projection::{
+    reusable_ephemeral_ids, write_prepared_page_with_ids, PageWrite, ProjectedPage,
+};
 use super::{advance_revision, baseline, FileBaseline, Index, IndexError};
 
 #[derive(Debug)]
@@ -208,6 +210,7 @@ impl Index {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut previous_ids = HashMap::new();
         if clear {
             tx.execute_batch(
                 "DROP TRIGGER block_search_insert;
@@ -221,6 +224,31 @@ impl Index {
                 advance_revision(&tx)?;
             }
         } else {
+            if !removed.is_empty() {
+                let vacated: HashSet<_> = removed.iter().collect();
+                for page in pages.iter().filter(|page| vacated.contains(&page.path)) {
+                    let Some(projection) = &page.projection else {
+                        continue;
+                    };
+                    let path = baseline::path_key(&page.path)?;
+                    if let Some(id) = tx
+                        .prepare_cached("SELECT id FROM pages WHERE relative_path = ?1")?
+                        .query_row([&path], |row| row.get(0))
+                        .optional()?
+                    {
+                        previous_ids.insert(
+                            &page.path,
+                            reusable_ephemeral_ids(
+                                &tx,
+                                id,
+                                page.baseline.content_hash(),
+                                projection.blocks(),
+                                None,
+                            )?,
+                        );
+                    }
+                }
+            }
             for path in removed {
                 let path = baseline::path_key(path)?;
                 if tx.execute("DELETE FROM pages WHERE relative_path = ?1", [&path])? != 0 {
@@ -244,7 +272,7 @@ impl Index {
                     revision: metadata.revision(),
                     lineage: None,
                 };
-                write_prepared_page(&tx, &write)?;
+                write_prepared_page_with_ids(&tx, &write, previous_ids.remove(&page.path))?;
             } else {
                 baseline::write(&tx, &page.path, page.baseline)?;
             }
