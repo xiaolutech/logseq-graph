@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-14 | working tree | Keep unrelated edits incremental when duplicate titles exist | **Not measured.** When there are skipped duplicates, look up the old titles of removed or reprojected paths before deciding whether to rebuild. A same-title edit no longer rebuilds the index. |
 | 2026-12-14 | working tree | Promote a known duplicate when its title owner is deleted | **Not measured.** Page deletion checks whether there are more baselines than page rows. Only when there are unprojected files does it read candidates for that title. |
 | 2026-12-14 | working tree | Reconcile duplicate page titles across scans and path refreshes | **Not measured.** A changed title adds an indexed owner lookup. A full rebuild orders files and checks each title for an old owner before projection; collisions in bounded refreshes fall back to a full rebuild. Duplicate files keep their baselines without owning page or block rows. |
 | 2026-12-13 | working tree | rusqlite 0.44: `search_key` returns its argument or the folded text through a local `ToSql` enum, and unique-violation checks read the non-zero extended code | None. `search_key` still hands back its own argument when folding changes nothing, so no copy is added; the unique-violation checks compare the same code. No code path changed. |

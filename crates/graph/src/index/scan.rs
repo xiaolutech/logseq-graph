@@ -71,6 +71,29 @@ impl Index {
         Ok(false)
     }
 
+    pub(crate) fn scan_vacates_title(
+        &self,
+        removed: &[PathBuf],
+        pages: &[ScanPage],
+    ) -> Result<bool, IndexError> {
+        for path in removed {
+            if self.page_name_for_path(path)?.is_some() {
+                return Ok(true);
+            }
+        }
+        for page in pages {
+            if let Some(name) = page.page_name() {
+                if self
+                    .page_name_for_path(&page.path)?
+                    .is_some_and(|old| page_name_key(&old) != page_name_key(name))
+                {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+
     pub(crate) fn commit_full_scan(
         &mut self,
         clear: bool,

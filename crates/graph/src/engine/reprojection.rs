@@ -324,7 +324,9 @@ impl Graph {
             }
             if !removed.is_empty() || !updates.is_empty() {
                 let index = shadow.database()?;
-                if has_duplicates || index.scan_has_name_conflict(&removed, &updates)? {
+                if (has_duplicates && index.scan_vacates_title(&removed, &updates)?)
+                    || index.scan_has_name_conflict(&removed, &updates)?
+                {
                     return Ok(false);
                 }
                 index.commit_scan("", false, &removed, &updates)?;
@@ -522,13 +524,21 @@ impl Graph {
             });
         }
         let unprojected = self.index.unprojected_files()?;
-        if ((!removed.is_empty() || updates.iter().any(|page| page.projection.is_some()))
-            && !unprojected.is_empty())
+        if (!unprojected.is_empty() && self.index.scan_vacates_title(&removed, &updates)?)
             || self.index.scan_has_name_conflict(&removed, &updates)?
         {
             return Ok(false);
         }
-        skipped.extend(unprojected);
+        skipped.extend(
+            unprojected
+                .into_iter()
+                .filter(|path| present.contains(path)),
+        );
+        for page in &updates {
+            if page.projection.is_some() {
+                skipped.remove(&page.path);
+            }
+        }
         self.index
             .commit_scan(prepared.source.signature(), changed, &removed, &updates)?;
         self.source = prepared.source;

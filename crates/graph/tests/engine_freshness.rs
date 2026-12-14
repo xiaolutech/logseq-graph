@@ -16,6 +16,23 @@ mod support;
 
 use support::{block_count, TempGraph};
 
+#[test]
+fn an_unrelated_edit_does_not_rebuild_an_index_with_duplicate_titles() {
+    let fixture = TempGraph::new("scan-unrelated-duplicate");
+    fixture.write("pages/a.md", "title:: Duplicate\n\n- winner\n");
+    fixture.write("pages/duplicate.md", "- not projected\n");
+    fixture.write("pages/unrelated.md", "- before\n");
+    let mut graph = fixture.open();
+    let generation = graph.index_storage_path().unwrap().unwrap().to_owned();
+    fixture.write("pages/unrelated.md", "- before\n- another block\n");
+    graph.rescan().expect("rescan an unrelated edit");
+    assert_eq!(block_count(&mut graph, "unrelated"), 2);
+    assert_eq!(
+        graph.index_storage_path().unwrap(),
+        Some(generation.as_path())
+    );
+}
+
 /// Break `pages/alpha.md` so the next scan observes a file it cannot project.
 fn break_alpha(graph: &TempGraph) {
     // Not valid UTF-8, and a different size from the projected text, so the scan cannot skip it.
