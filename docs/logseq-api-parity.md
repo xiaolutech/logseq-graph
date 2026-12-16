@@ -215,7 +215,7 @@ is looked up by its last dot segment with every uppercase letter becoming `_` pl
 all resolve, while `logseq.Editor.getpage` does not — and a name without the prefix is looked up
 as written, so the bare snake spellings `get_page`, `get_block`, `search` and `get_user_configs`
 resolve and bare `getPage` does not. An unknown name answers `MethodNotExist:` with the looked-up
-spelling. The `logseq.Graph.*` writes keep their exact names: the leaf rule is a read alias, not a
+spelling. Writes keep their exact canonical names: the leaf rule is a read alias, not a
 second way to call a write (ADR-0014).
 The same applies to argument shapes: an official client may send a page identity object (`{name}`, `{uuid}`, `{id: <number>}`) where the command line sends a name string, and a `null` where it omits an optional argument; both are accepted, and `{id}` resolves a projection-derived numeric page id (a stable hash of the folded name, stated as `block.page.id`), because a file graph has no DB entity id. That is an envelope rule, not a read, so it changes no row's classification. The surface also answers the official CORS policy (`@fastify/cors`, `origin "*"`): an `OPTIONS` preflight gets `204` with the allow-origin/methods/headers headers before the token check (a preflight carries no token), and every answer carries `Access-Control-Allow-Origin: *`, so a browser client — the Logseq Copilot extension fetches with `mode: "cors"` from a `chrome-extension://<id>` origin — can call it. Every row above states
 the official argument shape; none of those shapes has a freshness argument. Our surface keeps that
@@ -226,10 +226,9 @@ without adding a non-standard member to the request envelope. The carrier is not
 classification.
 
 The official write table holds 13 methods. The matrix above classifies the 25 read methods this
-slice serves (one of them a GUI call answered as a no-op). Served writes are a separate surface: every method is `logseq.Graph.*`, is this
-repository's own API, and is classified `out-of-scope` for official parity. They are not additions
-to the official method table, and an operation's resemblance to an official write is not an
-equivalence claim.
+slice serves (one of them a GUI call answered as a no-op). Served writes are a separate surface,
+out of scope for the parity matrix. Some accept an official method name and request shape, but
+that does not imply full parity with the official write behavior.
 
 ## Served writes: own API, not official parity
 
@@ -259,6 +258,7 @@ The sixteen methods correspond one-to-one with these library writes:
 | `logseq.Graph.ensureBlockId` | `[selector]` | bare UUID `id`, boolean `created`, durable `block` view |
 | `logseq.Graph.removeBlockProperty` | `[selector, key]` | `block` view |
 | `logseq.Graph.setBlockCollapsed` | `[selector, collapsed]` | `block` view |
+| `logseq.App.setCurrentGraphConfigs` | `[{"preferred-workflow": "now"}]` (or `"todo"`) | `null`; other config keys are not supported by this method |
 | `logseq.Graph.deletePage` | `[name]` | `page` metadata as it was before deletion |
 | `logseq.Graph.renamePage` | `[oldName, newName, baseVersion]` | renamed `page` metadata |
 | `logseq.Editor.renamePage` | `[oldName, newName, redirect?]` | `null`; accepts the positional shape, not merge, cascades or navigation |
@@ -290,6 +290,7 @@ the CLI's ten snake_case operation variants (`edit_text`, `split_block`, `merge_
 | `logseq.Graph.ensureBlockId` | `ensure_block_id` | Explicitly grant Logseq-format durable identity; existing `id::` is a no-op with no revision advance. Pinned by `ensure_block_id_explicitly_grants_identity_and_reports_a_noop_on_repeat`. |
 | `logseq.Graph.removeBlockProperty` | `remove_block_property` | Remove one named property line; an absent property is a refusal, not a no-op. Answers the committed block view. |
 | `logseq.Graph.setBlockCollapsed` | `set_block_collapsed` | Fold with `collapsed:: true`; unfold by removing the property. An already absent property is a no-op. Answers the resulting block view. |
+| `logseq.App.setCurrentGraphConfigs` | `set_preferred_workflow` | Save `:preferred-workflow` as an EDN keyword, preserving the existing configuration outside the edit. |
 | `logseq.Graph.deletePage` | `delete_page` | Move the page file into `logseq/.recycle/`, then remove its projection. Answers the deleted page's metadata. |
 | `logseq.Graph.renamePage` / `logseq.Editor.renamePage` | `rename_page` / `rename_page_current` | Conservative file and reference rename, without merge. The versioned Graph method answers page metadata; the Editor method uses the current source and has no UI redirect. Pinned by `rename_page_serves_versioned_and_editor_shapes`; not an official runtime capture. |
 | `logseq.Graph.commitPage` | `commit_page` | Apply an ordered positional batch under `baseVersion`, with one file replacement and projection. Answers the committed page snapshot, `applied` count and read metadata. |

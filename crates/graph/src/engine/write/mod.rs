@@ -52,6 +52,7 @@ use crate::engine::Graph;
 use crate::index::MoveIntent;
 
 mod commit;
+mod config;
 mod edit;
 mod error;
 mod identity;

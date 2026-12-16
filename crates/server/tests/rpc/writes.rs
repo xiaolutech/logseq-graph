@@ -19,6 +19,44 @@ const SET_BLOCK_COLLAPSED: &str = "logseq.Graph.setBlockCollapsed";
 const DELETE_PAGE: &str = "logseq.Graph.deletePage";
 
 #[test]
+fn set_current_graph_configs_writes_and_validates_the_workflow() {
+    let sandbox = Sandbox::new("set-workflow");
+    let path = "logseq/config.edn";
+    sandbox.write(
+        path,
+        "{:preferred-workflow \"todo\" ; keep\n :favorites [\"Alpha\"]}\n",
+    );
+    let server = Server::start_without_watcher(&sandbox.graph_root(), "set-workflow");
+    let get = || server.call("logseq.App.getUserConfigs", json!([])).result();
+    assert_eq!(get()["preferredWorkflow"], "todo");
+    let method = "logseq.App.setCurrentGraphConfigs";
+    for invalid in [
+        json!({"preferred-workflow": "invalid"}),
+        json!({"preferred-workflow": true}),
+        json!({"preferred-workflow": "now", "favorites": []}),
+    ] {
+        server
+            .call(method, json!([invalid]))
+            .expect_code(400, -32602);
+    }
+    assert_eq!(
+        sandbox.read(path),
+        b"{:preferred-workflow \"todo\" ; keep\n :favorites [\"Alpha\"]}\n"
+    );
+    assert_eq!(
+        server
+            .call(method, json!([{"preferred-workflow": "now"}]))
+            .result(),
+        Value::Null
+    );
+    assert_eq!(get()["preferredWorkflow"], "now");
+    assert_eq!(
+        sandbox.read(path),
+        b"{:preferred-workflow :now ; keep\n :favorites [\"Alpha\"]}\n"
+    );
+}
+
+#[test]
 fn rename_page_serves_versioned_and_editor_shapes() {
     let sandbox = Sandbox::new("rename-page");
     sandbox.write("pages/alpha.md", "- body\n");

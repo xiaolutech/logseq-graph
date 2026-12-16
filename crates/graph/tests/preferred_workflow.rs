@@ -1,5 +1,7 @@
 //! Public graph reads of the configured task workflow.
 
+use std::fs;
+
 use logseq_graph::source::PreferredWorkflow;
 
 mod support;
@@ -56,4 +58,68 @@ fn quoted_and_unrecognized_workflows_do_not_block_graph_open() {
             "yyyy-MM-dd"
         );
     }
+}
+
+#[test]
+fn setting_the_workflow_changes_only_its_top_level_value() {
+    let graph = TempGraph::new("set-preferred-workflow");
+    graph.write_config(
+        "\u{feff}{:ignored {:preferred-workflow :todo},\r\n ;; 配置\r\n :preferred-workflow  :now ; keep\r\n :favorites [\"Alpha\"]}",
+    );
+    let opened = graph.open();
+    opened
+        .set_preferred_workflow(PreferredWorkflow::Todo)
+        .expect("switch to TODO");
+    let path = graph.graph_root().join("logseq/config.edn");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read written config"),
+        "\u{feff}{:ignored {:preferred-workflow :todo},\r\n ;; 配置\r\n :preferred-workflow  :todo ; keep\r\n :favorites [\"Alpha\"]}"
+    );
+    assert_eq!(
+        opened.preferred_workflow().expect("read workflow"),
+        PreferredWorkflow::Todo
+    );
+    opened
+        .set_preferred_workflow(PreferredWorkflow::Now)
+        .expect("switch back to NOW");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read written config"),
+        "\u{feff}{:ignored {:preferred-workflow :todo},\r\n ;; 配置\r\n :preferred-workflow  :now ; keep\r\n :favorites [\"Alpha\"]}"
+    );
+}
+
+#[test]
+fn setting_the_workflow_inserts_it_or_creates_the_config() {
+    let graph = TempGraph::new("insert-preferred-workflow");
+    let opened = graph.open();
+    opened
+        .set_preferred_workflow(PreferredWorkflow::Todo)
+        .expect("create the config");
+    let path = graph.graph_root().join("logseq/config.edn");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read created config"),
+        "{:preferred-workflow :todo}\n"
+    );
+    graph.write_config(";; head\n{:favorites [\"Alpha\"]} ; tail");
+    opened
+        .set_preferred_workflow(PreferredWorkflow::Now)
+        .expect("insert workflow");
+    assert_eq!(
+        fs::read_to_string(&path).expect("read written config"),
+        ";; head\n{:favorites [\"Alpha\"] :preferred-workflow :now} ; tail"
+    );
+}
+
+#[test]
+fn setting_the_workflow_refuses_a_broken_config_without_writing() {
+    let graph = TempGraph::new("invalid-workflow-config");
+    let opened = graph.open();
+    graph.write_config("{:preferred-workflow :now\n");
+    assert!(opened
+        .set_preferred_workflow(PreferredWorkflow::Todo)
+        .is_err());
+    assert_eq!(
+        fs::read_to_string(graph.graph_root().join("logseq/config.edn")).expect("read config"),
+        "{:preferred-workflow :now\n"
+    );
 }

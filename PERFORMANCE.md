@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-16 | working tree | Save the graph's preferred task workflow | **Not measured.** A settings write reads one EDN file under the write lock and uses the checked file writer; no page parse or index update is needed. |
 | 2026-12-16 | working tree | Accept quoted task workflows when reading graph preferences | **Not measured.** Recognizes the string value already decoded by the same EDN read and leaves unrelated preferences intact for unknown workflow values. |
 | 2026-12-16 | working tree | Expose the graph's preferred task workflow in the library and `getUserConfigs` | **Not measured.** Reads one extra key during existing EDN parsing. The RPC still loads the configuration once per call, and the workflow does not change index signatures or projection. |
 | 2026-12-16 | working tree | Trim property keys before normalization in `filter_pages` SQL binding | **Not measured.** Trims surrounding whitespace on bound filter property keys before normalization; SQL query structure and index plans are unchanged. |
