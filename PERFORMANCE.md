@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-16 | working tree | Normalize workflow names as Logseq does | **Not measured.** Matches the configured name once per EDN read; index signatures and projection are unchanged. |
 | 2026-12-16 | working tree | Keep workflow tokens separate in compact EDN maps | **Not measured.** Checks the two bytes bordering the replaced value and inserts separators only when required. |
 | 2026-12-16 | working tree | Save the graph's preferred task workflow | **Not measured.** A settings write reads one EDN file under the write lock and uses the checked file writer; no page parse or index update is needed. |
 | 2026-12-16 | working tree | Accept quoted task workflows when reading graph preferences | **Not measured.** Recognizes the string value already decoded by the same EDN read and leaves unrelated preferences intact for unknown workflow values. |

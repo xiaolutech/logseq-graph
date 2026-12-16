@@ -15,7 +15,11 @@ pub(super) enum Value {
     },
     Boolean(bool),
     Nil,
-    /// A number or symbol, which is skipped unread.
+    /// An EDN symbol, including its namespace if present.
+    Symbol(String),
+    /// A single EDN character, which ClojureScript represents as a string.
+    Character,
+    /// A number or other non-nameable value.
     Other,
 }
 
@@ -98,6 +102,7 @@ impl<'a> Reader<'a> {
             Some(b'[') => self.read_collection(b']'),
             Some(b'(') => self.read_collection(b')'),
             Some(b'#') => self.read_set(),
+            Some(b'\\') => self.read_character(),
             Some(_) => {
                 let start = self.pos;
                 self.read_atom();
@@ -110,10 +115,67 @@ impl<'a> Reader<'a> {
                     "true" => Value::Boolean(true),
                     "false" => Value::Boolean(false),
                     "nil" => Value::Nil,
-                    _ => Value::Other,
+                    atom if starts_number(atom) => Value::Other,
+                    symbol => Value::Symbol(symbol.to_owned()),
                 })
             }
         }
+    }
+
+    pub(super) fn read_workflow_value(&mut self) -> Result<Value, String> {
+        while self.peek() == Some(b'^') {
+            self.bump();
+            self.skip_trivia();
+            self.read_value()?;
+            self.skip_trivia();
+        }
+        if self.peek() == Some(b'#') {
+            let start = self.pos;
+            self.bump();
+            match self.peek() {
+                Some(b'{') => self.pos = start,
+                Some(b'#') => {
+                    self.bump();
+                    return match self.atom() {
+                        "Inf" | "-Inf" | "NaN" => Ok(Value::Other),
+                        _ => Err("invalid symbolic number".to_owned()),
+                    };
+                }
+                Some(b':') => {
+                    self.atom();
+                    self.skip_trivia();
+                    if self.peek() != Some(b'{') {
+                        return Err("namespaced map is missing its map".to_owned());
+                    }
+                    return self.read_collection(b'}');
+                }
+                _ => {
+                    return match self.atom() {
+                        "inst" | "uuid" | "queue" | "js" => {
+                            self.skip_trivia();
+                            self.read_value()?;
+                            Ok(Value::Other)
+                        }
+                        _ => Err("unsupported EDN reader tag".to_owned()),
+                    };
+                }
+            }
+        }
+        self.read_value()
+    }
+
+    fn read_character(&mut self) -> Result<Value, String> {
+        self.bump();
+        let start = self.pos;
+        let character = self.text[start..]
+            .chars()
+            .next()
+            .ok_or_else(|| "missing character after backslash".to_owned())?;
+        self.pos += character.len_utf8();
+        if !character.is_ascii() || !is_delimiter(character as u8) {
+            self.read_atom();
+        }
+        Ok(Value::Character)
     }
 
     /// Read a balanced collection and keep its raw source text.
@@ -242,6 +304,11 @@ impl<'a> Reader<'a> {
                     }
                     empty = false;
                 }
+                Some(b'\\') => {
+                    self.read_character()?;
+                    empty = false;
+                    strings = None;
+                }
                 Some(b'{') => {
                     expected.push(b'}');
                     self.bump();
@@ -323,6 +390,11 @@ pub(super) fn is_delimiter(byte: u8) -> bool {
         byte,
         b' ' | b'\t' | b'\r' | b'\n' | b',' | b';' | b'"' | b'{' | b'}' | b'[' | b']' | b'(' | b')'
     )
+}
+
+fn starts_number(atom: &str) -> bool {
+    let number = atom.strip_prefix(['+', '-']).unwrap_or(atom);
+    number.as_bytes().first().is_some_and(u8::is_ascii_digit)
 }
 
 #[cfg(test)]

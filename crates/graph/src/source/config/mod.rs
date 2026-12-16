@@ -33,6 +33,9 @@
 //! template writes `:markdown`, so refusing the keyword shape would refuse a default graph;
 //! Markdown is the only format this crate parses, so any other value is still an error.
 //!
+//! `:preferred-workflow` follows Logseq's name matching: a name containing `now` or `NOW`
+//! selects NOW; other names select TODO. Values without a name use the graph-only default, NOW.
+//!
 //! Property pages are enabled by default. The exclusions accept strings and keywords. In a
 //! comma-key collection only keywords match; in the ignored-key set only strings match, and they
 //! stop value interpretation without suppressing explicit references from the value.
@@ -356,12 +359,17 @@ impl GraphConfig {
             let key = reader.read_keyword();
             reader.skip_trivia();
             let start = reader.position();
-            let value = reader
-                .read_value()
-                .map_err(|detail| invalid(path, &detail))?;
-            if key == "preferred-workflow" {
+            let value = if key == "preferred-workflow" {
+                let value = reader
+                    .read_workflow_value()
+                    .map_err(|detail| invalid(path, &detail))?;
                 workflow_span = Some(start + bom_len..reader.position() + bom_len);
-            }
+                value
+            } else {
+                reader
+                    .read_value()
+                    .map_err(|detail| invalid(path, &detail))?
+            };
             config.apply(&key, value, path)?;
         };
 
@@ -445,13 +453,7 @@ impl GraphConfig {
                     ":preferred-format must be a keyword or a string",
                 ));
             }
-            ("preferred-workflow", Value::Keyword(workflow) | Value::Text(workflow)) => {
-                self.preferred_workflow = match workflow.as_str() {
-                    "todo" | "TODO" => PreferredWorkflow::Todo,
-                    _ => PreferredWorkflow::Now,
-                };
-            }
-            ("preferred-workflow", _) => self.preferred_workflow = PreferredWorkflow::default(),
+            ("preferred-workflow", value) => self.preferred_workflow = read_workflow(&value),
             // An empty list is Logseq's default and declares nothing extra. A non-empty list
             // declares additional text formats, which this Markdown-only build cannot honor.
             ("text-formats", Value::Collection { source, empty, .. }) => {
@@ -558,6 +560,24 @@ fn signature_field(signature: &mut String, value: &str) {
     signature.push_str(&value.len().to_string());
     signature.push(':');
     signature.push_str(value);
+}
+
+fn read_workflow(value: &Value) -> PreferredWorkflow {
+    // Logseq 0.10.15 runs `name` before matching "now" or "NOW". Non-nameable values
+    // either take its default (nil/false) or throw; keep the graph readable in the latter case.
+    let name = match value {
+        Value::Text(text) => text.as_str(),
+        Value::Keyword(name) | Value::Symbol(name) => {
+            name.split_once('/').map_or(name.as_str(), |(_, name)| name)
+        }
+        Value::Character => return PreferredWorkflow::Todo,
+        _ => return PreferredWorkflow::default(),
+    };
+    if name.contains("now") || name.contains("NOW") {
+        PreferredWorkflow::Now
+    } else {
+        PreferredWorkflow::Todo
+    }
 }
 
 fn read_property_keys(
