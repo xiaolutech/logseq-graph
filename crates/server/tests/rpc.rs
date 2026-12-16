@@ -82,6 +82,7 @@ const METHODS: &[&str] = &[
     "logseq.Editor.getBlockProperty",
     "logseq.Editor.getPreviousSiblingBlock",
     "logseq.Editor.getNextSiblingBlock",
+    "logseq.Graph.filterPages",
 ];
 
 const CREATE_PAGE: &str = "logseq.Graph.createPage";

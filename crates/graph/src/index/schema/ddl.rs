@@ -221,6 +221,7 @@ CREATE TABLE IF NOT EXISTS page_property_refs (
     member_ordinal INTEGER NOT NULL,
     target_name TEXT    NOT NULL,
     target_key  TEXT    NOT NULL,
+    journal_date TEXT,
     PRIMARY KEY (page_id, ordinal, target_key),
     FOREIGN KEY (page_id, ordinal) REFERENCES page_properties (page_id, ordinal) ON DELETE CASCADE
 ) STRICT;
@@ -384,6 +385,8 @@ CREATE INDEX IF NOT EXISTS page_properties_by_name
 CREATE INDEX IF NOT EXISTS block_properties_by_name
     ON block_properties (normalized_key, block_id, ordinal);
 CREATE INDEX IF NOT EXISTS pages_by_journal_date ON pages (journal_date) WHERE journal_date IS NOT NULL;
+CREATE INDEX IF NOT EXISTS page_property_refs_by_journal_date
+    ON page_property_refs (journal_date, page_id, ordinal) WHERE journal_date IS NOT NULL;
 ";
 
 pub(in crate::index) const SEARCH_PROJECTION_TRIGGERS: &str = "\

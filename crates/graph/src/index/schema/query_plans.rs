@@ -223,3 +223,36 @@ fn a_backlink_join_searches_on_both_sides_instead_of_scanning() {
         "no step of a backlink read may scan: {plan:?}"
     );
 }
+
+#[test]
+fn page_filter_date_subquery_seeks_property_and_ref_indexes() {
+    let conn = open();
+    let plan = query_plan(
+        &conn,
+        "SELECT p.name, p.kind, p.journal_date, p.block_count, 1, p.revision
+           FROM pages AS p
+          WHERE p.kind = 'page'
+            AND EXISTS (
+                SELECT 1
+                  FROM page_properties AS pp
+                  JOIN page_property_refs AS r
+                    ON r.page_id = pp.page_id AND r.ordinal = pp.ordinal
+                  LEFT JOIN pages AS t
+                    ON t.name_key = r.target_key AND t.kind = 'journal'
+                 WHERE pp.page_id = p.id
+                   AND pp.normalized_key = 'verified'
+                   AND pp.kind = 'refs'
+                   AND COALESCE(t.journal_date, r.journal_date) IS NOT NULL
+                 GROUP BY pp.page_id
+                HAVING MAX(COALESCE(t.journal_date, r.journal_date)) <= '2026-03-01'
+            )
+          ORDER BY p.name_key
+          LIMIT 51",
+    );
+    assert!(
+        !plan
+            .iter()
+            .any(|step| step.contains("SCAN pp") || step.contains("SCAN r") || step.contains("SCAN t")),
+        "date filter subquery must seek page_properties, page_property_refs, and target pages: {plan:?}"
+    );
+}

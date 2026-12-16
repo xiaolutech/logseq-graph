@@ -1,9 +1,10 @@
-use logseq_graph::domain::JournalDate;
+use logseq_graph::domain::{JournalDate, PageFilter};
 use logseq_graph::engine::Freshness;
 use serde_json::{json, Map, Value};
 
 use super::error::{params_error, request_error, RequestError};
 use super::methods::{self, Method};
+use super::reads;
 use super::writes;
 
 /// The freshness values a request may spell, as the error lists them.
@@ -27,6 +28,7 @@ pub(super) struct Call {
     /// numeric page id to resolve, rather than the name string.
     pub(super) page_id: Option<u64>,
     pub(super) write: Option<writes::WriteRequest>,
+    pub(super) page_filter: Option<PageFilter>,
 }
 
 /// The trailing options object of `args`.
@@ -91,6 +93,22 @@ pub(super) fn parse_call(value: Value) -> Result<Call, RequestError> {
             },
             page_id: None,
             write: Some(write),
+            page_filter: None,
+        });
+    }
+    if method == Method::FilterPages {
+        let filter_request = reads::page_filter::parse_request(args)?;
+        return Ok(Call {
+            method,
+            positional: Vec::new(),
+            options: Options {
+                freshness: filter_request.freshness,
+                limit: Some(filter_request.filter.limit()),
+                today: None,
+            },
+            page_id: None,
+            write: None,
+            page_filter: Some(filter_request.filter),
         });
     }
     let mut positional = Vec::new();
@@ -306,6 +324,7 @@ pub(super) fn parse_call(value: Value) -> Result<Call, RequestError> {
         },
         page_id: page_id_identity,
         write: None,
+        page_filter: None,
     })
 }
 
@@ -390,7 +409,7 @@ mod tests {
         let error = resolve_method("logseq.Editor.nope").expect_err("unknown method");
         assert_eq!(error.data()["methods"], json!(methods::read_names()));
         assert_eq!(error.data()["write_methods"], json!(methods::write_names()));
-        assert_eq!(methods::read_names().len(), 25);
+        assert_eq!(methods::read_names().len(), 26);
         assert_eq!(methods::write_names().len(), 18);
     }
 
@@ -398,6 +417,9 @@ mod tests {
     fn namespace_discard_applies_to_reads_but_not_writes() {
         for canonical in methods::read_names() {
             let method = resolve_method(canonical).expect("a canonical read resolves");
+            if method == Method::FilterPages {
+                continue;
+            }
             let leaf = canonical.rsplit('.').next().expect("a method leaf");
             for equivalent in [
                 format!("logseq.{leaf}"),
@@ -410,10 +432,14 @@ mod tests {
             }
         }
 
-        for name in ["logseq.createPage", "logseq.Editor.createPage"] {
-            let error = resolve_method(name).expect_err("writes require the Graph namespace");
-            assert_eq!(error.data()["leaf"], json!("create_page"));
-            assert_eq!(error.message(), "MethodNotExist: create_page");
+        for name in [
+            "logseq.createPage",
+            "logseq.Editor.createPage",
+            "logseq.filterPages",
+            "logseq.Editor.filterPages",
+        ] {
+            let error = resolve_method(name).expect_err("exact Graph extension name required");
+            assert_eq!(error.code(), -32601);
         }
     }
 

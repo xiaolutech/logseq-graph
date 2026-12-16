@@ -3,7 +3,8 @@ use std::path::{Path, PathBuf};
 use super::{baseline, query, schema, BlockReferenceFacts, FileBaseline, Index, IndexError};
 use crate::domain::{
     Backlink, BlockProperties, BlockSelector, BlockSiblings, BlockView, GraphMetadata,
-    PageCandidate, PageMetadata, PageProperty, PageSummary, PageTree, SearchHit, TagUsage,
+    PageCandidate, PageFilter, PageFilterResult, PageMetadata, PageProperty, PageSummary, PageTree,
+    SearchHit, TagUsage,
 };
 use rusqlite::OptionalExtension;
 
@@ -139,6 +140,11 @@ impl Index {
     /// instead of asking again.
     pub fn pages(&self) -> Result<Vec<PageSummary>, IndexError> {
         query::pages(&self.conn)
+    }
+
+    /// Filter pages by kind, file presence, property presence, and journal-date property bounds.
+    pub fn filter_pages(&self, filter: &PageFilter) -> Result<PageFilterResult, IndexError> {
+        query::filter_pages(&self.conn, filter)
     }
 
     /// Every block of one page in preorder order with its text, or `None` when the page has no

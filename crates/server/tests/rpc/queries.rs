@@ -376,3 +376,64 @@ fn db_q_is_the_official_spelling_and_answers_the_official_array_shape() {
         .result();
     assert_eq!(own["blocks"].as_array().map(Vec::len), Some(1), "{own}");
 }
+
+#[test]
+fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
+    let sandbox = Sandbox::new("rpc-filter-pages");
+    sandbox.write(
+        "pages/Alpha.md",
+        "status:: active\nverified:: [[2026-01-10]], [[2026-02-01]]\n\n- one\n",
+    );
+    sandbox.write(
+        "pages/Beta.md",
+        "status:: active\nverified:: [[2026-03-20]]\n\n- two\n",
+    );
+    sandbox.write(
+        "pages/Archived.md",
+        "status:: active\narchived:: true\n\n- old\n",
+    );
+    sandbox.write("journals/2026_03_20.md", "- journal entry\n");
+
+    let server = Server::start(&sandbox.graph_root(), "rpc-filter-pages");
+
+    // Relative dates require explicit `today`.
+    server
+        .call(
+            "logseq.Graph.filterPages",
+            json!([{
+                "dateFilters": [{"property": "verified", "selection": "latest", "max": "-30d"}]
+            }]),
+        )
+        .expect_code(400, -32602);
+
+    // Namespace discard does not apply to extension read `logseq.Graph.filterPages`.
+    server
+        .call("logseq.filterPages", json!([{}]))
+        .expect_code(400, -32601);
+
+    // Conjunctive filter with explicit today, relative bound, exclusion, and truncation.
+    let filtered = server
+        .call(
+            "logseq.Graph.filterPages",
+            json!([{
+                "kind": "page",
+                "hasFile": true,
+                "withProperties": ["status"],
+                "withoutProperties": ["archived"],
+                "today": "2026-04-01",
+                "dateFilters": [{
+                    "property": "verified",
+                    "selection": "latest",
+                    "max": "-30d"
+                }],
+                "limit": 10
+            }]),
+        )
+        .result();
+    assert_eq!(filtered["truncated"], json!(false), "{filtered}");
+    assert_eq!(filtered["limit"], json!(10), "{filtered}");
+    let pages = filtered["pages"].as_array().expect("pages array");
+    assert_eq!(pages.len(), 1, "{filtered}");
+    assert_eq!(pages[0]["name"], json!("Alpha"), "{filtered}");
+    assert!(pages[0]["revision"].as_u64().is_some(), "{filtered}");
+}

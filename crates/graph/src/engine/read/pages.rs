@@ -1,6 +1,6 @@
 use crate::domain::{
-    Backlink, BlockSelector, BlockView, Favorite, GraphMetadata, PageMetadata, PageProperty,
-    PageSummary, PageTree, Read, TagUsage,
+    Backlink, BlockSelector, BlockView, Favorite, GraphMetadata, PageFilter, PageFilterResult,
+    PageMetadata, PageProperty, PageSummary, PageTree, Read, TagUsage,
 };
 use crate::engine::{EngineError, Freshness, Graph, Reads};
 use crate::index::{Index, StorageUsage};
@@ -67,6 +67,25 @@ impl Graph {
     /// page's blocks asks for them with [`Graph::page_blocks`].
     pub fn pages(&mut self) -> Result<Read<Vec<PageSummary>>, EngineError> {
         self.read(Index::pages)
+    }
+
+    /// Filter pages by kind, file presence, property presence, and journal-date property bounds.
+    ///
+    /// Validates `filter` before running any freshness scan or SQL query.
+    pub fn filter_pages(
+        &mut self,
+        filter: &PageFilter,
+    ) -> Result<Read<PageFilterResult>, EngineError> {
+        self.filter_pages_with(self.freshness, filter)
+    }
+
+    fn filter_pages_with(
+        &mut self,
+        freshness: Freshness,
+        filter: &PageFilter,
+    ) -> Result<Read<PageFilterResult>, EngineError> {
+        filter.validate()?;
+        self.read_with(freshness, |index| index.filter_pages(filter))
     }
 
     /// Every block of one page in preorder order, with its text, or `None` when the page has no
@@ -216,6 +235,14 @@ impl Reads<'_> {
     /// Every page with its block count, ordered by folded page name.
     pub fn pages(&mut self) -> Result<Read<Vec<PageSummary>>, EngineError> {
         self.graph.read_with(self.freshness, Index::pages)
+    }
+
+    /// Filter pages under the chosen freshness policy.
+    pub fn filter_pages(
+        &mut self,
+        filter: &PageFilter,
+    ) -> Result<Read<PageFilterResult>, EngineError> {
+        self.graph.filter_pages_with(self.freshness, filter)
     }
 
     /// Every block of one page in preorder order with its text, or `None` when the page has no

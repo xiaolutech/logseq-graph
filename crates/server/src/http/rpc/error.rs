@@ -260,6 +260,17 @@ pub(super) fn query_error(error: EngineError, query: &str) -> RequestError {
     }
 }
 
+pub(super) fn page_filter_error(error: EngineError) -> RequestError {
+    match error {
+        EngineError::InvalidPageFilter(error) => params_error(
+            "invalid-page-filter",
+            format!("invalid page filter: {error}"),
+            json!({"reason": error.to_string()}),
+        ),
+        other => internal(other),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

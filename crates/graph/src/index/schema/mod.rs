@@ -102,7 +102,8 @@ use super::IndexError;
 /// Version 20 stores block planning timestamps independently of journal-page dates.
 /// Version 21 stores unresolved block embeds and graph-relative asset targets.
 /// Version 22 stores additional task markers and indexes planning dates by kind and day.
-pub(super) const SCHEMA_VERSION: i64 = 22;
+/// Version 23 adds `page_property_refs.journal_date` for projected journal-date property filters.
+pub(super) const SCHEMA_VERSION: i64 = 23;
 
 /// Version of the page projection in this build.
 ///

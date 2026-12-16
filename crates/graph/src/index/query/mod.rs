@@ -39,6 +39,7 @@ pub(super) mod exec;
 mod facts;
 mod namespace;
 mod page;
+mod page_filter;
 mod search;
 #[cfg(test)]
 mod test_support;
@@ -54,6 +55,7 @@ pub(super) use namespace::{pages_from_namespace, pages_tree_from_namespace};
 pub(super) use page::{
     block_ancestor_texts, page_block_views, page_file, page_metadata, page_names, page_tree, pages,
 };
+pub(super) use page_filter::filter_pages;
 pub(super) use search::search;
 
 // The selector one block row carries, from the two identity columns it stores.

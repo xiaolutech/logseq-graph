@@ -24,6 +24,7 @@ mod move_intent;
 mod name;
 mod page;
 mod page_candidate;
+mod page_filter;
 mod query;
 mod read;
 mod repetition;
@@ -56,6 +57,9 @@ pub use move_intent::{MoveAnchorKind, MoveBlockAddress, MoveIntent};
 pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
+pub use page_filter::{
+    DateBound, DateSelection, PageFilter, PageFilterError, PageFilterResult, PagePropertyDateFilter,
+};
 pub use query::{
     CardsQueryContext, DateOperand, FlashcardQuery, PlanningKind, PlanningTimestamp, QueryBlock,
     QueryContext, QueryError, QueryExpr, QueryOutcome, QueryPage, QueryResult, SortOrder,

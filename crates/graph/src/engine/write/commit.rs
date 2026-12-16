@@ -168,6 +168,7 @@ impl Graph {
                 lineage,
             },
             self.source.property_rules(),
+            |title| self.source.journal_title_day(title),
         );
         #[cfg(test)]
         if injected_index_failure {

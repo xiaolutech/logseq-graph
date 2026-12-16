@@ -292,7 +292,7 @@ pub(super) fn page_row(
 /// The column has one spelling, so anything else is a row this build cannot read: reporting it is
 /// the only answer that is not a guess, and a substituted day would make an ordering quietly wrong
 /// instead of loudly broken.
-fn decode_journal_date(
+pub(super) fn decode_journal_date(
     stored: Option<String>,
     column: &'static str,
 ) -> Result<Option<JournalDate>, IndexError> {

@@ -32,6 +32,11 @@ commands:
                                 size, observation time, staleness
   pages [--date]                every page and its block count; --date adds a third column, the
                                 journal's day as YYYY-MM-DD and `-` for a page
+  filter-pages [options]        filter pages by --kind page|journal, --has-file true|false,
+                                --with-property <k>, --without-property <k>,
+                                --date-property <k> [--date-selection any|earliest|latest]
+                                [--date-min|--date-after|--date-max|--date-before <date|offset>],
+                                [--today <YYYY-MM-DD>] [--limit <n>] [--date]
   page <name>                   one page's metadata and properties
   tree <name>                   one page's blocks, two spaces of indent per level
   backlinks <name>              pages that reference <name>, with the referencing block

@@ -30,18 +30,61 @@ pub(crate) struct PageWrite<'a> {
     pub(crate) lineage: Option<&'a BlockLineage>,
 }
 
-pub(crate) const PAGE_PROPERTY_INSERTS: (&str, &str) = (
+const PAGE_PROPERTY_INSERT: &str =
     "INSERT INTO page_properties (page_id, ordinal, key, normalized_key, value, kind, scalar_integer)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-    "INSERT INTO page_property_refs (page_id, ordinal, member_ordinal, target_name, target_key)
-     VALUES (?1, ?2, ?3, ?4, ?5)",
-);
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
+const PAGE_PROPERTY_REF_INSERT: &str =
+    "INSERT INTO page_property_refs (page_id, ordinal, member_ordinal, target_name, target_key, journal_date)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
 const BLOCK_PROPERTY_INSERTS: (&str, &str) = (
     "INSERT INTO block_properties (block_id, ordinal, key, normalized_key, value, kind, scalar_integer)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
     "INSERT INTO block_property_refs (block_id, ordinal, member_ordinal, target_name, target_key)
      VALUES (?1, ?2, ?3, ?4, ?5)",
 );
+
+pub(crate) fn write_page_properties(
+    tx: &Transaction<'_>,
+    page_id: i64,
+    page: &ProjectedPage,
+) -> Result<(), IndexError> {
+    let mut properties = page.page_property_rows().enumerate().peekable();
+    if properties.peek().is_none() {
+        return Ok(());
+    }
+    let mut insert = tx.prepare_cached(PAGE_PROPERTY_INSERT)?;
+    for (ordinal, (property, facts, targets)) in properties {
+        let (kind, scalar_integer) = match &facts.value {
+            PropertyValue::Text(_) => ("text", None),
+            PropertyValue::Boolean(value) => ("boolean", Some(i64::from(*value))),
+            PropertyValue::Number(value) => ("number", Some(*value)),
+            PropertyValue::Refs(_) => ("refs", None),
+        };
+        insert.execute(params![
+            page_id,
+            ordinal as i64,
+            property.key(),
+            property.normalized_key(),
+            property.value(),
+            kind,
+            scalar_integer,
+        ])?;
+        if !targets.is_empty() {
+            let mut refs = tx.prepare_cached(PAGE_PROPERTY_REF_INSERT)?;
+            for (member, (name, key, journal_date)) in targets.iter().enumerate() {
+                refs.execute(params![
+                    page_id,
+                    ordinal as i64,
+                    member as i64,
+                    name,
+                    key,
+                    journal_date.map(|day| day.to_string()),
+                ])?;
+            }
+        }
+    }
+    Ok(())
+}
 
 /// Write the property rows of one page or block.
 ///
@@ -324,7 +367,7 @@ pub(crate) fn write_prepared_page_with_ids(
         revision,
     ])?;
     let page_id = tx.last_insert_rowid();
-    write_properties(tx, page_id, page.properties(), PAGE_PROPERTY_INSERTS)?;
+    write_page_properties(tx, page_id, page)?;
     super::super::identity::write_claims(tx, page_id, name, page)?;
 
     // Preorder guarantees that a parent is inserted before its children, so `block_ids`

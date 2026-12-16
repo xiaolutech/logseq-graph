@@ -37,9 +37,8 @@ pub(crate) use alignment::{reuse_by_content, StoredIdentity};
 pub(crate) use page::{ProjectedBlock, ProjectedPage};
 pub(crate) use write::{
     insert_block, is_unique_violation, marker_kind, mint_ephemeral_id, parse_ephemeral,
-    reusable_ephemeral_ids, reuse_by_lineage, write_block_facts, write_prepared_page,
-    write_prepared_page_with_ids, write_properties, write_timestamps, PageWrite,
-    PAGE_PROPERTY_INSERTS,
+    reusable_ephemeral_ids, reuse_by_lineage, write_block_facts, write_page_properties,
+    write_prepared_page, write_prepared_page_with_ids, write_timestamps, PageWrite,
 };
 
 use super::baseline::FileBaseline;
@@ -99,14 +98,12 @@ impl super::Index {
         document: &PageDocument,
         baseline: FileBaseline,
     ) -> Result<GraphMetadata, IndexError> {
-        self.replace_page_with_rules(
-            relative_path,
-            name,
-            journal_date,
+        let page = ProjectedPage::project_with_journal_titles(
             document,
-            baseline,
             &PropertyRules::default(),
-        )
+            |_| None,
+        )?;
+        self.replace_prepared_page(relative_path, name, journal_date, &page, baseline)
     }
 
     /// Replace every derived row of `name` with the page parsed into `document`, as one page of
@@ -126,7 +123,7 @@ impl super::Index {
             FileBaseline,
         )],
     ) -> Result<GraphMetadata, IndexError> {
-        self.replace_pages_with_rules(pages, &PropertyRules::default())
+        self.replace_pages_with_rules(pages, &PropertyRules::default(), |_| None)
     }
 
     pub(crate) fn replace_pages_with_rules(
@@ -139,13 +136,18 @@ impl super::Index {
             FileBaseline,
         )],
         rules: &PropertyRules,
+        mut resolve_journal_title: impl FnMut(&str) -> Option<JournalDate>,
     ) -> Result<GraphMetadata, IndexError> {
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let metadata = advance_revision(&tx)?;
         for (relative_path, name, journal_date, document, baseline) in pages {
-            let page = ProjectedPage::project(document, rules)?;
+            let page = ProjectedPage::project_with_journal_titles(
+                document,
+                rules,
+                &mut resolve_journal_title,
+            )?;
             let write = PageWrite {
                 path: relative_path,
                 fallback: name,
@@ -173,6 +175,7 @@ impl super::Index {
         )],
         initial_signature: Option<&str>,
         rules: &PropertyRules,
+        mut resolve_journal_title: impl FnMut(&str) -> Option<JournalDate>,
     ) -> Result<GraphMetadata, IndexError> {
         let tx = self
             .conn
@@ -184,7 +187,11 @@ impl super::Index {
         baseline::delete(&tx, old_path)?;
         let metadata = advance_revision(&tx)?;
         for (path, fallback, date, document, baseline) in pages {
-            let page = ProjectedPage::project(document, rules)?;
+            let page = ProjectedPage::project_with_journal_titles(
+                document,
+                rules,
+                &mut resolve_journal_title,
+            )?;
             let write = PageWrite {
                 path,
                 fallback,
@@ -208,19 +215,6 @@ impl super::Index {
         tx.commit()?;
         Ok(metadata)
     }
-    pub(crate) fn replace_page_with_rules(
-        &mut self,
-        relative_path: &Path,
-        name: &str,
-        journal_date: Option<JournalDate>,
-        document: &PageDocument,
-        baseline: FileBaseline,
-        rules: &PropertyRules,
-    ) -> Result<GraphMetadata, IndexError> {
-        let page = ProjectedPage::project(document, rules)?;
-        self.replace_prepared_page(relative_path, name, journal_date, &page, baseline)
-    }
-
     pub(crate) fn replace_prepared_page(
         &mut self,
         relative_path: &Path,
@@ -253,6 +247,7 @@ impl super::Index {
         &mut self,
         update: PageUpdate<'_>,
         rules: &PropertyRules,
+        resolve_journal_title: impl FnMut(&str) -> Option<JournalDate>,
     ) -> Result<GraphMetadata, IndexError> {
         let PageUpdate {
             path,
@@ -262,7 +257,8 @@ impl super::Index {
             baseline,
             lineage,
         } = update;
-        let page = ProjectedPage::project(document, rules)?;
+        let page =
+            ProjectedPage::project_with_journal_titles(document, rules, resolve_journal_title)?;
         let tx = self
             .conn
             .transaction_with_behavior(TransactionBehavior::Immediate)?;

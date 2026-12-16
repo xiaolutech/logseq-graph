@@ -21,7 +21,8 @@ mod test_support;
 
 pub(crate) use command::{Command, Invocation, MoveDirection, Parsed};
 pub(crate) use defaults::{
-    BIND_DEFAULT, DEFAULT_POLL_INTERVAL, DEFAULT_QUERY_LIMIT, DEFAULT_SEARCH_LIMIT,
+    BIND_DEFAULT, DEFAULT_PAGE_FILTER_LIMIT, DEFAULT_POLL_INTERVAL, DEFAULT_QUERY_LIMIT,
+    DEFAULT_SEARCH_LIMIT,
 };
 pub(crate) use error::UsageError;
 pub(crate) use help::{HELP, USAGE};

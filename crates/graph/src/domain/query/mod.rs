@@ -269,6 +269,50 @@ pub enum DateOperand {
     JournalPage(String),
 }
 
+impl DateOperand {
+    /// Parse an absolute calendar date (`YYYY-MM-DD` or `YYYYMMDD`) or a relative date spelling
+    /// (`today`, `now`, `yesterday`, `tomorrow`, or `[+-]?<N>(d|w|m|y)`).
+    ///
+    /// Shared by simple-query date parsing and typed-filter adapters so both accept the same
+    /// relative-date vocabulary without duplicating parser logic.
+    pub fn parse_date_or_offset(text: &str) -> Result<Self, &'static str> {
+        let trimmed = text.trim();
+        if let Some(day) = JournalDate::parse_stored(trimmed) {
+            return Ok(Self::Day(day));
+        }
+        parse::parse_date_operand_text(trimmed)
+    }
+
+    /// Whether resolving this operand requires an explicit `today` reference day.
+    pub const fn is_relative(&self) -> bool {
+        matches!(
+            self,
+            Self::Today | Self::OffsetDays(_) | Self::OffsetMonths(_)
+        )
+    }
+
+    /// Resolve a calendar day or relative offset against `today`.
+    ///
+    /// Returns `Ok(None)` for [`DateOperand::JournalPage`], which depends on the graph's index.
+    /// Returns `Err` with the offending offset spelling when the arithmetic leaves the valid
+    /// `0000-01-01..=9999-12-31` calendar range.
+    pub fn resolve_with_today(&self, today: JournalDate) -> Result<Option<JournalDate>, String> {
+        match self {
+            Self::Day(day) => Ok(Some(*day)),
+            Self::Today => Ok(Some(today)),
+            Self::OffsetDays(days) => today
+                .checked_add_days(*days)
+                .map(Some)
+                .ok_or_else(|| format!("{days:+}d")),
+            Self::OffsetMonths(months) => today
+                .checked_add_months(*months)
+                .map(Some)
+                .ok_or_else(|| format!("{months:+}m")),
+            Self::JournalPage(_) => Ok(None),
+        }
+    }
+}
+
 /// What a query is answered against: the day relative operands count from, and how much to answer.
 ///
 /// Both fields are required, and neither has a default. A library that read the clock would answer

@@ -338,6 +338,36 @@ fn execute(
             }
         }
 
+        Command::FilterPages { filter, date } => {
+            let read = graph
+                .reads(freshness)
+                .filter_pages(filter)
+                .map_err(query_failure)?;
+            let result = read.value();
+            for page in result.pages() {
+                match (date, page.journal_date()) {
+                    (false, _) => line(
+                        &mut out,
+                        format_args!("{}  {}", page.name(), page.block_count()),
+                    ),
+                    (true, Some(day)) => line(
+                        &mut out,
+                        format_args!("{}  {}  {}", page.name(), page.block_count(), day),
+                    ),
+                    (true, None) => line(
+                        &mut out,
+                        format_args!("{}  {}  -", page.name(), page.block_count()),
+                    ),
+                }
+            }
+            if result.truncated() {
+                eprintln!(
+                    "truncated at {}: raise --limit to see the rest",
+                    filter.limit()
+                );
+            }
+        }
+
         Command::Page { name } => {
             let metadata = graph
                 .reads(freshness)
@@ -740,6 +770,7 @@ fn selector_not_found(selector: &BlockSelector) -> Failure {
 fn query_failure(error: EngineError) -> Failure {
     match error {
         EngineError::Query(error) => Failure::Query(error.to_string()),
+        EngineError::InvalidPageFilter(error) => Failure::Query(error.to_string()),
         other => Failure::Runtime(other.to_string()),
     }
 }

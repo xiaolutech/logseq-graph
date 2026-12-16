@@ -25,7 +25,7 @@ Test names come from `crates/server/tests/rpc.rs` and its topical submodules in
 the captured-answer differential suite in `crates/server/tests/official_parity.rs` (test names
 starting `row_NN_`).
 Rows #14-#19 are served
-by the 25-method RPC read slice and pinned by sandbox shape tests and the captured-answer suite.
+by the 26-method RPC read slice and pinned by sandbox shape tests and the captured-answer suite.
 A few RPC tests label one narrow behaviour `equivalent` inside a row classified
 `deliberate-difference`; the row classification is about the read as a whole.
 
@@ -158,6 +158,7 @@ has in this revision.
 | 27 | Out of scope | `logseq.Editor.appendBlock`, `logseq.Editor.getPageProperties`, `logseq.Editor.createJournalPage`: older official method names. | `append_block`, `page_properties`, `create_journal` for the surviving behaviour | out-of-scope | The compatibility record's deliberate deviations state these official methods no longer exist: page properties are read from the pre-block, journals use get-or-create, and the dead `appendBlock` was mapped to `appendBlockInPage`. There is no official method to be equivalent to. | `method_names_with_and_without_the_sub_namespace_are_equivalent`; `rest_endpoints_are_gone_and_only_post_api_is_answered` |
 | 28 | RPC reads | `logseq.App.checkCurrentIsDBGraph()`, args `[]`: answers whether the connected graph is the DB edition. | `logseq.App.checkCurrentIsDBGraph` (an own constant, no engine read) | deliberate-difference | ADR-0001 makes Markdown files the only source of product facts, so this projection is the file edition and the probe always answers `false` — a client probing a file graph should learn the file answer, not parse a refusal. Measured on the live official file-edition server (2026-11-19) the same call answers `MethodNotExist: check_current_is_db_graph`, so the `false` here is a deliberate choice, not a captured equivalence. It needs no graph read and declares no freshness policy (ADR-0008). | `extension_reads_are_all_answered` |
 | 29 | RPC reads | `logseq.Editor.getCurrentPage()`, args `[]`: answers the page the editor currently has open, or `nil`. | `logseq.Editor.getCurrentPage` (an own constant, no engine read) | out-of-scope | There is no editor (ADR-0003), so the official "no current page" value `null` is the honest answer; the client's feature degrades instead of failing with a method-not-found it would have to parse. No parity is claimed. | `extension_reads_are_all_answered`; `get_current_page_answers_null_without_an_editor` |
+| 30 | RPC reads | No official method filters pages by kind, file presence, property presence/absence, and typed journal-date property bounds. | `Graph::reads().filter_pages()` (`logseq.Graph.filterPages`) | out-of-scope | ADR-0020 and ADR-0021 define this typed extension read under the exact `logseq.Graph.filterPages` spelling; it does not alter `logseq.DB.q` or `logseq.Graph.query` and claims no official API parity. | `filter_pages_filters_by_kind_file_properties_and_journal_dates` |
 
 ## Envelope facts
 
