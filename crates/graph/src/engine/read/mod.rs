@@ -1,4 +1,5 @@
-use crate::engine::{Freshness, Graph};
+use crate::engine::{EngineError, Freshness, Graph};
+use crate::source::{GraphPreferences, PreferredWorkflow};
 
 mod block;
 mod facts;
@@ -19,6 +20,15 @@ pub struct Reads<'a> {
 }
 
 impl Graph {
+    /// Read the graph's `:preferred-workflow` from `logseq/config.edn`, defaulting to
+    /// [`PreferredWorkflow::Now`] when not set. This reads the file, not the index.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or its configuration cannot be honored.
+    pub fn preferred_workflow(&self) -> Result<PreferredWorkflow, EngineError> {
+        Ok(GraphPreferences::load(self.source.root())?.preferred_workflow)
+    }
+
     /// Read under `freshness` instead of the policy these options installed.
     ///
     /// A graph opened with [`Freshness::CheckNow`] as its default scans once at open and again before

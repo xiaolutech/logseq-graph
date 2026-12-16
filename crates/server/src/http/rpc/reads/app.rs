@@ -1,3 +1,4 @@
+use logseq_graph::source::GraphPreferences;
 use serde_json::{json, Value};
 
 use super::super::call::Call;
@@ -39,20 +40,21 @@ pub(in crate::http::rpc) fn show_msg(
 
 /// The official answer is app state: theme, interface language, start of week, and the journal
 /// date format. A file-first projection states what the graph files hold — the graph identity,
-/// the format this surface serves, and the graph's own journal title pattern — and omits the
-/// app-state keys, which no file states (parity row #3). The format is read from `config.edn` on
-/// each call — a rare read, one small file — so a config edit the watcher re-reads cannot leave
-/// the answer stale.
+/// the format this surface serves, the graph's own journal title pattern and task workflow —
+/// and omits app-state keys that no file states (parity row #3). Preferences are read from
+/// `config.edn` on each call, with defaults if the file cannot be read or parsed.
 pub(in crate::http::rpc) fn user_configs(
     served: &Served,
     _call: &Call,
 ) -> Result<Value, RequestError> {
     let url = graph_url(&served.graph_root);
+    let preferences = GraphPreferences::load(&served.graph_root).unwrap_or_default();
     Ok(json!({
         "currentGraph": url,
         "me": {"repos": [{"url": url, "nfs?": true}]},
         "preferredFormat": "markdown",
-        "preferredDateFormat": logseq_graph::source::journal_page_title_format(&served.graph_root),
+        "preferredDateFormat": preferences.journal_page_title_format,
+        "preferredWorkflow": preferences.preferred_workflow.as_str(),
     }))
 }
 

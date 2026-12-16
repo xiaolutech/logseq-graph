@@ -49,7 +49,8 @@ pub(super) enum Method {
     DbQ,
     /// `logseq.App.getUserConfigs`: the official client's configuration read. A file-first
     /// projection answers the facts the graph files state — the graph identity, the format this
-    /// surface serves, and the journal page title format — and omits the app-state keys.
+    /// surface serves, the journal page title format, and the preferred task workflow — and omits
+    /// the app-state keys.
     UserConfigs,
     /// `logseq.Editor.getCurrentPage`: the page the editor has open. There is no editor here
     /// (ADR-0003), so the official "no current page" answer, `null`, is the honest one.

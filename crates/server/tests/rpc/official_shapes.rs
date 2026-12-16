@@ -308,8 +308,8 @@ fn get_all_pages_states_a_file_page_entry_beside_the_official_entity_fields() {
     );
 }
 
-/// #3 `logseq.App.getUserConfigs`: the graph's own journal title format answers as the official
-/// `preferredDateFormat`, and the app-state keys are the documented difference.
+/// #3 `logseq.App.getUserConfigs`: the graph supplies `preferredDateFormat` and
+/// `preferredWorkflow`, and the app-state keys are the documented difference.
 #[test]
 fn user_configs_answers_the_graph_facts_and_omits_app_state() {
     let sandbox = sandbox();
@@ -321,6 +321,10 @@ fn user_configs_answers_the_graph_facts_and_omits_app_state() {
         ours["preferredDateFormat"],
         json!("yyyy-MM-dd EEEE"),
         "the graph's own :journal/page-title-format answers, as the official answer states it: {ours}"
+    );
+    assert_eq!(
+        ours["preferredWorkflow"],
+        captured["result"]["preferredWorkflow"]
     );
     assert_eq!(
         ours["currentGraph"],
@@ -342,21 +346,37 @@ fn user_configs_answers_the_graph_facts_and_omits_app_state() {
             absent: &[
                 // Row #3: the official answer is app state. These keys live in the app's settings,
                 // not in a graph file, so a file-first projection cannot state them; the ones that
-                // would be config.edn keys (`:preferred-language`, `:preferred-todo`,
-                // `:preferred-workflow`) are a follow-up slice with no consumer yet (HANDOFF).
+                // would be config.edn keys (`:preferred-language`, `:preferred-todo`)
+                // are not exposed here.
                 "getUserConfigs.result.enabledFlashcards",
                 "getUserConfigs.result.enabledJournals",
                 "getUserConfigs.result.preferredLanguage",
                 "getUserConfigs.result.preferredStartOfWeek",
                 "getUserConfigs.result.preferredThemeMode",
                 "getUserConfigs.result.preferredTodo",
-                "getUserConfigs.result.preferredWorkflow",
                 "getUserConfigs.result.showBrackets",
             ],
             retyped: &[],
             empty: &[],
         },
     );
+}
+
+#[test]
+fn user_configs_reads_the_preferred_workflow_per_call() {
+    let sandbox = sandbox();
+    sandbox.write("logseq/config.edn", "{:preferred-workflow :now}");
+    let server = Server::start_without_watcher(&sandbox.graph_root(), "shape-workflow");
+    let preferred_workflow = || {
+        server.call("logseq.App.getUserConfigs", json!([])).result()["preferredWorkflow"].clone()
+    };
+    assert_eq!(preferred_workflow(), json!("now"));
+
+    sandbox.write("logseq/config.edn", "{:preferred-workflow :todo}");
+    assert_eq!(preferred_workflow(), json!("todo"));
+
+    sandbox.write("logseq/config.edn", "{}");
+    assert_eq!(preferred_workflow(), json!("now"));
 }
 
 /// `preferredDateFormat` is read from `config.edn` on each call, so an edit the watcher re-reads

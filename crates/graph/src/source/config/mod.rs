@@ -6,7 +6,8 @@
 //! would silently disagree with Logseq.
 //!
 //! Honoured keys: `:file/name-format`, `:journal/file-name-format`, `:journal/page-title-format`,
-//! `:preferred-format`, `:text-formats` (empty only), `:favorites`, `:default-home` (page only),
+//! `:preferred-format`, `:preferred-workflow`, `:text-formats` (empty only), `:favorites`,
+//! `:default-home` (page only),
 //! `:property-pages/enabled?`, `:property-pages/excludelist`, `:ignored-page-references-keywords`,
 //! `:property/separated-by-commas`, `:feature/enable-timetracking?`, and
 //! `:logbook/settings` (only `:with-second-support?`).
@@ -72,6 +73,59 @@ mod name_format;
 use edn::{Reader, Value};
 pub(crate) use name_format::{NameDecodeError, NameEncodeError, NameFormat};
 
+/// The task workflow selected in the graph's `:preferred-workflow` setting.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum PreferredWorkflow {
+    /// LATER and NOW. Logseq's default when no preference is set.
+    #[default]
+    Now,
+    /// TODO and DOING.
+    Todo,
+}
+
+impl PreferredWorkflow {
+    /// The lowercase workflow name, without EDN's leading colon.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Now => "now",
+            Self::Todo => "todo",
+        }
+    }
+}
+
+/// User preferences stored in the graph rather than in Logseq's app state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GraphPreferences {
+    /// The graph's `:journal/page-title-format` pattern.
+    pub journal_page_title_format: String,
+    /// The graph's `:preferred-workflow` choice.
+    pub preferred_workflow: PreferredWorkflow,
+}
+
+impl Default for GraphPreferences {
+    fn default() -> Self {
+        Self {
+            journal_page_title_format: DEFAULT_JOURNAL_PAGE_TITLE_FORMAT.to_owned(),
+            preferred_workflow: PreferredWorkflow::default(),
+        }
+    }
+}
+
+impl GraphPreferences {
+    /// Read the graph's current preferences from `logseq/config.edn`, with Logseq defaults for
+    /// absent keys or an absent file.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or its configuration cannot be honored.
+    pub fn load(root: &Path) -> Result<Self, SourceError> {
+        let config = GraphConfig::load(root)?;
+        Ok(Self {
+            journal_page_title_format: config.journal_page_title_format().pattern().to_owned(),
+            preferred_workflow: config.preferred_workflow,
+        })
+    }
+}
+
 /// The configuration this build honors.
 ///
 /// A graph without `logseq/config.edn` gets Logseq's defaults, which is also what an empty file or
@@ -83,6 +137,7 @@ pub(crate) struct GraphConfig {
     name_format: NameFormat,
     journal_file_name_format: JournalFileNameFormat,
     journal_page_title_format: JournalPageTitleFormat,
+    preferred_workflow: PreferredWorkflow,
     favorites: Vec<String>,
     home: Option<String>,
     property_rules: PropertyRules,
@@ -116,6 +171,7 @@ impl Default for GraphConfig {
                 DEFAULT_JOURNAL_PAGE_TITLE_FORMAT,
             )
             .expect("the default journal page title format is supported"),
+            preferred_workflow: PreferredWorkflow::default(),
             favorites: Vec::new(),
             home: None,
             property_rules: PropertyRules::default(),
@@ -307,6 +363,22 @@ impl GraphConfig {
                     ":preferred-format must be a keyword or a string",
                 ));
             }
+            ("preferred-workflow", Value::Keyword(workflow)) => {
+                self.preferred_workflow = match workflow.as_str() {
+                    "now" => PreferredWorkflow::Now,
+                    "todo" => PreferredWorkflow::Todo,
+                    unsupported => {
+                        return Err(SourceError::UnsupportedConfig {
+                            path: path.to_owned(),
+                            key: ":preferred-workflow",
+                            value: format!(":{unsupported}"),
+                        });
+                    }
+                };
+            }
+            ("preferred-workflow", _) => {
+                return Err(invalid(path, ":preferred-workflow must be a keyword"));
+            }
             // An empty list is Logseq's default and declares nothing extra. A non-empty list
             // declares additional text formats, which this Markdown-only build cannot honor.
             ("text-formats", Value::Collection { source, empty, .. }) => {
@@ -488,9 +560,9 @@ fn invalid(path: &Path, detail: &str) -> SourceError {
 /// default rather than a pattern the graph does not state; that failure is already published by the
 /// scan, and this read is not the place to report it twice.
 pub fn journal_page_title_format(root: &Path) -> String {
-    GraphConfig::load(root)
-        .map(|config| config.journal_page_title_format().pattern().to_owned())
-        .unwrap_or_else(|_| DEFAULT_JOURNAL_PAGE_TITLE_FORMAT.to_owned())
+    GraphPreferences::load(root)
+        .unwrap_or_default()
+        .journal_page_title_format
 }
 
 #[cfg(test)]
