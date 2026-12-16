@@ -34,16 +34,41 @@ fn preferred_workflow_reads_the_current_graph_config() {
 }
 
 #[test]
-fn quoted_and_unrecognized_workflows_do_not_block_graph_open() {
+fn workflow_values_follow_logseq_name_matching_without_blocking_graph_open() {
     let graph = TempGraph::new("preferred-workflow-compat");
     for (value, expected) in [
+        (":now", PreferredWorkflow::Now),
+        (":todo", PreferredWorkflow::Todo),
         ("\"todo\"", PreferredWorkflow::Todo),
         ("\"now\"", PreferredWorkflow::Now),
         ("\"TODO\"", PreferredWorkflow::Todo),
         (":NOW", PreferredWorkflow::Now),
+        (":later", PreferredWorkflow::Todo),
+        ("\"later\"", PreferredWorkflow::Todo),
+        ("\"\"", PreferredWorkflow::Todo),
         (":unknown", PreferredWorkflow::Now),
         ("\"unknown\"", PreferredWorkflow::Now),
+        ("\"Now\"", PreferredWorkflow::Todo),
+        (":now/later", PreferredWorkflow::Todo),
+        (":custom/pref-NOW", PreferredWorkflow::Now),
+        ("\"now/later\"", PreferredWorkflow::Now),
+        ("custom/pref-now", PreferredWorkflow::Now),
+        ("now/later", PreferredWorkflow::Todo),
+        ("^:marker custom/pref-now", PreferredWorkflow::Now),
+        ("\\n", PreferredWorkflow::Todo),
+        ("\\}", PreferredWorkflow::Todo),
+        ("nil", PreferredWorkflow::Now),
         ("false", PreferredWorkflow::Now),
+        ("true", PreferredWorkflow::Now),
+        ("-42", PreferredWorkflow::Now),
+        ("##NaN", PreferredWorkflow::Now),
+        ("[\"now\"]", PreferredWorkflow::Now),
+        ("[\\]]", PreferredWorkflow::Now),
+        ("(:now)", PreferredWorkflow::Now),
+        ("#{:now}", PreferredWorkflow::Now),
+        ("{:now true}", PreferredWorkflow::Now),
+        ("#:custom{:now true}", PreferredWorkflow::Now),
+        ("#inst \"2020-01-01\"", PreferredWorkflow::Now),
     ] {
         graph.write_config(&format!(
             "{{:preferred-workflow {value} :journal/page-title-format \"yyyy-MM-dd\"}}"
@@ -51,7 +76,8 @@ fn quoted_and_unrecognized_workflows_do_not_block_graph_open() {
         let opened = graph.open();
         assert_eq!(
             opened.preferred_workflow().expect("read workflow"),
-            expected
+            expected,
+            "workflow value: {value}"
         );
         assert_eq!(
             logseq_graph::source::journal_page_title_format(&graph.graph_root()),
