@@ -318,7 +318,7 @@ pub(super) fn property_keys(source: &str, set_only: bool) -> Result<Vec<Value>, 
     }
 }
 
-fn is_delimiter(byte: u8) -> bool {
+pub(super) fn is_delimiter(byte: u8) -> bool {
     matches!(
         byte,
         b' ' | b'\t' | b'\r' | b'\n' | b',' | b';' | b'"' | b'{' | b'}' | b'[' | b']' | b'(' | b')'

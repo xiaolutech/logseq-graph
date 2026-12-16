@@ -140,7 +140,19 @@ impl GraphSource {
             let mut after = before.clone();
             let name = workflow.as_str();
             match location {
-                WorkflowLocation::Value(span) => after.replace_range(span, &format!(":{name}")),
+                WorkflowLocation::Value(span) => {
+                    let bytes = before.as_bytes();
+                    let separator = |neighbor: Option<&u8>| {
+                        if neighbor.is_some_and(|&byte| !edn::is_delimiter(byte)) {
+                            " "
+                        } else {
+                            ""
+                        }
+                    };
+                    let left = separator(bytes.get(span.start - 1));
+                    let right = separator(bytes.get(span.end));
+                    after.replace_range(span, &format!("{left}:{name}{right}"));
+                }
                 WorkflowLocation::MapEnd(end) => {
                     let separator = if after[..end].ends_with('{') { "" } else { " " };
                     after.insert_str(end, &format!("{separator}:preferred-workflow :{name}"));

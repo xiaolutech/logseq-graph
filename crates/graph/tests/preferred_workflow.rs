@@ -89,6 +89,24 @@ fn setting_the_workflow_changes_only_its_top_level_value() {
 }
 
 #[test]
+fn setting_the_workflow_separates_a_keyword_from_touching_tokens() {
+    let graph = TempGraph::new("compact-preferred-workflow");
+    graph.write_config("{:preferred-workflow\"todo\":favorites [\"Alpha\"]}");
+    let opened = graph.open();
+    opened
+        .set_preferred_workflow(PreferredWorkflow::Now)
+        .expect("set workflow in a compact map");
+    assert_eq!(
+        fs::read_to_string(graph.graph_root().join("logseq/config.edn")).expect("read config"),
+        "{:preferred-workflow :now :favorites [\"Alpha\"]}"
+    );
+    assert_eq!(
+        opened.preferred_workflow().expect("read edited config"),
+        PreferredWorkflow::Now
+    );
+}
+
+#[test]
 fn setting_the_workflow_inserts_it_or_creates_the_config() {
     let graph = TempGraph::new("insert-preferred-workflow");
     let opened = graph.open();
