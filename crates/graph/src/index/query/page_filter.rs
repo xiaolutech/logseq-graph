@@ -95,7 +95,7 @@ fn build_filter_sql(
                  WHERE pp.page_id = p.id AND pp.normalized_key = ? \
               )",
         );
-        params.push(Value::Text(normalized_property_key(key)));
+        params.push(Value::Text(normalized_property_key(key.trim())));
     }
 
     for key in filter.without_properties() {
@@ -114,7 +114,7 @@ fn build_filter_sql(
                   ))",
             );
         }
-        params.push(Value::Text(normalized_property_key(key)));
+        params.push(Value::Text(normalized_property_key(key.trim())));
     }
 
     for date_filter in filter.date_filters() {
@@ -144,7 +144,9 @@ fn push_date_filter_sql(
                AND pp.kind = 'refs' \
                AND COALESCE(t.journal_date, r.journal_date) IS NOT NULL",
     );
-    params.push(Value::Text(normalized_property_key(date_filter.key())));
+    params.push(Value::Text(normalized_property_key(
+        date_filter.key().trim(),
+    )));
 
     match date_filter.selection() {
         DateSelection::Any => {
@@ -444,6 +446,42 @@ mod tests {
         assert_eq!(
             found.pages().iter().map(|p| p.name()).collect::<Vec<_>>(),
             vec!["CustomRef"]
+        );
+    }
+
+    #[test]
+    fn padded_property_keys_match_after_trimming() {
+        let mut index = Index::open_in_memory().expect("index");
+        project_with_iso_titles(
+            &mut index,
+            "pages/Keep.md",
+            "Keep",
+            None,
+            "status:: active\nverified:: [[2026-01-10]]\n\n- body\n",
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/Drop.md",
+            "Drop",
+            None,
+            "status:: active\narchived:: true\nverified:: [[2026-01-10]]\n\n- body\n",
+        );
+
+        let filter = PageFilter::new(10)
+            .with_property(" status ")
+            .without_property(" archived ")
+            .with_date_filter(PagePropertyDateFilter::new(
+                " verified ",
+                DateSelection::Latest,
+                Some(DateBound::inclusive(day(2026, 1, 1))),
+                Some(DateBound::inclusive(day(2026, 1, 31))),
+            ));
+        assert_eq!(filter.validate(), Ok(()));
+
+        let found = index.filter_pages(&filter).expect("filter");
+        assert_eq!(
+            found.pages().iter().map(|p| p.name()).collect::<Vec<_>>(),
+            vec!["Keep"]
         );
     }
 }
