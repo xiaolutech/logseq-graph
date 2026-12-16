@@ -25,6 +25,8 @@ decisions.
 | [0017](0017-concurrent-reads-use-a-bounded-connection-pool.md) | Concurrent reads use a bounded connection pool | Accepted |
 | [0018](0018-the-served-api-requires-a-bearer-token.md) | The served API requires a bearer token, like the official one | Accepted |
 | [0019](0019-block-identity-alignment-abstains-rather-than-guesses.md) | Block identity alignment abstains rather than guesses | Accepted |
+| [0020](0020-page-filters-are-extension-reads.md) | Page filters are extension reads, not Logseq queries | Accepted |
+| [0021](0021-journal-date-page-properties-have-a-typed-filter.md) | Journal-date page properties have a typed filter | Accepted |
 
 ## Format
 
