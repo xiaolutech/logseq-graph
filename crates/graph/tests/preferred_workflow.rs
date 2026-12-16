@@ -30,3 +30,30 @@ fn preferred_workflow_reads_the_current_graph_config() {
         );
     }
 }
+
+#[test]
+fn quoted_and_unrecognized_workflows_do_not_block_graph_open() {
+    let graph = TempGraph::new("preferred-workflow-compat");
+    for (value, expected) in [
+        ("\"todo\"", PreferredWorkflow::Todo),
+        ("\"now\"", PreferredWorkflow::Now),
+        ("\"TODO\"", PreferredWorkflow::Todo),
+        (":NOW", PreferredWorkflow::Now),
+        (":unknown", PreferredWorkflow::Now),
+        ("\"unknown\"", PreferredWorkflow::Now),
+        ("false", PreferredWorkflow::Now),
+    ] {
+        graph.write_config(&format!(
+            "{{:preferred-workflow {value} :journal/page-title-format \"yyyy-MM-dd\"}}"
+        ));
+        let opened = graph.open();
+        assert_eq!(
+            opened.preferred_workflow().expect("read workflow"),
+            expected
+        );
+        assert_eq!(
+            logseq_graph::source::journal_page_title_format(&graph.graph_root()),
+            "yyyy-MM-dd"
+        );
+    }
+}

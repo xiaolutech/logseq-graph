@@ -363,22 +363,13 @@ impl GraphConfig {
                     ":preferred-format must be a keyword or a string",
                 ));
             }
-            ("preferred-workflow", Value::Keyword(workflow)) => {
+            ("preferred-workflow", Value::Keyword(workflow) | Value::Text(workflow)) => {
                 self.preferred_workflow = match workflow.as_str() {
-                    "now" => PreferredWorkflow::Now,
-                    "todo" => PreferredWorkflow::Todo,
-                    unsupported => {
-                        return Err(SourceError::UnsupportedConfig {
-                            path: path.to_owned(),
-                            key: ":preferred-workflow",
-                            value: format!(":{unsupported}"),
-                        });
-                    }
+                    "todo" | "TODO" => PreferredWorkflow::Todo,
+                    _ => PreferredWorkflow::Now,
                 };
             }
-            ("preferred-workflow", _) => {
-                return Err(invalid(path, ":preferred-workflow must be a keyword"));
-            }
+            ("preferred-workflow", _) => self.preferred_workflow = PreferredWorkflow::default(),
             // An empty list is Logseq's default and declares nothing extra. A non-empty list
             // declares additional text formats, which this Markdown-only build cannot honor.
             ("text-formats", Value::Collection { source, empty, .. }) => {
