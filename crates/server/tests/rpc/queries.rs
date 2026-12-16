@@ -381,15 +381,15 @@ fn db_q_is_the_official_spelling_and_answers_the_official_array_shape() {
 fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
     let sandbox = Sandbox::new("rpc-filter-pages");
     sandbox.write(
-        "pages/Alpha.md",
+        "pages/FilterAlpha.md",
         "status:: active\nverified:: [[2026-01-10]], [[2026-02-01]]\n\n- one\n",
     );
     sandbox.write(
-        "pages/Beta.md",
+        "pages/FilterBeta.md",
         "status:: active\nverified:: [[2026-03-20]]\n\n- two\n",
     );
     sandbox.write(
-        "pages/Archived.md",
+        "pages/FilterArchived.md",
         "status:: active\narchived:: true\n\n- old\n",
     );
     sandbox.write("journals/2026_03_20.md", "- journal entry\n");
@@ -434,6 +434,6 @@ fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
     assert_eq!(filtered["limit"], json!(10), "{filtered}");
     let pages = filtered["pages"].as_array().expect("pages array");
     assert_eq!(pages.len(), 1, "{filtered}");
-    assert_eq!(pages[0]["name"], json!("Alpha"), "{filtered}");
+    assert_eq!(pages[0]["name"], json!("FilterAlpha"), "{filtered}");
     assert!(pages[0]["revision"].as_u64().is_some(), "{filtered}");
 }
