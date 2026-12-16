@@ -31,9 +31,9 @@ use std::time::Instant;
 use crate::document::PropertyRules;
 use crate::domain::JournalDate;
 
-pub use config::journal_page_title_format;
 use config::GraphConfig;
 pub(crate) use config::NameFormat;
+pub use config::{journal_page_title_format, GraphPreferences, PreferredWorkflow};
 
 pub(crate) use discovery::ChangeCheck;
 pub use discovery::PageFile;
