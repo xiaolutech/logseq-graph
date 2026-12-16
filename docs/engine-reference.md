@@ -362,7 +362,7 @@ writes in the official request shape over `POST /api`: one `{method, args}` call
 `logseq.<Namespace>.<method>`, with a per-request freshness policy (ADR-0008). Names resolve the
 official way: a `logseq.`-prefixed name by the snake form of its last dot segment
 (`logseq.Editor.get_page` and `logseq.getPage` are both `get_page`), a bare name as written
-(`get_block` resolves, `getPage` does not). `logseq.Graph.*` writes keep their exact names. The two file-tier reads,
+(`get_block` resolves, `getPage` does not). Writes keep their exact canonical names. The two file-tier reads,
 `logseq.Graph.getPageVersion` and `logseq.Graph.getPageSnapshot`, answer from the file and therefore
 declare no policy. Methods in the `logseq.Graph.*` namespace are this repository's own reads and writes and are
 not part of the official API contract; the `selector`, `freshness`, `truncated`, `limit` and `today`
@@ -591,6 +591,7 @@ them.
 | `logseq.Graph.ensureBlockId` | `[selector]` | bare UUID `id`, boolean `created`, durable `block` view |
 | `logseq.Graph.removeBlockProperty` | `[selector, key]` | `block` view |
 | `logseq.Graph.setBlockCollapsed` | `[selector, collapsed]` | `block` view |
+| `logseq.App.setCurrentGraphConfigs` | `[{"preferred-workflow": "now"}]` (or `"todo"`) | `null`; saves only the graph's task workflow |
 | `logseq.Graph.deletePage` | `[name]` | deleted `page` metadata |
 | `logseq.Graph.renamePage` | `[oldName, newName, baseVersion]` | renamed `page` metadata |
 | `logseq.Editor.renamePage` | `[oldName, newName]` or `[oldName, newName, redirect]` | `null`; no editor navigation |

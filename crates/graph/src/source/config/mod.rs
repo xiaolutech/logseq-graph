@@ -50,13 +50,16 @@
 //! - Every other key is presentation, feature flag, or content configuration.
 
 use std::collections::BTreeSet;
+use std::fs;
+use std::io;
+use std::ops::Range;
 use std::path::Path;
 
 use crate::document::PropertyRules;
 
 use super::error::SourceError;
-use super::file;
 use super::journal::{JournalFileNameFormat, JournalPageTitleFormat};
+use super::{file, write, GraphSource};
 
 /// Graph-relative path of the Logseq configuration file.
 const CONFIG_PATH: &str = "logseq/config.edn";
@@ -124,6 +127,56 @@ impl GraphPreferences {
             preferred_workflow: config.preferred_workflow,
         })
     }
+}
+
+impl GraphSource {
+    pub(crate) fn set_preferred_workflow(
+        &self,
+        workflow: PreferredWorkflow,
+    ) -> Result<(), SourceError> {
+        let path = self.resolve_target(&self.root().join(CONFIG_PATH))?;
+        if let Some(before) = file::read_text_if_exists(&path)? {
+            let (_, location) = GraphConfig::parse_with_workflow_location(&before, &path)?;
+            let mut after = before.clone();
+            let name = workflow.as_str();
+            match location {
+                WorkflowLocation::Value(span) => after.replace_range(span, &format!(":{name}")),
+                WorkflowLocation::MapEnd(end) => {
+                    let separator = if after[..end].ends_with('{') { "" } else { " " };
+                    after.insert_str(end, &format!("{separator}:preferred-workflow :{name}"));
+                }
+                WorkflowLocation::NoMap => {
+                    let eol = if after.contains("\r\n") { "\r\n" } else { "\n" };
+                    if !after.is_empty() && after != "\u{feff}" && !after.ends_with('\n') {
+                        after.push_str(eol);
+                    }
+                    after.push_str(&format!("{{:preferred-workflow :{name}}}"));
+                }
+            }
+            if before != after {
+                write::write_text_checked(&path, &after, file::content_fingerprint(&before))?;
+            }
+            return Ok(());
+        }
+
+        let dir = self.root().join("logseq");
+        match fs::create_dir(&dir) {
+            Ok(()) => write::sync_directory(Some(self.root()))?,
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(source) => return Err(SourceError::Io { path: dir, source }),
+        }
+        let path = self.resolve_target(&path)?;
+        write::install_new_text(
+            &path,
+            &format!("{{:preferred-workflow :{}}}\n", workflow.as_str()),
+        )
+    }
+}
+
+enum WorkflowLocation {
+    NoMap,
+    MapEnd(usize),
+    Value(Range<usize>),
 }
 
 /// The configuration this build honors.
@@ -246,28 +299,38 @@ impl GraphConfig {
 
     /// Parse the supported subset of an EDN configuration map.
     pub(crate) fn parse(text: &str, path: &Path) -> Result<Self, SourceError> {
+        Self::parse_with_workflow_location(text, path).map(|(config, _)| config)
+    }
+
+    fn parse_with_workflow_location(
+        original: &str,
+        path: &Path,
+    ) -> Result<(Self, WorkflowLocation), SourceError> {
         // A leading byte order mark is an editor artifact. Page files keep theirs because rendering
         // must reproduce them; the configuration is only read, so one leading mark is skipped.
-        let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        let text = original.strip_prefix('\u{feff}').unwrap_or(original);
+        let bom_len = original.len() - text.len();
         let mut reader = Reader::new(text);
         let mut config = Self::default();
 
         reader.skip_trivia();
         if reader.at_end() {
-            return Ok(config);
+            return Ok((config, WorkflowLocation::NoMap));
         }
         if reader.peek() != Some(b'{') {
             return Err(invalid(path, "expected a map at the top level"));
         }
         reader.bump();
 
-        loop {
+        let mut workflow_span = None;
+        let map_end = loop {
             reader.skip_trivia();
             match reader.peek() {
                 None => return Err(invalid(path, "top-level map is not closed")),
                 Some(b'}') => {
+                    let end = reader.position() + bom_len;
                     reader.bump();
-                    break;
+                    break end;
                 }
                 Some(b':') => {}
                 Some(other) => {
@@ -280,17 +343,24 @@ impl GraphConfig {
 
             let key = reader.read_keyword();
             reader.skip_trivia();
+            let start = reader.position();
             let value = reader
                 .read_value()
                 .map_err(|detail| invalid(path, &detail))?;
+            if key == "preferred-workflow" {
+                workflow_span = Some(start + bom_len..reader.position() + bom_len);
+            }
             config.apply(&key, value, path)?;
-        }
+        };
 
         reader.skip_trivia();
         if !reader.at_end() {
             return Err(invalid(path, "content follows the top-level map"));
         }
-        Ok(config)
+        Ok((
+            config,
+            workflow_span.map_or(WorkflowLocation::MapEnd(map_end), WorkflowLocation::Value),
+        ))
     }
 
     /// Apply one top-level configuration entry.

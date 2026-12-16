@@ -11,7 +11,7 @@ use super::writes;
 const FRESHNESS_VALUES: &str = "last, check, verify";
 
 /// Resolve a method name the way the official server does: a `logseq.` name resolves by the snake
-/// form of its leaf, a bare name as written; writes keep their exact `logseq.Graph` name.
+/// form of its leaf, a bare name as written; writes keep their exact canonical name.
 fn resolve_method(name: &str) -> Result<Method, RequestError> {
     methods::resolve(name).map_err(|leaf| RequestError::MethodNotFound {
         method: name.to_owned(),
@@ -396,6 +396,7 @@ mod tests {
             "logseq.Graph.upsertBlockProperty",
             "logseq.Graph.removeBlockProperty",
             "logseq.Graph.setBlockCollapsed",
+            "logseq.App.setCurrentGraphConfigs",
             "logseq.Graph.deletePage",
             "logseq.Graph.renamePage",
             "logseq.Editor.renamePage",
@@ -410,7 +411,7 @@ mod tests {
         assert_eq!(error.data()["methods"], json!(methods::read_names()));
         assert_eq!(error.data()["write_methods"], json!(methods::write_names()));
         assert_eq!(methods::read_names().len(), 26);
-        assert_eq!(methods::write_names().len(), 18);
+        assert_eq!(methods::write_names().len(), 19);
     }
 
     #[test]

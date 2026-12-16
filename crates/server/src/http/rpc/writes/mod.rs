@@ -1,4 +1,4 @@
-//! Translation between `logseq.Graph` write calls and the library's write facade.
+//! Translation between RPC write calls and the library's write facade.
 
 mod answer;
 mod batch;
@@ -15,6 +15,7 @@ use super::state::Served;
 pub(crate) use error::{error_code, error_data, error_status};
 use logseq_graph::domain::{BlockSelector, JournalDate, PageOperation};
 use logseq_graph::engine::{Graph, MoveTarget};
+use logseq_graph::source::PreferredWorkflow;
 use params::invalid;
 use serde_json::{json, Value};
 
@@ -34,6 +35,7 @@ pub(crate) enum WriteMethod {
     UpsertBlockProperty,
     RemoveBlockProperty,
     SetBlockCollapsed,
+    SetCurrentGraphConfigs,
     DeletePage,
     RenamePage,
     EditorRenamePage,
@@ -109,6 +111,7 @@ pub(crate) enum WriteRequest {
         selector: BlockSelector,
         collapsed: bool,
     },
+    SetPreferredWorkflow(PreferredWorkflow),
     DeletePage {
         name: String,
     },
@@ -167,11 +170,29 @@ pub(crate) fn parse(method: WriteMethod, args: Vec<Value>) -> Result<WriteReques
         WriteMethod::UpsertBlockProperty => properties::parse_upsert_block_property(method, &args),
         WriteMethod::RemoveBlockProperty => properties::parse_remove_block_property(method, &args),
         WriteMethod::SetBlockCollapsed => blocks::parse_set_block_collapsed(method, &args),
+        WriteMethod::SetCurrentGraphConfigs => parse_graph_configs(method, &args[0]),
         WriteMethod::DeletePage => pages::parse_delete_page(method, &args),
         WriteMethod::RenamePage | WriteMethod::EditorRenamePage => {
             pages::parse_rename_page(method, &args)
         }
         WriteMethod::CommitPage => batch::parse_commit_page(method, &args),
+    }
+}
+
+fn parse_graph_configs(method: WriteMethod, configs: &Value) -> Result<WriteRequest, RequestError> {
+    let workflow = configs
+        .as_object()
+        .filter(|configs| configs.len() == 1)
+        .and_then(|configs| configs.get("preferred-workflow"))
+        .and_then(Value::as_str);
+    match workflow {
+        Some("now") => Ok(WriteRequest::SetPreferredWorkflow(PreferredWorkflow::Now)),
+        Some("todo") => Ok(WriteRequest::SetPreferredWorkflow(PreferredWorkflow::Todo)),
+        _ => Err(invalid(
+            method,
+            "expected an object with only preferred-workflow set to now or todo",
+            json!({"parameter": "configs", "allowed": {"preferred-workflow": ["now", "todo"]}}),
+        )),
     }
 }
 
@@ -208,6 +229,9 @@ fn write(graph: &mut Graph, request: &WriteRequest) -> Result<Value, RequestErro
             selector,
             collapsed,
         } => blocks::set_block_collapsed(graph, selector, collapsed),
+        WriteRequest::SetPreferredWorkflow(workflow) => graph
+            .set_preferred_workflow(*workflow)
+            .map(|()| Value::Null),
         WriteRequest::DeletePage { name } => pages::delete_page(graph, name),
         WriteRequest::RenamePage {
             old_name,
@@ -313,6 +337,10 @@ mod tests {
                 vec![json!(id), json!("key")],
             ),
             (WriteMethod::SetBlockCollapsed, vec![json!(id), json!(true)]),
+            (
+                WriteMethod::SetCurrentGraphConfigs,
+                vec![json!({"preferred-workflow": "todo"})],
+            ),
             (WriteMethod::DeletePage, vec![json!("alpha")]),
             (
                 WriteMethod::CommitPage,

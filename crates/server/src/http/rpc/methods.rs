@@ -128,9 +128,8 @@ impl Spec {
 
     fn matches(&self, name: &str, lookup: &str) -> bool {
         match self.method {
-            // A write resolves only under its exact canonical name: the `logseq.Graph` namespace is
-            // this surface's own contract (ADR-0014), and the official leaf rule is a read alias,
-            // never a second way to reach a write.
+            // A write resolves only under its exact canonical name (ADR-0014). The official leaf
+            // rule is a read alias, never a second way to reach a write.
             Method::Write(_) | Method::FilterPages => name == self.canonical,
             _ => snake_leaf(self.leaf()) == lookup,
         }
@@ -358,6 +357,11 @@ const SPECS: &[Spec] = &[
         WriteMethod::SetBlockCollapsed,
         "logseq.Graph.setBlockCollapsed",
         2,
+    ),
+    Spec::write(
+        WriteMethod::SetCurrentGraphConfigs,
+        "logseq.App.setCurrentGraphConfigs",
+        1,
     ),
     Spec::write(WriteMethod::DeletePage, "logseq.Graph.deletePage", 1),
     Spec::write(WriteMethod::RenamePage, "logseq.Graph.renamePage", 3),

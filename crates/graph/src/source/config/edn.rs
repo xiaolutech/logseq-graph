@@ -43,6 +43,10 @@ impl<'a> Reader<'a> {
         self.pos >= self.bytes.len()
     }
 
+    pub(super) fn position(&self) -> usize {
+        self.pos
+    }
+
     pub(in crate::source) fn peek(&self) -> Option<u8> {
         self.bytes.get(self.pos).copied()
     }
