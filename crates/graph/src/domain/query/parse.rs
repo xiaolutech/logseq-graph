@@ -709,13 +709,9 @@ fn property_key(form: &str, written: &str) -> Result<String, QueryError> {
     Ok(key.to_owned())
 }
 
-/// One side of a `(between …)` interval.
-fn date_operand(form: &str, written: &Sexp, text: &str) -> Result<DateOperand, QueryError> {
-    // A reference is the absolute spelling: the graph is the only thing that can say which day a
-    // journal page title denotes, so the name is kept for the executor to resolve.
-    if let Sexp::PageRef(name) = written {
-        return Ok(DateOperand::JournalPage(name.clone()));
-    }
+/// Parse a non-reference date operand spelling (`today`, `yesterday`, `tomorrow`, `YYYYMMDD`, or
+/// `[+-]?<N>(d|w|m|y)`).
+pub(super) fn parse_date_operand_text(text: &str) -> Result<DateOperand, &'static str> {
     let folded = text.trim().to_ascii_lowercase();
     let plain = match folded.as_str() {
         "today" | "now" => Some(DateOperand::Today),
@@ -726,19 +722,14 @@ fn date_operand(form: &str, written: &Sexp, text: &str) -> Result<DateOperand, Q
     if let Some(operand) = plain {
         return Ok(operand);
     }
-    let invalid = |detail: &str| QueryError::InvalidArgument {
-        form: form.to_owned(),
-        argument: text.to_owned(),
-        detail: detail.to_owned(),
-    };
     if folded.len() == 8 && folded.bytes().all(|byte| byte.is_ascii_digit()) {
         let stored = format!("{}-{}-{}", &folded[..4], &folded[4..6], &folded[6..]);
         return JournalDate::parse_stored(&stored)
             .map(DateOperand::Day)
-            .ok_or_else(|| invalid("expected a valid journal day in YYYYMMDD form"));
+            .ok_or("expected a valid journal day in YYYYMMDD form");
     }
     if folded.is_empty() {
-        return Err(invalid("expected a date operand"));
+        return Err("expected a date operand");
     }
     let (rest, sign) = if let Some(rest) = folded.strip_prefix('-') {
         (rest, -1)
@@ -746,40 +737,50 @@ fn date_operand(form: &str, written: &Sexp, text: &str) -> Result<DateOperand, Q
         (folded.strip_prefix('+').unwrap_or(&folded), 1)
     };
     let Some(unit) = rest.chars().last() else {
-        return Err(invalid("expected an offset number and unit"));
+        return Err("expected an offset number and unit");
     };
     let digits = &rest[..rest.len() - unit.len_utf8()];
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Err(invalid(
-            "expected a whole number of days, weeks, months, or years",
-        ));
+        return Err("expected a whole number of days, weeks, months, or years");
     }
     let count = digits
         .parse::<i64>()
-        .map_err(|_| invalid("that offset is too large"))?;
+        .map_err(|_| "that offset is too large")?;
     let scaled = |unit_in_days: i64| {
         count
             .checked_mul(unit_in_days)
             .and_then(|scaled| scaled.checked_mul(sign))
             .map(DateOperand::OffsetDays)
-            .ok_or_else(|| invalid("that offset is too large"))
+            .ok_or("that offset is too large")
     };
     let scaled_months = |unit_in_months: i64| {
         count
             .checked_mul(unit_in_months)
             .and_then(|scaled| scaled.checked_mul(sign))
             .map(DateOperand::OffsetMonths)
-            .ok_or_else(|| invalid("that offset is too large"))
+            .ok_or("that offset is too large")
     };
     match unit {
         'd' => scaled(1),
         'w' => scaled(7),
         'm' => scaled_months(1),
         'y' => scaled_months(12),
-        _ => Err(invalid(
-            "expected a unit: `d` days, `w` weeks, `m` months, or `y` years",
-        )),
+        _ => Err("expected a unit: `d` days, `w` weeks, `m` months, or `y` years"),
     }
+}
+
+/// One side of a `(between …)` interval.
+fn date_operand(form: &str, written: &Sexp, text: &str) -> Result<DateOperand, QueryError> {
+    // A reference is the absolute spelling: the graph is the only thing that can say which day a
+    // journal page title denotes, so the name is kept for the executor to resolve.
+    if let Sexp::PageRef(name) = written {
+        return Ok(DateOperand::JournalPage(name.clone()));
+    }
+    parse_date_operand_text(text).map_err(|detail| QueryError::InvalidArgument {
+        form: form.to_owned(),
+        argument: text.to_owned(),
+        detail: detail.to_owned(),
+    })
 }
 
 /// A form's argument count is not one it takes.

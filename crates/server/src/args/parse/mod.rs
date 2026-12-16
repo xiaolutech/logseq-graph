@@ -7,8 +7,10 @@ use logseq_graph::engine::Freshness;
 use super::arity::take_value;
 use super::{parse_day, Invocation, Parsed, UsageError};
 use dispatch::{build, Options};
+use page_filter::{parse_bool, parse_kind, parse_selection, PageFilterFlags};
 
 mod dispatch;
+mod page_filter;
 mod reads;
 mod serve;
 mod writes;
@@ -29,6 +31,7 @@ pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, Us
     let mut date = false;
     let mut tree = false;
     let mut today: Option<JournalDate> = None;
+    let mut page_filter = PageFilterFlags::default();
     let mut words: Vec<String> = Vec::new();
     let mut args = args.into_iter();
 
@@ -108,6 +111,45 @@ pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, Us
                 let value = take_value(&mut args, inline, "--today")?;
                 today = Some(parse_day(&value)?);
             }
+            "--kind" => {
+                let value = take_value(&mut args, inline, "--kind")?;
+                page_filter.kind = Some(parse_kind(&value)?);
+            }
+            "--has-file" => {
+                let value = take_value(&mut args, inline, "--has-file")?;
+                page_filter.has_file = Some(parse_bool("--has-file", &value)?);
+            }
+            "--with-property" => {
+                page_filter
+                    .with_properties
+                    .push(take_value(&mut args, inline, "--with-property")?);
+            }
+            "--without-property" => {
+                page_filter.without_properties.push(take_value(
+                    &mut args,
+                    inline,
+                    "--without-property",
+                )?);
+            }
+            "--date-property" => {
+                page_filter.date_property = Some(take_value(&mut args, inline, "--date-property")?);
+            }
+            "--date-selection" => {
+                let value = take_value(&mut args, inline, "--date-selection")?;
+                page_filter.date_selection = Some(parse_selection(&value)?);
+            }
+            "--date-min" => {
+                page_filter.date_min = Some(take_value(&mut args, inline, "--date-min")?);
+            }
+            "--date-max" => {
+                page_filter.date_max = Some(take_value(&mut args, inline, "--date-max")?);
+            }
+            "--date-after" => {
+                page_filter.date_after = Some(take_value(&mut args, inline, "--date-after")?);
+            }
+            "--date-before" => {
+                page_filter.date_before = Some(take_value(&mut args, inline, "--date-before")?);
+            }
             other if other.starts_with('-') && other != "-" => {
                 return Err(UsageError::UnknownOption(argument))
             }
@@ -127,6 +169,7 @@ pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, Us
             date,
             tree,
             today,
+            page_filter,
         },
     )?;
 

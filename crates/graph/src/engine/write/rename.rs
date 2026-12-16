@@ -350,6 +350,7 @@ impl Graph {
                 &pages,
                 fresh.then_some(source.signature()),
                 source.property_rules(),
+                |title| source.journal_title_day(title),
             )?)
         } else {
             Ok(self.index.metadata()?)

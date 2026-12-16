@@ -1,4 +1,4 @@
-use crate::domain::{BlockId, QueryError};
+use crate::domain::{BlockId, PageFilterError, QueryError};
 use crate::index::IndexError;
 use crate::source::{LockError, SourceError};
 
@@ -64,6 +64,8 @@ pub enum EngineError {
     /// reach a caller that asked the engine. A query that matched nothing is a successful read with
     /// an empty result, never this error.
     Query(QueryError),
+    /// A typed page filter failed domain validation before any freshness scan or SQL query ran.
+    InvalidPageFilter(PageFilterError),
 }
 
 impl std::fmt::Display for EngineError {
@@ -72,6 +74,7 @@ impl std::fmt::Display for EngineError {
             Self::Source(error) => write!(formatter, "{error}"),
             Self::Index(error) => write!(formatter, "{error}"),
             Self::Query(error) => write!(formatter, "{error}"),
+            Self::InvalidPageFilter(error) => write!(formatter, "{error}"),
             Self::Lock(error) => write!(
                 formatter,
                 "a pending cross-page move needs the graph write lock to recover, and it could \
@@ -117,6 +120,7 @@ impl std::error::Error for EngineError {
             Self::Source(error) => Some(error),
             Self::Index(error) => Some(error),
             Self::Query(error) => Some(error),
+            Self::InvalidPageFilter(error) => Some(error),
             Self::Lock(error) => Some(error),
             Self::StaleIndex { .. } => None,
             Self::ConfigurationChanged => None,
@@ -146,5 +150,11 @@ impl From<IndexError> for EngineError {
 impl From<QueryError> for EngineError {
     fn from(error: QueryError) -> Self {
         Self::Query(error)
+    }
+}
+
+impl From<PageFilterError> for EngineError {
+    fn from(error: PageFilterError) -> Self {
+        Self::InvalidPageFilter(error)
     }
 }

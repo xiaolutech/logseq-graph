@@ -432,7 +432,9 @@ impl Graph {
         // rest.
         let metadata = self
             .index
-            .replace_pages_with_rules(&pages, self.source.property_rules())
+            .replace_pages_with_rules(&pages, self.source.property_rules(), |title| {
+                self.source.journal_title_day(title)
+            })
             .map_err(|cause| MoveCommitError::Index {
                 page: destination_file.name().to_owned(),
                 path: destination_file.path().to_owned(),

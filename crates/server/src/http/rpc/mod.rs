@@ -88,6 +88,7 @@ fn handle(served: &Served, call: &Call) -> Result<Value, RequestError> {
         Method::GetPagesWithTag => reads::tags::get_pages_with_tag(served, call),
         Method::Search => reads::search::search(served, call),
         Method::Query => reads::query::query(served, call),
+        Method::FilterPages => reads::page_filter::filter_pages(served, call),
         Method::GetBlock => reads::blocks::get_block(served, call),
         Method::CheckCurrentIsDBGraph => reads::app::check_current_is_db_graph(served, call),
         Method::AppInfo => reads::app::app_info(served, call),

@@ -212,7 +212,8 @@ fn schema_columns_hold_only_derived_state() {
             "ordinal",
             "member_ordinal",
             "target_name",
-            "target_key"
+            "target_key",
+            "journal_date"
         ]
     );
     assert_eq!(

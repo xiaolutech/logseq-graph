@@ -10,6 +10,9 @@ pub(crate) const DEFAULT_SEARCH_LIMIT: u32 = 20;
 /// `(not …)` builds, so an answer that would be cut states that it was cut.
 pub(crate) const DEFAULT_QUERY_LIMIT: u32 = 20;
 
+/// Number of filtered pages printed when `--limit` is absent.
+pub(crate) const DEFAULT_PAGE_FILTER_LIMIT: u32 = 100;
+
 /// The address `serve` binds when `--bind` is absent: loopback only, so the read surface serves
 /// the machine it runs on and nothing outside it.
 pub(crate) const BIND_DEFAULT: &str = "127.0.0.1:8765";

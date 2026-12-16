@@ -1876,3 +1876,46 @@ fn block_reads_a_block_by_the_selector_a_query_printed() {
     assert!(text.contains("text: the only block"), "the block: {text}");
     assert!(text.contains("preorder: 0"), "its position: {text}");
 }
+
+#[test]
+fn filter_pages_filters_and_reports_truncation() {
+    let sandbox = Sandbox::new("cli-filter-pages");
+    sandbox.write("pages/Alpha.md", "verified:: [[2026-01-10]]\n\n- first\n");
+    sandbox.write("pages/Beta.md", "verified:: [[2026-01-15]]\n\n- second\n");
+    sandbox.write("pages/Fresh.md", "verified:: [[2026-03-25]]\n\n- third\n");
+
+    let missing_today = sandbox.run(&[
+        "filter-pages",
+        "--date-property",
+        "verified",
+        "--date-max",
+        "-30d",
+    ]);
+    assert_eq!(missing_today.status.code(), Some(2));
+
+    let output = sandbox.run(&[
+        "filter-pages",
+        "--kind",
+        "page",
+        "--has-file",
+        "true",
+        "--date-property",
+        "verified",
+        "--date-selection",
+        "latest",
+        "--date-max",
+        "-30d",
+        "--today",
+        "2026-04-01",
+        "--limit",
+        "1",
+        "--date",
+    ]);
+    let text = stdout_of(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(text, "Alpha  1  -\n", "stdout: {text}");
+    assert!(
+        stderr.contains("truncated at 1"),
+        "truncation warning on stderr: {stderr}"
+    );
+}

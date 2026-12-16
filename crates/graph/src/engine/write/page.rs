@@ -233,13 +233,26 @@ impl Graph {
         // check found none, and SQLite's uniqueness constraints are what make that impossible to
         // commit; then this call's file is removed, because a page file no row points at would make
         // the next scan see two files for one page name and refuse the graph.
-        let committed = match self.index.replace_page_with_rules(
+        let projected = match crate::index::PreparedPage::project_with_journal_titles(
+            &fresh_document,
+            self.source.property_rules(),
+            |title| self.source.journal_title_day(title),
+        ) {
+            Ok(projected) => projected,
+            Err(cause) => {
+                return Err(WriteError::IndexAfterWrite {
+                    page: fresh.name().to_owned(),
+                    path: fresh.path().to_owned(),
+                    cause,
+                });
+            }
+        };
+        let committed = match self.index.replace_prepared_page(
             fresh.relative_path(),
             fresh.name(),
             fresh.journal_date(),
-            &fresh_document,
+            &projected,
             baseline,
-            self.source.property_rules(),
         ) {
             Ok(committed) => committed,
             Err(cause) if is_unique_violation(&cause) => {

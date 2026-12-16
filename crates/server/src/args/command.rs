@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use logseq_graph::domain::{BlockSelector, JournalDate};
+use logseq_graph::domain::{BlockSelector, JournalDate, PageFilter};
 use logseq_graph::engine::Freshness;
 
 /// What one command line asked for.
@@ -36,6 +36,8 @@ pub(crate) enum Command {
     Info,
     /// Every page with its block count, and optionally the day a journal is.
     Pages { date: bool },
+    /// Pages matching typed kind, file, property, and journal-date predicates.
+    FilterPages { filter: PageFilter, date: bool },
     /// One page's metadata and properties.
     Page { name: String },
     /// One page's blocks, indented by depth.
@@ -164,6 +166,7 @@ impl Command {
             | Self::Move { .. } => false,
             Self::Info
             | Self::Pages { .. }
+            | Self::FilterPages { .. }
             | Self::Page { .. }
             | Self::Tree { .. }
             | Self::Backlinks { .. }

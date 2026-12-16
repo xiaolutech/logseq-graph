@@ -217,9 +217,10 @@ impl Graph {
         let baseline = baseline_for(file.metadata(), &text);
         let projection =
             if full || stored.is_none_or(|b| b.content_hash() != baseline.content_hash()) {
-                Some(PreparedPage::project(
+                Some(PreparedPage::project_with_journal_titles(
                     &PageDocument::parse(&text),
                     source.property_rules(),
+                    |title| source.journal_title_day(title),
                 )?)
             } else {
                 None

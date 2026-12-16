@@ -32,6 +32,8 @@ pub(super) enum Method {
     GetPageVersion,
     GetPageSnapshot,
     Query,
+    /// `logseq.Graph.filterPages`: typed page-level extension read (ADR-0020, ADR-0021).
+    FilterPages,
     GetBlock,
     /// `logseq.App.checkCurrentIsDBGraph`: the official client's probe for the DB edition. This
     /// projection is file-first (ADR-0001), so the answer is always `false`, without a graph read.
@@ -128,7 +130,7 @@ impl Spec {
             // A write resolves only under its exact canonical name: the `logseq.Graph` namespace is
             // this surface's own contract (ADR-0014), and the official leaf rule is a read alias,
             // never a second way to reach a write.
-            Method::Write(_) => name == self.canonical,
+            Method::Write(_) | Method::FilterPages => name == self.canonical,
             _ => snake_leaf(self.leaf()) == lookup,
         }
     }
@@ -218,6 +220,13 @@ const SPECS: &[Spec] = &[
         1,
         QUERY_OPTIONS,
         Some(MAX_QUERY_LIMIT),
+    ),
+    Spec::read(
+        Method::FilterPages,
+        "logseq.Graph.filterPages",
+        0,
+        NO_OPTIONS,
+        None,
     ),
     Spec::read(
         Method::GetBlock,

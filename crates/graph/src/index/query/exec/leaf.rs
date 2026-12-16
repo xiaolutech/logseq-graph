@@ -444,17 +444,10 @@ fn resolve_day(
         operand,
         detail: "the offset does not name a day on the calendar".to_owned(),
     };
+    if let Some(day) = operand.resolve_with_today(ctx.today()).map_err(overflow)? {
+        return Ok(day);
+    }
     match operand {
-        DateOperand::Day(day) => Ok(*day),
-        DateOperand::Today => Ok(ctx.today()),
-        DateOperand::OffsetDays(days) => Ok(ctx
-            .today()
-            .checked_add_days(*days)
-            .ok_or_else(|| overflow(format!("{days:+}d")))?),
-        DateOperand::OffsetMonths(months) => Ok(ctx
-            .today()
-            .checked_add_months(*months)
-            .ok_or_else(|| overflow(format!("{months:+}m")))?),
         DateOperand::JournalPage(name) => {
             let key = page_name_key(name);
             let stored: Option<Option<String>> = conn
@@ -474,6 +467,7 @@ fn resolve_day(
                 .into()),
             }
         }
+        _ => unreachable!("resolve_with_today handles every non-JournalPage operand"),
     }
 }
 

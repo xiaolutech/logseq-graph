@@ -8,8 +8,9 @@
 use super::{IndexError, MAX_BLOCK_DEPTH};
 use crate::document::{
     Block, BlockFacts, PageDocument, PageFacts, Property, PropertyFacts, PropertyRules,
+    PropertyValue,
 };
-use crate::domain::{page_name_key, BlockId, BlockMarker, Priority, TaskMarker};
+use crate::domain::{page_name_key, BlockId, BlockMarker, JournalDate, Priority, TaskMarker};
 /// One block of a projected page, in preorder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProjectedBlock {
@@ -93,6 +94,9 @@ pub(crate) fn keyed<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<(String
     out
 }
 
+/// One projected page-property reference: target name, folded key, and optional journal date.
+pub(crate) type ProjectedPropertyRef = (String, String, Option<JournalDate>);
+
 /// A page ready to be written as one unit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ProjectedPage {
@@ -100,6 +104,7 @@ pub(crate) struct ProjectedPage {
     facts: PageFacts,
     links: Vec<ProjectedLinks>,
     page_properties: Vec<PropertyFacts>,
+    page_property_refs: Vec<Vec<ProjectedPropertyRef>>,
     pub(crate) block_properties: Vec<Vec<PropertyFacts>>,
     title: Option<String>,
 }
@@ -108,9 +113,18 @@ impl ProjectedPage {
     /// Project every block of `document` into preorder rows, and extract the page's content facts.
     ///
     /// Fails with [`IndexError::TooDeep`] when the page nests deeper than the index supports.
+    #[cfg(test)]
     pub(crate) fn project(
         document: &PageDocument,
         rules: &PropertyRules,
+    ) -> Result<Self, IndexError> {
+        Self::project_with_journal_titles(document, rules, |_| None)
+    }
+
+    pub(crate) fn project_with_journal_titles(
+        document: &PageDocument,
+        rules: &PropertyRules,
+        mut resolve_journal_title: impl FnMut(&str) -> Option<JournalDate>,
     ) -> Result<Self, IndexError> {
         let facts = PageFacts::extract(document);
         let mut blocks = Vec::new();
@@ -195,6 +209,19 @@ impl ProjectedPage {
                 .collect()
         };
         let page_properties = interpret(facts.properties());
+        let page_property_refs = page_properties
+            .iter()
+            .map(|facts| match &facts.value {
+                PropertyValue::Refs(targets) => keyed(targets.iter().map(String::as_str))
+                    .into_iter()
+                    .map(|(name, key)| {
+                        let date = resolve_journal_title(&name);
+                        (name, key, date)
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
         let block_properties: Vec<_> = facts
             .blocks()
             .iter()
@@ -213,6 +240,7 @@ impl ProjectedPage {
             facts,
             links,
             page_properties,
+            page_property_refs,
             block_properties,
             title,
         })
@@ -233,6 +261,17 @@ impl ProjectedPage {
         &self,
     ) -> impl DoubleEndedIterator<Item = (&Property, &PropertyFacts)> {
         self.facts.properties().iter().zip(&self.page_properties)
+    }
+
+    pub(crate) fn page_property_rows(
+        &self,
+    ) -> impl Iterator<Item = (&Property, &PropertyFacts, &[ProjectedPropertyRef])> {
+        self.facts
+            .properties()
+            .iter()
+            .zip(&self.page_properties)
+            .zip(&self.page_property_refs)
+            .map(|((property, facts), refs)| (property, facts, refs.as_slice()))
     }
 
     pub(crate) fn name<'a>(&'a self, fallback: &'a str) -> &'a str {

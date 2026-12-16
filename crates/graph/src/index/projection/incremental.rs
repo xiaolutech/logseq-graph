@@ -1,7 +1,7 @@
 use super::{
     baseline, insert_block, is_unique_violation, mint_ephemeral_id, parse_ephemeral,
-    reuse_by_content, reuse_by_lineage, write_block_facts, write_properties, write_timestamps,
-    IndexError, PageWrite, ProjectedBlock, StoredIdentity, PAGE_PROPERTY_INSERTS,
+    reuse_by_content, reuse_by_lineage, write_block_facts, write_page_properties, write_timestamps,
+    IndexError, PageWrite, ProjectedBlock, StoredIdentity,
 };
 use crate::domain::{BlockMarker, EphemeralId};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -177,7 +177,7 @@ pub(super) fn write(tx: &Transaction<'_>, write: &PageWrite<'_>) -> Result<bool,
         write_blocks(tx, write, page_id, &old, &mapping, &reusable)?;
         tx.prepare_cached("DELETE FROM page_properties WHERE page_id = ?1")?
             .execute([page_id])?;
-        write_properties(tx, page_id, write.page.properties(), PAGE_PROPERTY_INSERTS)?;
+        write_page_properties(tx, page_id, write.page)?;
         tx.prepare_cached("DELETE FROM page_claims WHERE page_id = ?1")?
             .execute([page_id])?;
         super::super::identity::write_claims(
@@ -386,7 +386,7 @@ mod tests {
               ORDER BY child.preorder",
             "SELECT ordinal, key, normalized_key, value, kind, scalar_integer
                FROM page_properties ORDER BY 1",
-            "SELECT ordinal, member_ordinal, target_name, target_key
+            "SELECT ordinal, member_ordinal, target_name, target_key, journal_date
                FROM page_property_refs ORDER BY 1, 2, 3",
             "SELECT name, name_key, kind FROM page_claims ORDER BY 1, 2, 3",
             "SELECT preorder, ordinal, key, normalized_key, value, kind, scalar_integer
@@ -451,7 +451,10 @@ mod tests {
             super::super::write_prepared_page(&tx, &input).expect("fallback");
         }
         tx.commit().expect("commit");
-        full.replace_page_with_rules(path, "Test", None, &doc, baseline, &rules)
+        let projected =
+            super::super::ProjectedPage::project_with_journal_titles(&doc, &rules, |_| None)
+                .expect("project");
+        full.replace_prepared_page(path, "Test", None, &projected, baseline)
             .expect("full projection");
         equivalent(index, full);
     }

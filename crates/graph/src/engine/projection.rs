@@ -162,8 +162,11 @@ impl Graph {
             }
         }
 
-        let page =
-            PreparedPage::project(&PageDocument::parse(&text), self.source.property_rules())?;
+        let page = PreparedPage::project_with_journal_titles(
+            &PageDocument::parse(&text),
+            self.source.property_rules(),
+            |title| self.source.journal_title_day(title),
+        )?;
         let name = page.name(file.name());
         let old_name = self.index.page_name_for_path(file.relative_path())?;
         if old_name.as_deref() != Some(name) {

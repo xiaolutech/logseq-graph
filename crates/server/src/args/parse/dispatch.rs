@@ -3,6 +3,7 @@ use std::time::Duration;
 use logseq_graph::domain::JournalDate;
 
 use super::super::{Command, UsageError};
+use super::page_filter::PageFilterFlags;
 
 pub(super) struct Options {
     pub(super) freshness_flag: Option<&'static str>,
@@ -14,6 +15,7 @@ pub(super) struct Options {
     pub(super) date: bool,
     pub(super) tree: bool,
     pub(super) today: Option<JournalDate>,
+    pub(super) page_filter: PageFilterFlags,
 }
 
 pub(super) fn build(words: &[String], options: Options) -> Result<Command, UsageError> {
@@ -27,6 +29,7 @@ pub(super) fn build(words: &[String], options: Options) -> Result<Command, Usage
         date,
         tree,
         today,
+        page_filter,
     } = options;
     let Some(name) = words.first().map(String::as_str) else {
         return Err(UsageError::MissingCommand);
@@ -55,7 +58,7 @@ pub(super) fn build(words: &[String], options: Options) -> Result<Command, Usage
     // `--date` adds the third column of the `pages` listing and no other command prints one, so a
     // command that lists nothing cannot honour it. Refused for the reason `--bind` is: answering
     // while ignoring the flag would let a caller believe it saw a column that was never printed.
-    if date && name != "pages" {
+    if date && name != "pages" && name != "filter-pages" {
         return Err(UsageError::CommandNotForOption {
             option: "--date",
             command: name.to_owned(),
@@ -71,16 +74,20 @@ pub(super) fn build(words: &[String], options: Options) -> Result<Command, Usage
         });
     }
 
-    // `--today` moves the day a query's relative operands count from, and no other command has a
-    // day to move: refusing beats accepting a date that would change nothing.
-    if today.is_some() && name != "query" {
+    // `--today` moves the day a query's or page filter's relative operands count from.
+    if today.is_some() && name != "query" && name != "filter-pages" {
         return Err(UsageError::CommandNotForOption {
             option: "--today",
             command: name.to_owned(),
         });
     }
 
+    if name != "filter-pages" {
+        page_filter.reject_for(name)?;
+    }
+
     match name {
+        "filter-pages" => super::page_filter::build(arguments, limit, date, today, page_filter),
         "info" | "pages" | "page" | "tree" | "backlinks" | "tags" | "tag" | "search" | "find"
         | "namespace" | "query" | "block" => {
             super::reads::build(name, arguments, limit, date, tree, today)
