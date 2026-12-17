@@ -43,8 +43,8 @@ a new CVE published while `Cargo.lock` sits untouched, which is why `just deny` 
 than a hook.
 
 [CI](.github/workflows/ci.yml) runs the mise-pinned repository and dependency checks on Linux,
-macOS and Windows for pull requests and pushes to `main` or `devin/**`. The Windows jobs split
-the workspace tests between the graph crate and the remaining packages.
+macOS and Windows for pull requests and pushes to `main` or `devin/**`. The two Windows jobs
+split the graph integration targets and cover the rest of the workspace tests.
 
 Which lint goes in which tier — P0 in `[workspace.lints]`, P1/P2 as crate-root attributes, and why —
 is `docs/lint-policy.md`.

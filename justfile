@@ -113,7 +113,13 @@ test:
     cargo test --workspace
 
 _test-graph:
-    cargo test -p logseq-graph
+    cargo test -p logseq-graph --lib --test '[!a-m]*'
+    cargo test -p logseq-graph --doc
+
+# The two integration-target globs are complements; new targets land on exactly one shard.
+test-windows-remaining:
+    cargo test -p logseq-graph --test '[a-m]*'
+    cargo test --workspace --exclude logseq-graph
 
 # Supply-chain gate: RUSTSEC advisories, licence allow list, duplicate versions, crate sources
 # (`deny.toml`). Deliberately not part of `check`: cargo-deny fetches the advisory database on every

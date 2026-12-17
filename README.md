@@ -153,9 +153,9 @@ Hot-path changes require a performance row. Dependency/policy changes also run t
 supply-chain gate, separate from `just check`.
 
 [CI](.github/workflows/ci.yml) runs the repository and dependency checks on Linux, macOS and
-Windows for pull requests and pushes to `main` or `devin/**`. Windows splits the workspace tests,
-including doctests, between the graph crate and the remaining packages. Windows is tested but not
-released: installers cover macOS and Linux only, and directory sync has no Windows equivalent (see
+Windows for pull requests and pushes to `main` or `devin/**`. Two Windows jobs split the graph
+integration targets and run the rest of the workspace tests, including doctests. Windows is tested
+but not released: installers cover macOS and Linux only, and directory sync has no Windows equivalent (see
 [ADR-0004](docs/adr/0004-writes-commit-files-before-replacing-index-pages.md)).
 Optional real-graph tests skip without a supplied graph;
 see [verification notes](docs/engine-reference.md#verifying-against-a-real-graph).

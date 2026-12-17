@@ -38,7 +38,7 @@ jobs:
           - os: windows-latest
           - os: windows-latest
             remaining_tests: true
-            name_suffix: ', remaining workspace tests'
+            name_suffix: ', remaining tests'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,9 +60,9 @@ jobs:
           key: test-opt-level-1
           # Both Windows shards restore the same cache; only the full check saves it.
           save-if: ${{ !matrix.remaining_tests }}
-      - name: Test remaining workspace packages
+      - name: Test remaining Windows targets
         if: matrix.remaining_tests
-        run: mise exec -- cargo test --workspace --exclude logseq-graph
+        run: mise exec -- just test-windows-remaining
       - name: Run repository checks
         if: ${{ !matrix.remaining_tests }}
         # `bash` on every runner, because the TMPDIR fix below is POSIX shell and Windows defaults
