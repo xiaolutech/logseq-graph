@@ -42,7 +42,9 @@ that touches one of those files is red — the warm cache is not a fallback. Be 
 a new CVE published while `Cargo.lock` sits untouched, which is why `just deny` stays a habit rather
 than a hook.
 
-[CI](.github/workflows/ci.yml) runs the mise-pinned `just check` and `just deny` on Linux and macOS for pull requests and pushes to `main` or `devin/**`.
+[CI](.github/workflows/ci.yml) runs the mise-pinned repository and dependency checks on Linux,
+macOS and Windows for pull requests and pushes to `main` or `devin/**`. The two Windows jobs
+split the graph integration targets and cover the rest of the workspace tests.
 
 Which lint goes in which tier — P0 in `[workspace.lints]`, P1/P2 as crate-root attributes, and why —
 is `docs/lint-policy.md`.
