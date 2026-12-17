@@ -51,6 +51,12 @@ jobs:
           # before `[profile.test] opt-level = 1` would be restored as a full match and never
           # replaced. Bump this when a profile change should start a fresh cache.
           key: test-opt-level-1
+      - name: Install cargo-nextest
+        if: runner.os == 'Windows'
+        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: cargo-nextest
+          fallback: none
       - name: Run repository checks
         # `bash` on every runner, because the TMPDIR fix below is POSIX shell and Windows defaults
         # to PowerShell; Git Bash is on the image. macOS reports temporary paths under
@@ -62,6 +68,10 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then
             export TMPDIR="$(cd "$RUNNER_TEMP" && pwd -P)"
           fi
-          mise exec -- just check
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            mise exec -- just check-nextest
+          else
+            mise exec -- just check
+          fi
       - name: Check dependencies
         run: mise exec -- just deny

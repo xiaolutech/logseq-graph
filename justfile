@@ -95,9 +95,14 @@ update ID TEXT: _guard build
 msrv:
     cargo +1.89 check --workspace
 
-check:
+check: _check-spelling test _check-finish
+
+check-nextest: _check-spelling _test-nextest _check-finish
+
+_check-spelling:
     typos --force-exclude
-    cargo test --workspace
+
+_check-finish:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
     python3 scripts/check_perf_doc.py --self-test
@@ -106,6 +111,10 @@ check:
 
 test:
     cargo test --workspace
+
+_test-nextest:
+    cargo nextest run --workspace
+    cargo test --workspace --doc
 
 # Supply-chain gate: RUSTSEC advisories, licence allow list, duplicate versions, crate sources
 # (`deny.toml`). Deliberately not part of `check`: cargo-deny fetches the advisory database on every

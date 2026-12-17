@@ -152,8 +152,9 @@ and commit-subject checks. `prek.toml` defines pre-commit and pre-push hooks, in
 Hot-path changes require a performance row. Dependency/policy changes also run the network-dependent
 supply-chain gate, separate from `just check`.
 
-[CI](.github/workflows/ci.yml) runs `just check` and `just deny` on Linux, macOS and Windows for
-pull requests and pushes to `main` or `devin/**`. Windows is tested but not released: installers
+[CI](.github/workflows/ci.yml) runs `just check` on Linux and macOS, `just check-nextest` (nextest
+plus Cargo doctests) on Windows, and `just deny` on all three. CI covers pull requests and pushes to
+`main` or `devin/**`. Windows is tested but not released: installers
 cover macOS and Linux only, and directory sync has no Windows equivalent (see
 [ADR-0004](docs/adr/0004-writes-commit-files-before-replacing-index-pages.md)).
 Optional real-graph tests skip without a supplied graph;
