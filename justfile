@@ -97,7 +97,7 @@ msrv:
 
 check: _check-spelling test _check-finish
 
-check-nextest: _check-spelling _test-nextest _check-finish
+check-windows-graph: _check-spelling _test-graph _check-finish
 
 _check-spelling:
     typos --force-exclude
@@ -112,9 +112,8 @@ _check-finish:
 test:
     cargo test --workspace
 
-_test-nextest:
-    cargo nextest run --workspace
-    cargo test --workspace --doc
+_test-graph:
+    cargo test -p logseq-graph
 
 # Supply-chain gate: RUSTSEC advisories, licence allow list, duplicate versions, crate sources
 # (`deny.toml`). Deliberately not part of `check`: cargo-deny fetches the advisory database on every

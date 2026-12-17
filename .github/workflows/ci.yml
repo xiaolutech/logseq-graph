@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   check:
-    name: Check (${{ matrix.os }})
+    name: Check (${{ matrix.os }}${{ matrix.name_suffix }})
     runs-on: ${{ matrix.os }}
     # A `devin/**` branch already runs on push; its pull request from this repository would check the
     # same commit a second time.
@@ -32,7 +32,13 @@ jobs:
         # Windows is on the list because the `#[cfg(not(unix))]` branches are compiled nowhere
         # else: a visibility slip in the Windows `sync_directory` stub, and a read-only handle sent
         # to `FlushFileBuffers`, both shipped from a matrix that only ever built the Unix side.
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+          - os: macos-latest
+          - os: windows-latest
+          - os: windows-latest
+            remaining_tests: true
+            name_suffix: ', remaining workspace tests'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,6 +50,7 @@ jobs:
         with:
           version: 2026.12.10
       - name: Install Rust lint components
+        if: ${{ !matrix.remaining_tests }}
         run: mise exec -- rustup component add rustfmt clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -51,13 +58,13 @@ jobs:
           # before `[profile.test] opt-level = 1` would be restored as a full match and never
           # replaced. Bump this when a profile change should start a fresh cache.
           key: test-opt-level-1
-      - name: Install cargo-nextest
-        if: runner.os == 'Windows'
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
-        with:
-          tool: cargo-nextest
-          fallback: none
+          # Both Windows shards restore the same cache; only the full check saves it.
+          save-if: ${{ !matrix.remaining_tests }}
+      - name: Test remaining workspace packages
+        if: matrix.remaining_tests
+        run: mise exec -- cargo test --workspace --exclude logseq-graph
       - name: Run repository checks
+        if: ${{ !matrix.remaining_tests }}
         # `bash` on every runner, because the TMPDIR fix below is POSIX shell and Windows defaults
         # to PowerShell; Git Bash is on the image. macOS reports temporary paths under
         # /private/var and the graph hands back the canonical form, so the tests only agree once the
@@ -69,9 +76,10 @@ jobs:
             export TMPDIR="$(cd "$RUNNER_TEMP" && pwd -P)"
           fi
           if [ "$RUNNER_OS" = "Windows" ]; then
-            mise exec -- just check-nextest
+            mise exec -- just check-windows-graph
           else
             mise exec -- just check
           fi
       - name: Check dependencies
+        if: ${{ !matrix.remaining_tests }}
         run: mise exec -- just deny
