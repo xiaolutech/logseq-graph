@@ -1,6 +1,6 @@
 # ADR-0005: Block identity is explicitly durable or ephemeral
 
-Status: Accepted
+Status: Accepted; durable-ID assignment amended by ADR-0023
 Date: 2026-10-29
 
 ## Context

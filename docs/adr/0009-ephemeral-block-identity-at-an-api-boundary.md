@@ -1,6 +1,6 @@
 # ADR-0009: Ephemeral block identity at an API boundary
 
-Status: Accepted
+Status: Accepted; durable-ID assignment amended by ADR-0023
 Date: 2026-11-01
 
 ## Context
