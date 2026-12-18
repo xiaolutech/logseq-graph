@@ -189,13 +189,13 @@ pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, Us
         },
     )?;
 
-    Ok(Parsed::Run(Invocation {
+    Ok(Parsed::Run(Box::new(Invocation {
         graph,
         index,
         freshness,
         api_tokens,
         command,
-    }))
+    })))
 }
 
 #[cfg(test)]

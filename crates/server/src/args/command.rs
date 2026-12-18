@@ -10,7 +10,7 @@ pub(crate) enum Parsed {
     /// Print the help text and stop.
     Help,
     /// Open the graph and run one command.
-    Run(Invocation),
+    Run(Box<Invocation>),
 }
 
 /// The shared options of every command and the command itself.

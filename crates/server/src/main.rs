@@ -174,7 +174,7 @@ fn api_tokens(invocation: &Invocation) -> Vec<String> {
 fn run(argv: Vec<String>) -> Result<(), Failure> {
     let invocation = match args::parse(argv).map_err(|error| Failure::Usage(error.to_string()))? {
         Parsed::Help => return print_stdout(args::HELP),
-        Parsed::Run(invocation) => invocation,
+        Parsed::Run(invocation) => *invocation,
     };
 
     let graph_root = resolve_graph_root(&invocation)?;

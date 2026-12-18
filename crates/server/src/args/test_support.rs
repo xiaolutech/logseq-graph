@@ -8,7 +8,7 @@ pub(super) fn parse_words(words: &[&str]) -> Result<Parsed, UsageError> {
 
 pub(super) fn invocation(words: &[&str]) -> Invocation {
     match parse_words(words).expect("the arguments parse") {
-        Parsed::Run(invocation) => invocation,
+        Parsed::Run(invocation) => *invocation,
         Parsed::Help => panic!("the arguments ask for help"),
     }
 }
