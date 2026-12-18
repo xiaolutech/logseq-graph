@@ -1,9 +1,9 @@
 use super::{QueryExecError, Set, Sub};
-use crate::document::normalized_property_key;
 use crate::domain::{
     page_name_key, search_key, DateOperand, JournalDate, PlanningKind, QueryContext, QueryError,
     QueryExpr, FLASHCARD_PAGE_NAME,
 };
+use crate::index::query::property_match::{owners_matching_sql, property_value_matches};
 #[cfg(test)]
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
@@ -233,25 +233,7 @@ fn owners_matching(
     key: &str,
     wanted: Option<&str>,
 ) -> Result<Sub, QueryExecError> {
-    let normalized = normalized_property_key(key);
-    // The last line under a key wins, which is the rule every other property read applies.
-    let mut sql = format!(
-        "SELECT {owner} AS id FROM {table} \
-          WHERE normalized_key = ? \
-            AND ordinal = (SELECT MAX(ordinal) FROM {table} AS later \
-                            WHERE later.normalized_key = {table}.normalized_key \
-                              AND later.{owner} = {table}.{owner})"
-    );
-    let mut params = vec![Value::Text(normalized)];
-    if let Some(wanted) = wanted {
-        sql.push_str(&format!(
-            " AND CASE WHEN kind = 'refs' THEN ({owner}, ordinal) IN (\
-                   SELECT {owner}, ordinal FROM {refs} WHERE target_key = ?\
-                 ) ELSE query_property_matches(value, ?) END"
-        ));
-        params.push(Value::Text(page_name_key(property_target(wanted))));
-        params.push(Value::Text(wanted.to_owned()));
-    }
+    let (sql, params) = owners_matching_sql(table, refs, owner, key, wanted);
     Ok(Sub::new(sql, params))
 }
 
@@ -291,20 +273,6 @@ pub(super) fn sort_number(value: &str) -> Option<f64> {
         .then(|| value.parse::<f64>().ok())
         .flatten()
         .filter(|number| number.is_finite())
-}
-
-fn property_target(wanted: &str) -> &str {
-    let wanted = wanted.trim().trim_start_matches('#').trim();
-    wanted
-        .strip_prefix("[[")
-        .and_then(|rest| rest.strip_suffix("]]"))
-        .unwrap_or(wanted)
-}
-
-fn property_value_matches(value: &str, wanted: &str) -> bool {
-    let scalar = value.trim().trim_matches('"').trim();
-    let key = page_name_key(scalar);
-    key == page_name_key(wanted) || key == page_name_key(property_target(wanted))
 }
 
 fn property(

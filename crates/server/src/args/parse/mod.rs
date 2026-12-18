@@ -131,6 +131,22 @@ pub(crate) fn parse(args: impl IntoIterator<Item = String>) -> Result<Parsed, Us
                     "--without-property",
                 )?);
             }
+            "--property-value" => {
+                page_filter
+                    .property_values
+                    .push(page_filter::parse_property_value(
+                        "--property-value",
+                        &take_value(&mut args, inline, "--property-value")?,
+                    )?);
+            }
+            "--without-property-value" => {
+                page_filter
+                    .without_property_values
+                    .push(page_filter::parse_property_value(
+                        "--without-property-value",
+                        &take_value(&mut args, inline, "--without-property-value")?,
+                    )?);
+            }
             "--date-property" => {
                 page_filter.date_property = Some(take_value(&mut args, inline, "--date-property")?);
             }

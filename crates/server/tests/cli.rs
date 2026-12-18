@@ -1880,9 +1880,18 @@ fn block_reads_a_block_by_the_selector_a_query_printed() {
 #[test]
 fn filter_pages_filters_and_reports_truncation() {
     let sandbox = Sandbox::new("cli-filter-pages");
-    sandbox.write("pages/Alpha.md", "verified:: [[2026-01-10]]\n\n- first\n");
-    sandbox.write("pages/Beta.md", "verified:: [[2026-01-15]]\n\n- second\n");
-    sandbox.write("pages/Fresh.md", "verified:: [[2026-03-25]]\n\n- third\n");
+    sandbox.write(
+        "pages/Alpha.md",
+        "type:: [[AV]]\nverified:: [[2026-01-10]]\n\n- first\n",
+    );
+    sandbox.write(
+        "pages/Beta.md",
+        "type:: [[Note]]\nverified:: [[2026-01-15]]\n\n- second\n",
+    );
+    sandbox.write(
+        "pages/Fresh.md",
+        "type:: [[Note]]\nverified:: [[2026-03-25]]\n\n- third\n",
+    );
 
     let missing_today = sandbox.run(&[
         "filter-pages",
@@ -1918,4 +1927,35 @@ fn filter_pages_filters_and_reports_truncation() {
         stderr.contains("truncated at 1"),
         "truncation warning on stderr: {stderr}"
     );
+
+    let composed = sandbox.run(&[
+        "filter-pages",
+        "--kind",
+        "page",
+        "--has-file",
+        "true",
+        "--without-property-value",
+        "type=[[AV]]",
+        "--date-property",
+        "verified",
+        "--date-selection",
+        "latest",
+        "--date-max",
+        "-30d",
+        "--today",
+        "2026-04-01",
+        "--limit",
+        "10",
+        "--date",
+    ]);
+    assert_eq!(
+        stdout_of(&composed),
+        "Beta  1  -\n",
+        "stderr: {}",
+        String::from_utf8_lossy(&composed.stderr)
+    );
+
+    let missing_equals = sandbox.run(&["filter-pages", "--property-value", "type"]);
+    assert_eq!(missing_equals.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&missing_equals.stderr).contains("<property>=<value>"));
 }

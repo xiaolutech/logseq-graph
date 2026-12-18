@@ -40,6 +40,7 @@ mod facts;
 mod namespace;
 mod page;
 mod page_filter;
+mod property_match;
 mod search;
 #[cfg(test)]
 mod test_support;

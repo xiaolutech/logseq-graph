@@ -27,6 +27,7 @@ decisions.
 | [0019](0019-block-identity-alignment-abstains-rather-than-guesses.md) | Block identity alignment abstains rather than guesses | Accepted |
 | [0020](0020-page-filters-are-extension-reads.md) | Page filters are extension reads, not Logseq queries | Accepted |
 | [0021](0021-journal-date-page-properties-have-a-typed-filter.md) | Journal-date page properties have a typed filter | Accepted |
+| [0022](0022-page-filters-compare-property-values.md) | Page filters compare property values | Accepted |
 
 ## Format
 

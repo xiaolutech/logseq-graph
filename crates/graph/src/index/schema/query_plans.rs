@@ -256,3 +256,50 @@ fn page_filter_date_subquery_seeks_property_and_ref_indexes() {
         "date filter subquery must seek page_properties, page_property_refs, and target pages: {plan:?}"
     );
 }
+
+#[test]
+fn page_filter_property_value_subquery_seeks_property_and_ref_indexes() {
+    let conn = open();
+    let plan = query_plan(
+        &conn,
+        "SELECT p.name, p.kind, p.journal_date, p.block_count, 1, p.revision
+           FROM pages AS p
+          WHERE p.kind = 'page'
+            AND p.id NOT IN (
+                SELECT page_id AS id
+                  FROM page_properties
+                 WHERE normalized_key = 'type'
+                   AND ordinal = (
+                       SELECT MAX(ordinal)
+                         FROM page_properties AS later
+                        WHERE later.normalized_key = page_properties.normalized_key
+                          AND later.page_id = page_properties.page_id
+                   )
+                   AND CASE WHEN kind = 'refs'
+                            THEN (page_id, ordinal) IN (
+                                SELECT page_id, ordinal
+                                  FROM page_property_refs
+                                 WHERE target_key = 'av'
+                            )
+                            ELSE query_property_matches(value, '[[AV]]')
+                       END
+            )
+          ORDER BY p.name_key
+          LIMIT 51",
+    );
+    assert!(
+        plan.iter()
+            .any(|step| step.contains("page_properties_by_name")),
+        "property value subquery must seek the page-properties name index: {plan:?}"
+    );
+    assert!(
+        plan.iter()
+            .any(|step| step.contains("page_property_refs_by_target")),
+        "reference value subquery must seek the target index: {plan:?}"
+    );
+    assert!(
+        !plan.iter().any(|step| step.contains("SCAN page_properties")
+            || step.contains("SCAN page_property_refs")),
+        "property value subquery must not scan its property tables: {plan:?}"
+    );
+}

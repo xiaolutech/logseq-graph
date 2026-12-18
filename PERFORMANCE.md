@@ -321,6 +321,7 @@ and the `CheckNow` it cites was measured in the same session.
 
 | Date | Commit | Change | Effect |
 | --- | --- | --- | --- |
+| 2026-12-18 | working tree | Compare page-filter property values in SQL | **Not measured.** Adds an optional subquery that reuses the simple query's latest-property and value comparison; query-plan coverage pins that both property tables are read by index. |
 | 2026-12-16 | working tree | Normalize workflow names as Logseq does | **Not measured.** Matches the configured name once per EDN read; index signatures and projection are unchanged. |
 | 2026-12-16 | working tree | Keep workflow tokens separate in compact EDN maps | **Not measured.** Checks the two bytes bordering the replaced value and inserts separators only when required. |
 | 2026-12-16 | working tree | Save the graph's preferred task workflow | **Not measured.** A settings write reads one EDN file under the write lock and uses the checked file writer; no page parse or index update is needed. |

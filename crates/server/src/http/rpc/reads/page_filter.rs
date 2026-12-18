@@ -74,6 +74,7 @@ pub(in crate::http::rpc) fn parse_request(
         "withProperties",
         "withoutProperties",
         "dateFilters",
+        "propertyFilters",
         "today",
         "limit",
         "freshness",
@@ -152,6 +153,19 @@ pub(in crate::http::rpc) fn parse_request(
         }
     }
 
+    if let Some(value) = fields.get("propertyFilters") {
+        let items = value.as_array().ok_or_else(|| {
+            params_error(
+                "invalid-params",
+                "propertyFilters must be an array of property filter objects",
+                json!({"parameter": "propertyFilters", "expected": "array"}),
+            )
+        })?;
+        for (index, item) in items.iter().enumerate() {
+            filter = apply_property_filter(filter, item, index)?;
+        }
+    }
+
     filter.validate().map_err(|error| {
         params_error(
             "invalid-page-filter",
@@ -161,6 +175,74 @@ pub(in crate::http::rpc) fn parse_request(
     })?;
 
     Ok(PageFilterRequest { filter, freshness })
+}
+
+fn apply_property_filter(
+    filter: PageFilter,
+    value: &Value,
+    index: usize,
+) -> Result<PageFilter, RequestError> {
+    let fields = value.as_object().ok_or_else(|| {
+        params_error(
+            "invalid-params",
+            format!("propertyFilters[{index}] must be an object"),
+            json!({"parameter": "propertyFilters", "index": index, "expected": "object"}),
+        )
+    })?;
+    const ALLOWED: &[&str] = &["property", "value", "negated"];
+    for key in fields.keys() {
+        if !ALLOWED.contains(&key.as_str()) {
+            return Err(params_error(
+                "invalid-params",
+                format!("propertyFilters[{index}] does not take a {key:?} field"),
+                json!({
+                    "parameter": "propertyFilters",
+                    "index": index,
+                    "field": key,
+                    "allowed": ALLOWED,
+                }),
+            ));
+        }
+    }
+
+    let property = fields
+        .get("property")
+        .and_then(Value::as_str)
+        .ok_or_else(|| {
+            params_error(
+                "invalid-params",
+                format!("propertyFilters[{index}].property must be a string"),
+                json!({"parameter": "propertyFilters", "index": index, "field": "property"}),
+            )
+        })?;
+    let wanted = fields.get("value").and_then(Value::as_str).ok_or_else(|| {
+        params_error(
+            "invalid-params",
+            format!("propertyFilters[{index}].value must be a string"),
+            json!({"parameter": "propertyFilters", "index": index, "field": "value"}),
+        )
+    })?;
+    let negated = match fields.get("negated") {
+        None => false,
+        Some(value) => value.as_bool().ok_or_else(|| {
+            params_error(
+                "invalid-params",
+                format!("propertyFilters[{index}].negated must be a boolean"),
+                json!({
+                    "parameter": "propertyFilters",
+                    "index": index,
+                    "field": "negated",
+                    "expected": "boolean",
+                }),
+            )
+        })?,
+    };
+
+    Ok(if negated {
+        filter.without_property_value(property, wanted)
+    } else {
+        filter.with_property_value(property, wanted)
+    })
 }
 
 pub(in crate::http::rpc) fn filter_pages(

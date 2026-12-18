@@ -130,6 +130,54 @@ impl PagePropertyDateFilter {
     }
 }
 
+/// Equality predicate over the latest value of one page-preamble property line.
+///
+/// Value comparison follows the same rule as the simple query `(page-property key value)`.
+/// A negated predicate also matches pages that do not state the property at all.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PagePropertyValueFilter {
+    key: String,
+    value: String,
+    negated: bool,
+}
+
+impl PagePropertyValueFilter {
+    /// Require the latest value of `key` to match `value`.
+    pub fn new(key: impl Into<String>, value: impl Into<String>) -> Self {
+        Self {
+            key: key.into(),
+            value: value.into(),
+            negated: false,
+        }
+    }
+
+    /// Match pages whose latest value does not match, including pages without the property.
+    pub fn negated(mut self) -> Self {
+        self.negated = true;
+        self
+    }
+
+    /// Property key as written by the caller (normalized at execution time via the shared rule).
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// Value to compare with the latest line of the property, using simple-query semantics.
+    pub fn value(&self) -> &str {
+        &self.value
+    }
+
+    /// Whether the equality result is inverted.
+    pub const fn is_negated(&self) -> bool {
+        self.negated
+    }
+
+    /// Validate that the property key is well-formed.
+    pub fn validate(&self) -> Result<(), PageFilterError> {
+        validate_property_key(&self.key)
+    }
+}
+
 /// Typed filter criteria for [`Reads::filter_pages`](crate::engine::Reads::filter_pages).
 ///
 /// Every stated criterion combines by conjunction. `limit` is always explicit and caps the number
@@ -141,6 +189,7 @@ pub struct PageFilter {
     with_properties: Vec<String>,
     without_properties: Vec<String>,
     date_filters: Vec<PagePropertyDateFilter>,
+    property_value_filters: Vec<PagePropertyValueFilter>,
     limit: u32,
 }
 
@@ -153,6 +202,7 @@ impl PageFilter {
             with_properties: Vec::new(),
             without_properties: Vec::new(),
             date_filters: Vec::new(),
+            property_value_filters: Vec::new(),
             limit,
         }
     }
@@ -187,6 +237,24 @@ impl PageFilter {
         self
     }
 
+    /// Require the latest value of a page-preamble property to match a value.
+    pub fn with_property_value(mut self, key: impl Into<String>, value: impl Into<String>) -> Self {
+        self.property_value_filters
+            .push(PagePropertyValueFilter::new(key, value));
+        self
+    }
+
+    /// Require the latest value not to match, including pages without the property.
+    pub fn without_property_value(
+        mut self,
+        key: impl Into<String>,
+        value: impl Into<String>,
+    ) -> Self {
+        self.property_value_filters
+            .push(PagePropertyValueFilter::new(key, value).negated());
+        self
+    }
+
     /// Requested page kind, if restricted.
     pub const fn kind(&self) -> Option<PageKind> {
         self.kind
@@ -212,6 +280,11 @@ impl PageFilter {
         &self.date_filters
     }
 
+    /// Typed equality predicates over page-preamble property values.
+    pub fn property_value_filters(&self) -> &[PagePropertyValueFilter] {
+        &self.property_value_filters
+    }
+
     /// Maximum number of page summaries to return.
     pub const fn limit(&self) -> u32 {
         self.limit
@@ -226,6 +299,9 @@ impl PageFilter {
             validate_property_key(key)?;
         }
         for filter in &self.date_filters {
+            filter.validate()?;
+        }
+        for filter in &self.property_value_filters {
             filter.validate()?;
         }
         Ok(())
@@ -356,6 +432,14 @@ mod tests {
         );
         assert_eq!(
             PageFilter::new(10).without_property("a b").validate(),
+            Err(PageFilterError::InvalidPropertyKey {
+                key: "a b".to_owned()
+            })
+        );
+        assert_eq!(
+            PageFilter::new(10)
+                .with_property_value("a b", "value")
+                .validate(),
             Err(PageFilterError::InvalidPropertyKey {
                 key: "a b".to_owned()
             })

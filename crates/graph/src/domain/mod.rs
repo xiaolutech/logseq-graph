@@ -58,7 +58,8 @@ pub use name::{list_value_items, page_name_key};
 pub use page::{BlockNode, PageMetadata, PageSummary, PageTree};
 pub use page_candidate::{PageCandidate, PageMatch};
 pub use page_filter::{
-    DateBound, DateSelection, PageFilter, PageFilterError, PageFilterResult, PagePropertyDateFilter,
+    DateBound, DateSelection, PageFilter, PageFilterError, PageFilterResult,
+    PagePropertyDateFilter, PagePropertyValueFilter,
 };
 pub use query::{
     CardsQueryContext, DateOperand, FlashcardQuery, PlanningKind, PlanningTimestamp, QueryBlock,

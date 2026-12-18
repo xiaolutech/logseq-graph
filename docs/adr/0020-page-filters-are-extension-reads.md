@@ -53,3 +53,9 @@ ADR-0021 adds a typed journal-date predicate to the page filter. Its decision su
 statements above that the filter does not interpret property values as dates and that date
 comparisons need a separate read. The extension-read boundary and naming in this ADR remain
 unchanged.
+
+## Amendment (2026-12-18)
+
+ADR-0022 adds typed property-value predicates to the page filter using the simple query's
+latest-line and value comparison semantics. The extension-read boundary and naming in this ADR
+remain unchanged.

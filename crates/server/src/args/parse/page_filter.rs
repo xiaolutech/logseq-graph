@@ -12,6 +12,8 @@ pub(super) struct PageFilterFlags {
     pub(super) has_file: Option<bool>,
     pub(super) with_properties: Vec<String>,
     pub(super) without_properties: Vec<String>,
+    pub(super) property_values: Vec<(String, String)>,
+    pub(super) without_property_values: Vec<(String, String)>,
     pub(super) date_property: Option<String>,
     pub(super) date_selection: Option<DateSelection>,
     pub(super) date_min: Option<String>,
@@ -27,6 +29,11 @@ impl PageFilterFlags {
             ("--has-file", self.has_file.is_some()),
             ("--with-property", !self.with_properties.is_empty()),
             ("--without-property", !self.without_properties.is_empty()),
+            ("--property-value", !self.property_values.is_empty()),
+            (
+                "--without-property-value",
+                !self.without_property_values.is_empty(),
+            ),
             ("--date-property", self.date_property.is_some()),
             ("--date-selection", self.date_selection.is_some()),
             ("--date-min", self.date_min.is_some()),
@@ -43,6 +50,20 @@ impl PageFilterFlags {
         }
         Ok(())
     }
+}
+
+pub(super) fn parse_property_value(
+    option: &'static str,
+    raw: &str,
+) -> Result<(String, String), UsageError> {
+    let (key, value) = raw
+        .split_once('=')
+        .ok_or_else(|| UsageError::InvalidValue {
+            option,
+            value: raw.to_owned(),
+            expected: "<property>=<value>",
+        })?;
+    Ok((key.to_owned(), value.to_owned()))
 }
 
 pub(super) fn parse_kind(value: &str) -> Result<PageKind, UsageError> {
@@ -103,6 +124,12 @@ pub(super) fn build(
     }
     for key in flags.without_properties {
         filter = filter.without_property(key);
+    }
+    for (key, value) in flags.property_values {
+        filter = filter.with_property_value(key, value);
+    }
+    for (key, value) in flags.without_property_values {
+        filter = filter.without_property_value(key, value);
     }
 
     let has_date_flags = flags.date_selection.is_some()
@@ -239,6 +266,10 @@ mod tests {
             "true",
             "--without-property",
             "archived",
+            "--property-value",
+            "type=[[AV]]",
+            "--without-property-value",
+            "status=archived",
             "--date-property",
             "verified",
             "--date-selection",
@@ -259,6 +290,8 @@ mod tests {
                     .with_kind(PageKind::Page)
                     .with_has_file(true)
                     .without_property("archived")
+                    .with_property_value("type", "[[AV]]")
+                    .without_property_value("status", "archived")
                     .with_date_filter(PagePropertyDateFilter::new(
                         "verified",
                         DateSelection::Latest,
@@ -289,6 +322,15 @@ mod tests {
             wrong_cmd,
             Err(UsageError::CommandNotForOption {
                 option: "--kind",
+                ..
+            })
+        ));
+
+        let missing_equals = parse_words(&["filter-pages", "--property-value", "type"]);
+        assert!(matches!(
+            missing_equals,
+            Err(UsageError::InvalidValue {
+                option: "--property-value",
                 ..
             })
         ));

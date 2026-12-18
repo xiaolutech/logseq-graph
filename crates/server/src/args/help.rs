@@ -34,6 +34,7 @@ commands:
                                 journal's day as YYYY-MM-DD and `-` for a page
   filter-pages [options]        filter pages by --kind page|journal, --has-file true|false,
                                 --with-property <k>, --without-property <k>,
+                                --property-value <k=v>, --without-property-value <k=v>,
                                 --date-property <k> [--date-selection any|earliest|latest]
                                 [--date-min|--date-after|--date-max|--date-before <date|offset>],
                                 [--today <YYYY-MM-DD>] [--limit <n>] [--date]

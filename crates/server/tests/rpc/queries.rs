@@ -382,7 +382,7 @@ fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
     let sandbox = Sandbox::new("rpc-filter-pages");
     sandbox.write(
         "pages/FilterAlpha.md",
-        "status:: active\nverified:: [[2026-01-10]], [[2026-02-01]]\n\n- one\n",
+        "status:: active\ntype:: [[AV]]\nverified:: [[2026-01-10]], [[2026-02-01]]\n\n- one\n",
     );
     sandbox.write(
         "pages/FilterBeta.md",
@@ -391,6 +391,10 @@ fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
     sandbox.write(
         "pages/FilterArchived.md",
         "status:: active\narchived:: true\n\n- old\n",
+    );
+    sandbox.write(
+        "pages/FilterNote.md",
+        "status:: active\ntype:: [[Note]]\nverified:: [[2026-01-12]]\n\n- note\n",
     );
     sandbox.write("journals/2026_03_20.md", "- journal entry\n");
 
@@ -433,7 +437,49 @@ fn filter_pages_filters_by_kind_file_properties_and_journal_dates() {
     assert_eq!(filtered["truncated"], json!(false), "{filtered}");
     assert_eq!(filtered["limit"], json!(10), "{filtered}");
     let pages = filtered["pages"].as_array().expect("pages array");
-    assert_eq!(pages.len(), 1, "{filtered}");
-    assert_eq!(pages[0]["name"], json!("FilterAlpha"), "{filtered}");
+    let names: Vec<_> = pages
+        .iter()
+        .map(|page| page["name"].as_str().expect("page name"))
+        .collect();
+    assert_eq!(names, vec!["FilterAlpha", "FilterNote"], "{filtered}");
     assert!(pages[0]["revision"].as_u64().is_some(), "{filtered}");
+
+    let composed = server
+        .call(
+            "logseq.Graph.filterPages",
+            json!([{
+                "kind": "page",
+                "hasFile": true,
+                "withProperties": ["status"],
+                "withoutProperties": ["archived"],
+                "propertyFilters": [{
+                    "property": "type",
+                    "value": "[[AV]]",
+                    "negated": true
+                }],
+                "today": "2026-04-01",
+                "dateFilters": [{
+                    "property": "verified",
+                    "selection": "latest",
+                    "max": "-30d"
+                }],
+                "limit": 10
+            }]),
+        )
+        .result();
+    let pages = composed["pages"].as_array().expect("pages array");
+    assert_eq!(pages.len(), 1, "{composed}");
+    assert_eq!(pages[0]["name"], json!("FilterNote"), "{composed}");
+
+    let invalid_negated = server.call(
+        "logseq.Graph.filterPages",
+        json!([{
+            "propertyFilters": [{
+                "property": "type",
+                "value": "[[AV]]",
+                "negated": "yes"
+            }]
+        }]),
+    );
+    invalid_negated.expect_code(400, -32602);
 }

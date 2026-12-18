@@ -2,6 +2,7 @@ use rusqlite::types::Value;
 use rusqlite::{params_from_iter, Connection};
 
 use super::page::decode_journal_date;
+use super::property_match::owners_matching_sql;
 use crate::document::normalized_property_key;
 use crate::domain::{
     DateBound, DateSelection, PageFilter, PageFilterResult, PageKind, PagePropertyDateFilter,
@@ -21,7 +22,11 @@ pub(in crate::index) fn filter_pages(
     let requires_file = filter.has_file() == Some(true)
         || filter.kind() == Some(PageKind::Journal)
         || !filter.with_properties().is_empty()
-        || !filter.date_filters().is_empty();
+        || !filter.date_filters().is_empty()
+        || filter
+            .property_value_filters()
+            .iter()
+            .any(|value_filter| !value_filter.is_negated());
     if filter.has_file() == Some(false) && requires_file {
         return Ok(PageFilterResult::new(Vec::new(), false));
     }
@@ -119,6 +124,27 @@ fn build_filter_sql(
 
     for date_filter in filter.date_filters() {
         push_date_filter_sql(&mut sql, &mut params, date_filter);
+    }
+
+    for value_filter in filter.property_value_filters() {
+        let (condition, value_params) = owners_matching_sql(
+            "page_properties",
+            "page_property_refs",
+            "page_id",
+            value_filter.key(),
+            Some(value_filter.value()),
+        );
+        if value_filter.is_negated() {
+            sql.push_str(" AND (p.id IS NULL OR p.id NOT IN (");
+        } else {
+            sql.push_str(" AND p.id IN (");
+        }
+        sql.push_str(&condition);
+        sql.push(')');
+        if value_filter.is_negated() {
+            sql.push(')');
+        }
+        params.extend(value_params);
     }
 
     sql.push_str(" ORDER BY p.name_key LIMIT ?");
@@ -482,6 +508,89 @@ mod tests {
         assert_eq!(
             found.pages().iter().map(|p| p.name()).collect::<Vec<_>>(),
             vec!["Keep"]
+        );
+    }
+
+    #[test]
+    fn property_value_filters_use_the_latest_line_and_compose_with_date_filters() {
+        let mut index = Index::open_in_memory().expect("index");
+        let old_verified = "verified:: [[2026-01-10]]\n\n- old\n";
+        project_with_iso_titles(
+            &mut index,
+            "pages/AvOld.md",
+            "AvOld",
+            None,
+            &format!("type:: [[AV]]\n{old_verified}"),
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/NoteOld.md",
+            "NoteOld",
+            None,
+            &format!("type:: [[Note]]\n{old_verified}"),
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/MissingTypeOld.md",
+            "MissingTypeOld",
+            None,
+            old_verified,
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/LatestNote.md",
+            "LatestNote",
+            None,
+            &format!("type:: [[AV]]\ntype:: [[Note]]\n{old_verified}"),
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/LatestAv.md",
+            "LatestAv",
+            None,
+            &format!("type:: [[Note]]\ntype:: [[AV]]\n{old_verified}"),
+        );
+        project_with_iso_titles(
+            &mut index,
+            "pages/ScalarOld.md",
+            "ScalarOld",
+            None,
+            &format!("type:: av\n{old_verified}"),
+        );
+
+        let av_pages = index
+            .filter_pages(&PageFilter::new(10).with_property_value("type", "[[AV]]"))
+            .expect("positive property value");
+        assert_eq!(
+            av_pages
+                .pages()
+                .iter()
+                .map(|p| p.name())
+                .collect::<Vec<_>>(),
+            vec!["AvOld", "LatestAv", "ScalarOld"]
+        );
+
+        let not_av_old = index
+            .filter_pages(
+                &PageFilter::new(10)
+                    .with_kind(PageKind::Page)
+                    .with_has_file(true)
+                    .without_property_value("type", "[[AV]]")
+                    .with_date_filter(PagePropertyDateFilter::new(
+                        "verified",
+                        DateSelection::Latest,
+                        None,
+                        Some(DateBound::inclusive(day(2026, 1, 31))),
+                    )),
+            )
+            .expect("negated value and date");
+        assert_eq!(
+            not_av_old
+                .pages()
+                .iter()
+                .map(|p| p.name())
+                .collect::<Vec<_>>(),
+            vec!["LatestNote", "MissingTypeOld", "NoteOld"]
         );
     }
 }
