@@ -14,7 +14,7 @@ typos = "1.53.0"
 # do not depend on whichever python3 the machine happens to resolve first.
 python = "3.15.3"
 # Runs the gate recipes in justfile.
-just = "1.59.0"
+just = "1.60.0"
 # Supply-chain gate (`just deny`, and the `cargo-deny` pre-commit hook on a dependency change). It
 # checks four things none of the other tools look at: RUSTSEC advisory database matches, the licence
 # of every crate in the resolved tree against an allow list, duplicate crate versions, and where
