@@ -48,7 +48,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.17
+          version: 2026.12.18
       - name: Install Rust lint components
         if: ${{ !matrix.remaining_tests }}
         run: mise exec -- rustup component add rustfmt clippy
