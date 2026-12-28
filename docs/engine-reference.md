@@ -297,10 +297,11 @@ properties, and a page-level version token; `block_snapshot` answers one block a
 `page_versions` answers that version token twice, as the bytes the index projected and as the bytes
 on disk now, so a caller can tell whether the index is behind one page without asking for a scan; and
 `resolve_block_ref` answers what a `((block ref))` names: `Missing`, `Ambiguous { pages }`, or
-`Found`. Sixteen writes exist —
-`create_page`, `create_journal`, `append_block`, `insert_block`, `insert_batch`,
-`prepend_block_in_page`, `update_block`, `remove_block`, `move_block`, `upsert_block_property`,
-`remove_block_property`, `set_block_collapsed`, `delete_page`, `ensure_block_id`, `remove_block_range`, and `commit_page` — and
+`Found`. The library write entry points are `create_page`, `create_journal`, `append_block`,
+`insert_block`, `insert_batch`, `prepend_block_in_page`, `update_block`, `remove_block`,
+`remove_block_range`, `move_block`, `upsert_block_property`, `remove_block_property`,
+`set_block_collapsed`, `delete_page`, `ensure_block_id`, `rename_page` / `rename_page_current`,
+`set_preferred_workflow`, `edit_task` / `edit_task_at`, `review_card`, and `commit_page` — and
 `move_block` works within a page and across pages, under a write intent that makes an interrupted
 cross-page move recoverable independently of its index: `write-intent.json` lives beside the graph
 write lock, is atomically fsynced before page writes, and is removed and directory-synced only after
@@ -318,8 +319,9 @@ unchanged, including across marker-only edits and moves of identical blocks; edi
 still rotates its id. Lineage is used only when the stored baseline matches the edit's starting
 bytes and the re-read bytes match its candidate. An unindexed external edit invalidates the first
 condition, and a racing writer invalidates the second; either discards the lineage and applies
-conservative external alignment instead. Cross-page moves, page renames and scans do not yet carry
-a cross-page identity handoff, so they retain conservative alignment (ADR-0019).
+conservative external alignment instead. Cross-page moves and scans do not carry a cross-page
+identity handoff and retain conservative alignment; a page rename removes the old page rows, so
+the renamed page gets fresh ephemeral selectors even when its bytes are unchanged (ADR-0019).
 `insert_block`, `insert_batch`, and `prepend_block_in_page` answer the block or blocks they created
 instead of the page, so a caller can keep editing what it just inserted without another read. The two property writes set
 or remove one `key:: value` line of a block, and treat `id::` as an ordinary key: assigning one is
@@ -471,7 +473,7 @@ Before resolving write targets, a handle checks its own index against the source
 a mismatch prepares and builds a shadow unlocked, then verifies and publishes under the lock
 before any page bytes change. A failed reprojection
 refuses the write and is retried, not marked as a completed generation. Shared scan sources use
-`Arc`, avoiding a deep configuration clone per write. Schema v18 and parser version 7 rebuild
+`Arc`, avoiding a deep configuration clone per write. Schema v23 and parser version 14 rebuild
 incompatible indexes.
 File creation, like replacement, refuses resolved parent directories outside the graph root,
 including symlinked `pages` directories; missing directories inside the root are still created.
@@ -552,7 +554,7 @@ lock. Writes still need the write lock, and pending move recovery still needs ex
 
 ### Served-write contract
 
-ADR-0014 fixes the contract for serving all sixteen library writes. The adapter translates
+ADR-0014 fixes the contract for serving the library writes. The adapter translates
 arguments, results and errors; the library remains the only implementation of edits, locks,
 version checks, write intents and recovery. These methods use the `logseq.Graph.*` namespace and
 are **this repository's own API, not official Logseq API parity**, even when their operation
@@ -606,9 +608,9 @@ them.
 page read. `logseq.Editor.renamePage` observes the current version under the same write lock.
 Rename rejects collisions (including aliases and derived names), journals, case-only changes,
 namespace cascades and affected references it cannot rewrite safely. It preserves explicit aliases
-and durable block IDs. It does not yet carry an ephemeral identity handoff across file paths, so
-selectors on renamed or rewritten pages still follow conservative external alignment rather than a
-guaranteed cross-path transfer. The destination,
+and durable block IDs. It does not carry an ephemeral identity handoff across file paths: the
+renamed page gets fresh ephemeral selectors even when its bytes are unchanged, and reference
+blocks whose text changes rotate as well; only unaffected blocks keep theirs. The destination,
 rewritten references and old-path removal are installed in that order, with forward recovery from
 the durable intent on reopen. The index publishes one revision; the filesystem is not atomic across
 paths. Unsafe recovery retains the intent and blocks further writes and scan publication.

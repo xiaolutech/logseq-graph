@@ -1,24 +1,29 @@
-# Write differential and page rename proposal
+# Write differential plan and conservative page rename
 
-This is a test plan, not a parity claim or an implementation. The own `logseq.Graph.*` writes
-keep their existing [served contract](engine-reference.md#served-write-contract); none becomes an
-alias for `logseq.Editor.*`. W2 starts only after the rename contract is approved.
+This is a test plan, not a parity claim. The own `logseq.Graph.*` writes keep their existing
+[served contract](engine-reference.md#served-write-contract); none becomes an alias for
+`logseq.Editor.*`. Conservative page rename is implemented in the library, CLI and loopback RPC
+as described below; the remaining per-operation cases and captures are still test-plan material,
+not official write equivalence.
 
 ## Baseline and evidence
 
-The own write surface is `createPage`, `createJournal`, `appendBlock`, `prependBlockInPage`,
-`insertBlock`, `insertBatch`, `updateBlock`, `removeBlock`, `removeBlockRange`, `moveBlock`,
-`upsertBlockProperty`, `removeBlockProperty`, `setBlockCollapsed`, `ensureBlockId`, `deletePage`
-and `commitPage`. `commitPage(page, baseVersion, operations)` is a one-file batch, not an SDK
-tree insert: zero-based child paths address the result of the preceding operation, and stale
-versions and invalid operations refuse the entire batch before replacement. It supports editable
-text, split, merge, unwrap, indent, outdent, insert, move, collapsed state and marker changes.
+The own served write surface is `createPage`, `createJournal`, `appendBlock`,
+`prependBlockInPage`, `insertBlock`, `insertBatch`, `updateBlock`, `removeBlock`,
+`removeBlockRange`, `moveBlock`, `upsertBlockProperty`, `removeBlockProperty`,
+`setBlockCollapsed`, `ensureBlockId`, `deletePage`, `commitPage`, `renamePage` (also served as
+`logseq.Editor.renamePage`) and `setCurrentGraphConfigs` (task workflow only).
+`commitPage(page, baseVersion, operations)` is a one-file batch, not an SDK tree insert: zero-based
+child paths address the result of the preceding operation, and stale versions and invalid
+operations refuse the entire batch before replacement. It supports editable text, split, merge,
+unwrap, indent, outdent, insert, move, collapsed state and marker changes.
 Arbitrary character ranges, cross-block or cross-file text selections, and raw search-and-replace
 are out of scope. Split's UTF-8 byte offset is within one block's editable text, not a range API.
 
 Own evidence: `document/edit/` produces lossless candidates; `engine/batch.rs` and
-`engine/write/{page,commit,moves,recovery}.rs` orchestrate them; `source/write.rs` distinguishes
-no-clobber creation, same-directory replacement and recycling. Official **source** evidence below
+`engine/write/{page,commit,moves,recovery,rename}.rs` orchestrate them; `source/{write,rename}.rs`
+distinguish no-clobber creation, same-directory checked replacement, recycling and
+forward-recoverable rename intents. Official **source** evidence below
 is pinned to [Logseq 0.10.9](https://github.com/logseq/logseq/tree/c67b8b5fa47f8fe1e1954226c9bdfabd46ebb968):
 [SDK types](https://github.com/logseq/logseq/blob/0.10.9/libs/src/LSPlugin.ts),
 [renderer API](https://github.com/logseq/logseq/blob/0.10.9/src/main/logseq/api.cljs),
@@ -54,10 +59,14 @@ cases. Own RPC cases that change files outside the server and assert index state
 
 In the table, A/B/C are blocks; Alpha/Beta mean the full fixture names above. Own arguments are
 positional (`target` is one of `before`, `after`, `firstChildOf`, `lastChildOf` with a selector).
-On own writes, expect every changed page's ephemeral selectors to expire and an untouched page's
-to survive; durable IDs persist unless their block or property is removed. For ordinary
-single-file edits, refusal leaves bytes and revision alone; a post-commit failure keeps the
-landed bytes and the next scan repairs the projection. Resetting a disposable graph is test
+On own single-page writes, surviving blocks keep ephemeral selectors when their own text is
+unchanged and lineage validates (ADR-0019); a text edit mints a fresh selector for the target,
+while marker, priority and planning edits keep it when own text is unchanged. Durable IDs persist
+unless their block or property is removed. Cross-page moves use conservative external alignment;
+a page rename removes the old page rows, so the renamed page gets fresh ephemeral selectors even
+when its bytes are unchanged, while unchanged blocks on rewritten reference pages may keep theirs.
+For ordinary single-file edits, refusal leaves bytes and revision alone; a post-commit failure
+keeps the landed bytes and the next scan repairs the projection. Resetting a disposable graph is test
 cleanup, not a rollback guarantee. The official source order is not evidence of undo or crash
 atomicity; fault/restart behaviour is **to verify** for the official methods.
 
@@ -70,7 +79,7 @@ atomicity; fault/restart behaviour is **to verify** for the official methods.
 | Move: own `moveBlock(selector,target)`; SDK `moveBlock(sourceUuid,targetUuid,{before?,children?})`. Use a disposable source subtree with `id:: C` and a child on Beta, move under A; also try same-page sibling order and moving into one's own subtree. | Cut/paste the entire subtree, change indentation only as needed; C is unchanged and no ID is added to its child. Own supports explicit first/last-child and before/after. Cross-page: write intent, destination first, then source, then one projection transaction. Refusal is unwritten; a landed partial move is recovered on open without rollback. | **Source** `move_block` gives `before` precedence over `children` and delegates to `dnd/move-blocks`; it refuses mixed formats and uses an outliner transaction. Same-page and invalid-target variants remain **to verify**. |
 | Delete: own `removeBlock(C)`, `removeBlockRange(first,last)`, `deletePage(name)`; SDK `removeBlock(C)`, `deletePage(name)`. Use the moved subtree, an inclusive run of Beta siblings, and `W1 Probe Created` after insertion. | Remove the whole subtree or inclusive sibling run; an invalid range changes neither endpoint. Removed IDs stop resolving. Page delete moves the exact bytes to `logseq/.recycle/pages_<filename>` (suffix on collision), then removes file-backed rows; inbound claims can still derive a no-file name. No automatic restore after recycle. | **Source** `remove_block` passes `includeChildren=true`; `page/delete!` retracts blocks and requests unlink, but may retain namespace/alias entities. Electron's `:unlink` handler recycles graph pages. No corresponding SDK range operation in this comparison. |
 | Properties: own/SDK `upsertBlockProperty(A,key,value)`, `removeBlockProperty(A,key)`; use `probe-key` with `after`, remove twice, and try a separate `id` edit. Own `setBlockCollapsed(A,bool)` and `ensureBlockId(selector)` are specialized writes. | Upsert or cut the one normalized-key line; absent remove and multiline values refuse. Folding writes `collapsed:: true`; unfolding removes the property if present. Only explicit ID writes grant durability; removing `id` breaks block refs, and `ensureBlockId` is a no-write when a valid ID is already present. No page-property selector is implied. | **Source** `editor/property` updates the property map and regenerates property content, not a byte splice. SDK `setBlockCollapsed(uuid,flag)` also accepts `toggle` and `{flag:…}`; there is no `ensureBlockId` equivalence established here. |
-| Rename: SDK `renamePage(oldName,newName)` (the export also takes `redirect?`); proposed own `rename_page(old_name,new_name,base_version)`. Use Alpha → `W1 Probe Gamma`; separately try a case-only spelling, Beta collision, alias target, namespace parent, and journal. | **Proposed**: move the page, edit the governing title and supported incoming targets, preserve durable block IDs; atomically publish projection changes after recoverable source writes. A collision or unsupported case preserves all bytes; a partial commit is reported and recovered, not undone. See below. | **Source** `page/rename!` has distinct case-only, merge-on-existing-target, and namespace/nested-title paths. `rename-page-aux` keeps the in-memory page UUID, updates title/refs, skips the file rename for journals, and schedules affected files for sync. Collision with an alias-only target and ID survival across re-import are **to verify**. |
+| Rename: SDK `renamePage(oldName,newName)` (the export also takes `redirect?`); own `rename_page(oldName,newName,baseVersion)` (CLI `rename`, `logseq.Graph.renamePage`) and current-version `rename_page_current` (`logseq.Editor.renamePage`). Use Alpha → `W1 Probe Gamma`; separately try a case-only spelling, Beta collision, alias target, namespace parent, and journal. | **Implemented**: move the page, edit the governing title and supported incoming targets, preserve explicit aliases and durable block IDs, and publish all affected pages in one revision after recoverable source writes. Refuse case-only names, collisions (including aliases and derived destination claims), journals, namespace/nested titles, favorite/home names and unsafe reference forms. A refusal writes no bytes; a partial commit is reported and recovered forward, never undone. The renamed page gets fresh ephemeral selectors even when its bytes are unchanged; changed reference blocks rotate too, while unaffected blocks keep theirs. See below. | **Source** `page/rename!` has distinct case-only, merge-on-existing-target, and namespace/nested-title paths. `rename-page-aux` keeps the in-memory page UUID, updates title/refs, skips the file rename for journals, and schedules affected files for sync. Collision with an alias-only target and ID survival across re-import are **to verify** against the official runtime. |
 
 ### AppImage capture
 
@@ -90,7 +99,7 @@ also seen as `id::` in the post-write file are evidence of on-disk identity.
 | Namespace and collision | Bodies `null`. Renaming `W1 Probe Namespace` moved both its file and `W1 Probe Namespace___Leaf.md`. Renaming Gamma onto Beta recycled Gamma, appended its content (including title/alias lines) to Beta, retargeted Gamma's refs, and both A and B still resolved in the live process. |
 | Case and journal | Bodies `null`. `W1 Probe Case` → `W1 Probe CASE` changed the filename only and retained the live page UUID. `Mar 8th, 2025` → `W1 Probe Retitled Journal` retained the live UUID, journal flag and day `20250308`; `journals/2025_03_08.md` and the other captured paths did not change. |
 
-## Proposed own rename (approval required)
+## Implemented conservative own rename
 
 1. **One ordinary page.** Resolve the exact folded page name with `page_name_key`, not an alias
    fallback. Require a Markdown file in `pages/` and a matching source `base_version`. Reject
@@ -128,7 +137,7 @@ also seen as `id::` in the post-write file are evidence of on-disk identity.
    replace every affected page and its facts in one SQLite transaction, advance one revision, then
    clear the intent. A read sees the old or the new index, not a partial index, but the filesystem
    is not atomic across paths. Expire old ephemeral selectors for the renamed page even when its
-   content bytes did not change, and for all files whose bytes changed; preserve unrelated IDs.
+   content bytes did not change; changed reference blocks rotate, and unaffected blocks keep theirs.
 5. **Recover forward or refuse.** Inject a stop before each file step, before/after projection and
    before intent cleanup. Reopen with the original and a fresh index; a legal on-disk prefix
    resumes to the verified post state and a fully landed source operation only needs projection.
@@ -139,14 +148,14 @@ also seen as `id::` in the post-write file are evidence of on-disk identity.
    old-name claims and backlinks, the alias, durable block refs, unaffected bytes and old/new
    selector behaviour. Include negative tests for collisions and stale source/ref bytes.
 
-**Decision for Alex:** approve the conservative library-only rename above or widen its scope
-(especially namespace cascades, merge, alias handling, journals and unsupported ref forms).
-Recommended: approve the explicit refusals; do not promise SDK aliases, CLI or RPC in W2.
-Rename needs a recoverable multi-file source operation and a single SQLite transaction, even
-though a particular page might have no inbound refs. Amend
-[ADR-0004](adr/0004-writes-commit-files-before-replacing-index-pages.md) before implementing it:
-the current intent/reconciliation rules are for a two-file move, not a path transition plus a
-variable set of ref rewrites. Also record the path-change ephemeral rule in
-[ADR-0012](adr/0012-ephemeral-block-identity-is-projection-scoped.md); neither decision is accepted
-by this plan. Use the existing library test suites for the matching own operations and add focused
-rename and recovery cases in W2; no new runtime tests or capture fixtures land with W1.
+**Status:** implemented as the conservative own rename above (`Graph::rename_page` /
+`Graph::rename_page_current`, CLI `rename`, RPC `logseq.Graph.renamePage` /
+`logseq.Editor.renamePage`). [ADR-0004](adr/0004-writes-commit-files-before-replacing-index-pages.md)
+records the forward-only multi-file rename intent and
+[ADR-0012](adr/0012-ephemeral-block-identity-is-projection-scoped.md) records that a path change
+gives the page fresh ephemeral selectors. The engine unit tests in `engine/write/rename.rs`, plus
+`rename_page_serves_versioned_and_editor_shapes` and
+`rename_requires_the_source_version_and_updates_references`, cover the implemented refusals,
+recovery and served shapes. No fresh official write capture or equivalence claim accompanies it;
+the remaining unverified official-capture items are the alias-only collision and ID survival
+across re-import noted above.

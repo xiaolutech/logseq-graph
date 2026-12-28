@@ -225,7 +225,7 @@ requires one policy per request, and keeping it beside the arguments makes the c
 without adding a non-standard member to the request envelope. The carrier is not part of any row's
 classification.
 
-The official write table holds 13 methods. The matrix above classifies the 25 read methods this
+The official write table holds 13 methods. The matrix above classifies the 26 read methods this
 slice serves (one of them a GUI call answered as a no-op). Served writes are a separate surface,
 out of scope for the parity matrix. Some accept an official method name and request shape, but
 that does not imply full parity with the official write behavior.
@@ -240,7 +240,7 @@ write lock before resolving targets. The shared writer mutex covers one whole li
 the startup-state mutex is released first and pooled reads can proceed concurrently (ADR-0017).
 Separate calls are not combined into an adapter transaction.
 
-The sixteen methods correspond one-to-one with these library writes:
+The nineteen methods correspond one-to-one with these library writes:
 
 | Own RPC method | `args` | Result value (besides read metadata) |
 | --- | --- | --- |
