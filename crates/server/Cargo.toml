@@ -27,7 +27,7 @@ serde_json = "1.0.154"
 notify = "9.0.0"
 
 [dev-dependencies]
-serde_json = "=1.0.157"
+serde_json = "=1.0.158"
 
 [lints]
 workspace = true
